@@ -1,0 +1,35 @@
+{
+  "id": "terminal-editor",
+  "name": "Terminal + Editor",
+  "version": "1.0.0",
+  "author": "AKRA",
+  "description": "Monaco editor with language modes, themes, file open/save to sandboxed workspace; terminal via node-pty + xterm.js with explicit permission prompt",
+  "icon": "terminal",
+  "entry": "index.html",
+  "defaultSize": { "w": 800, "h": 600 },
+  "lodCard": {
+    "title": "Terminal + Editor",
+    "description": "Code editor and terminal",
+    "icon": "terminal",
+    "color": "amber"
+  },
+  "permissions": [
+    "storage",
+    "board:read",
+    "network:localhost"
+  ],
+  "stateSchema": {
+    "files": "object",
+    "activeFile": "string",
+    "theme": "string",
+    "terminalArmed": "boolean",
+    "workspacePath": "string"
+  },
+  "mcpTools": [
+    "terminal_exec",
+    "editor_open",
+    "editor_save",
+    "editor_list_files"
+  ],
+  "category": "developer"
+}

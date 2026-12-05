@@ -1,0 +1,36 @@
+{
+  "id": "web-clipper",
+  "name": "Web Clipper",
+  "version": "1.0.0",
+  "author": "AKRA",
+  "description": "Clip URLs into Orbit with reader mode, typography controls, dark mode, and Open original toggle",
+  "icon": "scissors",
+  "entry": "index.html",
+  "defaultSize": { "w": 500, "h": 400 },
+  "lodCard": {
+    "title": "Web Clipper",
+    "description": "Save and read articles",
+    "icon": "scissors",
+    "color": "purple"
+  },
+  "permissions": [
+    "network:*",
+    "storage",
+    "orbit:read",
+    "orbit:write",
+    "clipboard"
+  ],
+  "stateSchema": {
+    "clips": "array",
+    "readerMode": "boolean",
+    "fontSize": "number",
+    "theme": "string",
+    "currentClip": "object"
+  },
+  "mcpTools": [
+    "clipper_clip",
+    "clipper_get_reader",
+    "clipper_list"
+  ],
+  "category": "productivity"
+}

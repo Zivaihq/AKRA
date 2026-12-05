@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "default": "free",
+  "plans": {
+    "free": {
+      "name": "Free",
+      "description": "For personal use",
+      "limits": {
+        "boards": 3,
+        "orbit_storage_gb": 1,
+        "sync_devices": 1,
+        "sync_enabled": false,
+        "version_history": false,
+        "share_links": false,
+        "marketplace_publish": false,
+        "agent_runs_per_day": 50,
+        "widget_types": ["basic", "widget-studio"],
+        "collaboration": false
+      },
+      "features": [
+        "Local-first boards",
+        "Widget Studio (create HTML widgets)",
+        "Command palette, undo/redo",
+        "Frames, multi-select, drawing",
+        "Presentation mode",
+        "Local backups"
+      ]
+    },
+    "ultra": {
+      "name": "ULTRA",
+      "description": "Unlimited everything",
+      "limits": {
+        "boards": -1,
+        "orbit_storage_gb": 100,
+        "sync_devices": 10,
+        "sync_enabled": true,
+        "version_history": 30,
+        "share_links": true,
+        "marketplace_publish": true,
+        "agent_runs_per_day": -1,
+        "widget_types": ["*"],
+        "collaboration": "cursors"
+      },
+      "features": [
+        "Everything in Free, plus:",
+        "Cloud sync across devices (E2E encrypted)",
+        "Version history (30 versions/board)",
+        "Read-only share links with expiration",
+        "Publish widgets to marketplace",
+        "Unlimited agent runs",
+        "Live collaboration cursors",
+        "Priority support",
+        "Metal gold branding"
+      ]
+    }
+  },
+  "whop": {
+    "plan_ids": {
+      "free": null,
+      "ultra": "plan_ultra_monthly"
+    }
+  },
+  "trial": {
+    "enabled": true,
+    "days": 14,
+    "plan": "ultra"
+  }
+}

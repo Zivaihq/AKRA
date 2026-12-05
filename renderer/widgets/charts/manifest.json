@@ -1,0 +1,32 @@
+{
+  "id": "charts",
+  "name": "Charts & Dashboard",
+  "version": "1.0.0",
+  "author": "AKRA",
+  "description": "Multi-panel charts with live updates - line, bar, area, pie, scatter, KPI tiles. Agent can feed data via charts_set_data.",
+  "icon": "bar-chart",
+  "entry": "index.html",
+  "defaultSize": { "w": 800, "h": 600 },
+  "lodCard": {
+    "title": "Charts",
+    "description": "Data visualization panels",
+    "icon": "bar-chart",
+    "color": "cyan"
+  },
+  "permissions": [
+    "storage",
+    "board:read"
+  ],
+  "stateSchema": {
+    "panels": "array",
+    "theme": "string",
+    "autoRefresh": "boolean"
+  },
+  "mcpTools": [
+    "charts_set_data",
+    "charts_add_panel",
+    "charts_remove_panel",
+    "charts_update_panel"
+  ],
+  "category": "analytics"
+}

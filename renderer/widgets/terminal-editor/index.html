@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Terminal + Editor</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #1e1e1e; color: #d4d4d4; overflow: hidden; }
+  .widget { height: 100%; display: flex; flex-direction: column; }
+  .toolbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #333; background: #252526; flex-shrink: 0; flex-wrap: wrap; }
+  .toolbar h3 { font-size: 13px; font-weight: 600; color: #d4d4d4; }
+  .toolbar-btn { padding: 6px 10px; border: none; background: #333; color: #d4d4d4; border-radius: 4px; font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 4px; }
+  .toolbar-btn:hover { background: #3e3e42; }
+  .toolbar-btn.primary { background: #0e639c; color: white; }
+  .toolbar-btn.primary:hover { background: #1177bb; }
+  .toolbar-btn.danger { background: #a1260d; color: white; }
+  .toolbar-btn.danger:hover { background: #cc3300; }
+  .toolbar-btn svg { width: 16px; height: 16px; }
+  .file-tabs { display: flex; gap: 2px; padding: 0 8px; background: #2d2d2d; border-bottom: 1px solid #333; flex-shrink: 0; overflow-x: auto; }
+  .file-tab { padding: 6px 12px; background: transparent; border: none; color: #999; font-size: 12px; cursor: pointer; border-radius: 4px 4px 0 0; margin-bottom: -1px; position: relative; }
+  .file-tab:hover { background: #333; color: #d4d4d4; }
+  .file-tab.active { background: #1e1e1e; color: #d4d4d4; border: 1px solid #333; border-bottom-color: #1e1e1e; }
+  .file-tab.dirty::after { content: '●'; color: #f59e0b; font-size: 8px; margin-left: 6px; position: absolute; top: 2px; }
+  .file-tab .close { margin-left: 8px; opacity: 0; cursor: pointer; }
+  .file-tab:hover .close { opacity: 1; }
+  .main-area { flex: 1; display: flex; overflow: hidden; position: relative; }
+  .editor-pane { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .editor-container { flex: 1; position: relative; }
+  #editor { width: 100%; height: 100%; }
+  .terminal-pane { width: 400px; border-left: 1px solid #333; background: #1e1e1e; display: flex; flex-direction: column; flex-shrink: 0; }
+  .terminal-header { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; background: #252526; border-bottom: 1px solid #333; }
+  .terminal-title { font-size: 12px; font-weight: 600; color: #999; }
+  .terminal-controls { display: flex; gap: 4px; }
+  .terminal-btn { padding: 4px 8px; background: #333; border: none; color: #d4d4d4; border-radius: 3px; font-size: 11px; cursor: pointer; }
+  .terminal-btn:hover { background: #3e3e42; }
+  .terminal-btn.armed { background: #0e639c; }
+  #terminal { flex: 1; position: relative; }
+  .status-bar { display: flex; align-items: center; gap: 16px; padding: 4px 12px; background: #007acc; color: white; font-size: 11px; border-top: 1px solid #333; }
+  .status-item { display: flex; align-items: center; gap: 4px; }
+  .split-resizer { width: 4px; background: #333; cursor: col-resize; position: absolute; right: 0; top: 0; bottom: 0; z-index: 10; }
+  .split-resizer:hover { background: #0e639c; }
+  .empty-editor { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: #666; text-align: center; padding: 24px; }
+  .empty-editor svg { width: 64px; height: 64px; margin-bottom: 16px; opacity: 0.3; }
+  .empty-editor h4 { font-size: 14px; margin-bottom: 8px; color: #999; }
+  .empty-editor p { font-size: 12px; }
+  .arm-dialog { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #252526; border: 1px solid #333; padding: 20px; border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,0.5); z-index: 1000; min-width: 400px; }
+  .arm-dialog h4 { margin-bottom: 12px; color: #d4d4d4; }
+  .arm-dialog p { color: #999; margin-bottom: 16px; font-size: 13px; }
+  .arm-dialog label { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; color: #d4d4d4; cursor: pointer; }
+  .arm-dialog input[type="checkbox"] { width: 16px; height: 16px; accent-color: #0e639c; }
+  .arm-dialog-buttons { display: flex; gap: 8px; justify-content: flex-end; }
+  .arm-dialog-btn { padding: 8px 16px; border-radius: 4px; font-size: 13px; cursor: pointer; }
+  .arm-dialog-btn.cancel { background: #333; border: none; color: #d4d4d4; }
+  .arm-dialog-btn.confirm { background: #0e639c; color: white; border: none; }
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 999; }
+</style>
+</head>
+<body>
+<div class="widget">
+  <div class="toolbar">
+    <h3>Terminal + Editor</h3>
+    <button class="toolbar-btn primary" id="newFileBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg> New File</button>
+    <button class="toolbar-btn" id="saveFileBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg> Save</button>
+    <button class="toolbar-btn" id="armTerminalBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M21 12.79A9 9 0 1 1 14.21 3 7 7 0 0 0 21 12.79z"></path></svg> Arm Terminal</button>
+    <button class="toolbar-btn danger" id="clearTerminalBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg> Clear</button>
+  </div>
+  
+  <div class="file-tabs" id="fileTabs"></div>
+  
+  <div class="main-area">
+    <div class="editor-pane">
+      <div class="editor-container" id="editorContainer">
+        <div class="empty-editor" id="emptyEditor">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
+          <h4>No file open</h4>
+          <p>Create a new file or open one from the workspace</p>
+        </div>
+      </div>
+    </div>
+    
+    <div class="split-resizer" id="splitResizer"></div>
+    
+    <div class="terminal-pane">
+      <div class="terminal-header">
+        <span class="terminal-title">Terminal</span>
+        <div class="terminal-controls">
+          <button class="terminal-btn" id="terminalArmBtn">Arm</button>
+          <button class="terminal-btn" id="terminalClearBtn">Clear</button>
+        </div>
+      </div>
+      <div id="terminal"></div>
+    </div>
+  </div>
+  
+  <div class="status-bar">
+    <div class="status-item">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+      <span id="statusEncoding">UTF-8</span>
+    </div>
+    <div class="status-item">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+      <span id="statusLineCol">Ln 1, Col 1</span>
+    </div>
+    <div class="status-item" style="margin-left:auto;">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>
+      <span id="statusTerminal">Terminal: Disarmed</span>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { WidgetSDK, BaseWidget } from '../../sdk/index.js';
+
+class TerminalEditorWidget extends BaseWidget {
+  constructor() {
+    super({ kind: 'terminal-editor' });
+    this.files = {}; // { path: { content, language, dirty } }
+    this.activeFile = null;
+    this.theme = 'vs-dark';
+    this.terminalArmed = false;
+    this.editor = null;
+    this.terminal = null;
+    this.fitAddon = null;
+    this.workspacePath = null;
+    this.ptyProcess = null;
+  }
+
+  async onMount() {
+    WidgetSDK.initBridge();
+    
+    const savedState = WidgetSDK.state.get();
+    if (savedState) {
+      this.files = savedState.files || {};
+      this.activeFile = savedState.activeFile || null;
+      this.theme = savedState.theme || 'vs-dark';
+      this.terminalArmed = savedState.terminalArmed || false;
+      this.workspacePath = savedState.workspacePath || null;
+    }
+    
+    await this.loadMonaco();
+    await this.loadXterm();
+    
+    this.initEditor();
+    this.initTerminal();
+    this.bindEvents();
+    this.renderFileTabs();
+    
+    if (this.activeFile && this.files[this.activeFile]) {
+      this.openFile(this.activeFile);
+    } else if (Object.keys(this.files).length) {
+      this.openFile(Object.keys(this.files)[0]);
+    }
+    
+    this.updateTerminalStatus();
+  }
+
+  async loadMonaco() {
+    return new Promise((resolve) => {
+      if (window.monaco) return resolve();
+      
+      // Load Monaco from CDN
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/monaco-editor@0.45.0/min/vs/loader.js';
+      script.onload = () => {
+        window.require.config({ paths: { vs: 'https://cdn.jsdelivr.net/npm/monaco-editor@0.45.0/min/vs' } });
+        window.require(['vs/editor/editor.main'], () => resolve());
+      };
+      document.head.appendChild(script);
+    });
+  }
+
+  async loadXterm() {
+    return new Promise((resolve) => {
+      if (window.Terminal) return resolve();
+      
+      // Load xterm.js from CDN
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js';
+      script.onload = () => {
+        // Load fit addon
+        const fitScript = document.createElement('script');
+        fitScript.src = 'https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.7.0/lib/xterm-addon-fit.js';
+        fitScript.onload = () => resolve();
+        document.head.appendChild(fitScript);
+      };
+      document.head.appendChild(script);
+      
+      // Load xterm CSS
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = 'https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css';
+      document.head.appendChild(link);
+    });
+  }
+
+  initEditor() {
+    const container = document.getElementById('editorContainer');
+    container.innerHTML = '<div id="editor"></div>';
+    
+    this.editor = window.monaco.editor.create(document.getElementById('editor'), {
+      value: '',
+      language: 'plaintext',
+      theme: this.theme,
+      automaticLayout: true,
+      minimap: { enabled: false },
+      fontSize: 13,
+      lineNumbers: 'on',
+      scrollBeyondLastLine: false,
+      wordWrap: 'on',
+      tabSize: 2,
+      insertSpaces: true,
+    });
+    
+    this.editor.onDidChangeModelContent(() => {
+      this.updateDirtyState();
+      this.updateStatusBar();
+    });
+    
+    this.editor.onDidChangeCursorPosition((e) => {
+      document.getElementById('statusLineCol').textContent = `Ln ${e.position.lineNumber}, Col ${e.position.column}`;
+    });
+  }
+
+  initTerminal() {
+    this.terminal = new window.Terminal({
+      cursorBlink: true,
+      fontSize: 13,
+      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+      theme: {
+        background: '#1e1e1e',
+        foreground: '#d4d4d4',
+        cursor: '#d4d4d4',
+        selection: '#264f78',
+        black: '#1e1e1e',
+        red: '#f44747',
+        green: '#6a8759',
+        yellow: '#dcdcaa',
+        blue: '#569cd6',
+        magenta: '#c586c0',
+        cyan: '#4ec9b0',
+        white: '#d4d4d4',
+        brightBlack: '#5c5c5c',
+        brightRed: '#f44747',
+        brightGreen: '#6a8759',
+        brightYellow: '#dcdcaa',
+        brightBlue: '#569cd6',
+        brightMagenta: '#c586c0',
+        brightCyan: '#4ec9b0',
+        brightWhite: '#d4d4d4',
+      },
+    });
+    
+    this.fitAddon = new window.FitAddon.FitAddon();
+    this.terminal.loadAddon(this.fitAddon);
+    
+    this.terminal.open(document.getElementById('terminal'));
+    this.fitAddon.fit();
+    
+    this.terminal.onResize(() => {
+      this.fitAddon.fit();
+      if (this.ptyProcess) {
+        this.ptyProcess.resize(this.terminal.cols, this.terminal.rows);
+      }
+    });
+    
+    this.terminal.onData((data) => {
+      if (this.ptyProcess) {
+        this.ptyProcess.write(data);
+      } else if (this.terminalArmed) {
+        // Simulate shell
+        this.handleTerminalInput(data);
+      }
+    });
+    
+    // Welcome message
+    this.terminal.write('\r\n\x1b[36mWelcome to AKRA Terminal\x1b[0m\r\n');
+    this.terminal.write('Type \x1b[33mhelp\x1b[0m for available commands\r\n');
+    this.terminal.write('\x1b[32m$ \x1b[0m');
+  }
+
+  handleTerminalInput(data) {
+    // Echo back for demo
+    this.terminal.write(data);
+    
+    if (data === '\r') {
+      this.terminal.write('\r\n\x1b[32m$ \x1b[0m');
+    }
+  }
+
+  bindEvents() {
+    // Toolbar buttons
+    document.getElementById('newFileBtn').addEventListener('click', () => this.newFile());
+    document.getElementById('saveFileBtn').addEventListener('click', () => this.saveFile());
+    document.getElementById('armTerminalBtn').addEventListener('click', () => this.toggleTerminalArmed());
+    document.getElementById('clearTerminalBtn').addEventListener('click', () => this.clearTerminal());
+    
+    document.getElementById('terminalArmBtn').addEventListener('click', () => this.toggleTerminalArmed());
+    document.getElementById('terminalClearBtn').addEventListener('click', () => this.clearTerminal());
+    
+    // Split resizer
+    const resizer = document.getElementById('splitResizer');
+    let isResizing = false;
+    
+    resizer.addEventListener('mousedown', (e) => {
+      isResizing = true;
+      document.body.style.cursor = 'col-resize';
+      document.addEventListener('mousemove', onMouseMove);
+      document.addEventListener('mouseup', onMouseUp);
+    });
+    
+    const onMouseMove = (e) => {
+      if (!isResizing) return;
+      const container = document.querySelector('.main-area');
+      const rect = container.getBoundingClientRect();
+      const terminalWidth = rect.right - e.clientX;
+      if (terminalWidth > 200 && terminalWidth < rect.width - 200) {
+        document.querySelector('.terminal-pane').style.width = terminalWidth + 'px';
+      }
+    };
+    
+    const onMouseUp = () => {
+      isResizing = false;
+      document.body.style.cursor = '';
+      document.removeEventListener('mousemove', onMouseMove);
+      document.removeEventListener('mouseup', onMouseUp);
+      this.fitAddon?.fit();
+    };
+    
+    // Window resize
+    window.addEventListener('resize', () => {
+      this.editor?.layout();
+      this.fitAddon?.fit();
+    });
+  }
+
+  newFile() {
+    const name = prompt('File name (with extension):', 'untitled.txt');
+    if (!name) return;
+    
+    const path = `/workspace/${name}`;
+    this.files[path] = {
+      content: '',
+      language: this.getLanguageFromFilename(name),
+      dirty: true,
+    };
+    
+    this.openFile(path);
+    this.renderFileTabs();
+    this.saveState();
+  }
+
+  openFile(path) {
+    const file = this.files[path];
+    if (!file) return;
+    
+    this.activeFile = path;
+    this.editor.setModel(window.monaco.editor.createModel(file.content, file.language));
+    this.renderFileTabs();
+    this.updateStatusBar();
+  }
+
+  saveFile() {
+    if (!this.activeFile) return;
+    
+    const model = this.editor.getModel();
+    if (!model) return;
+    
+    this.files[this.activeFile].content = model.getValue();
+    this.files[this.activeFile].dirty = false;
+    this.renderFileTabs();
+    this.saveState();
+    WidgetSDK.notify(`Saved ${this.activeFile}`);
+  }
+
+  getLanguageFromFilename(filename) {
+    const ext = filename.split('.').pop().toLowerCase();
+    const languages = {
+      js: 'javascript', ts: 'typescript', jsx: 'javascriptreact', tsx: 'typescriptreact',
+      py: 'python', rb: 'ruby', go: 'go', rs: 'rust', java: 'java',
+      c: 'cpp', cpp: 'cpp', h: 'cpp', hpp: 'cpp',
+      html: 'html', css: 'css', scss: 'scss', json: 'json',
+      md: 'markdown', txt: 'plaintext', sh: 'shell', bash: 'shell',
+      yml: 'yaml', yaml: 'yaml', xml: 'xml', sql: 'sql',
+    };
+    return languages[ext] || 'plaintext';
+  }
+
+  updateDirtyState() {
+    if (!this.activeFile) return;
+    const model = this.editor.getModel();
+    if (model && this.files[this.activeFile]) {
+      this.files[this.activeFile].dirty = true;
+      this.renderFileTabs();
+    }
+  }
+
+  renderFileTabs() {
+    const container = document.getElementById('fileTabs');
+    container.innerHTML = Object.keys(this.files).map(path => {
+      const file = this.files[path];
+      const name = path.split('/').pop();
+      return `
+        <button class="file-tab ${path === this.activeFile ? 'active' : ''} ${file.dirty ? 'dirty' : ''}" data-path="${path}">
+          ${this.escapeHtml(name)}
+          <span class="close">×</span>
+        </button>
+      `;
+    }).join('');
+    
+    container.querySelectorAll('.file-tab').forEach(tab => {
+      tab.addEventListener('click', (e) => {
+        if (e.target.classList.contains('close')) {
+          this.closeFile(tab.dataset.path);
+        } else {
+          this.openFile(tab.dataset.path);
+        }
+      });
+    });
+  }
+
+  closeFile(path) {
+    delete this.files[path];
+    if (this.activeFile === path) {
+      this.activeFile = Object.keys(this.files)[0] || null;
+      if (this.activeFile) {
+        this.openFile(this.activeFile);
+      } else {
+        this.editor.setModel(null);
+        document.getElementById('editorContainer').innerHTML = `
+          <div class="empty-editor" id="emptyEditor">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
+            <h4>No file open</h4>
+            <p>Create a new file or open one from the workspace</p>
+          </div>
+        `;
+      }
+    }
+    this.renderFileTabs();
+    this.saveState();
+  }
+
+  toggleTerminalArmed() {
+    if (this.terminalArmed) {
+      this.disarmTerminal();
+    } else {
+      this.showArmDialog();
+    }
+  }
+
+  showArmDialog() {
+    const overlay = document.createElement('div');
+    overlay.className = 'overlay';
+    overlay.innerHTML = `
+      <div class="arm-dialog">
+        <h4>Arm Terminal</h4>
+        <p>Arming the terminal enables shell execution via node-pty. This gives the terminal full system access.</p>
+        <label><input type="checkbox" id="armConfirm"> I understand the risks and want to arm the terminal</label>
+        <div class="arm-dialog-buttons">
+          <button class="arm-dialog-btn cancel" id="armCancel">Cancel</button>
+          <button class="arm-dialog-btn confirm" id="armConfirmBtn" disabled>Arm Terminal</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+    
+    const checkbox = overlay.querySelector('#armConfirm');
+    const confirmBtn = overlay.querySelector('#armConfirmBtn');
+    const cancelBtn = overlay.querySelector('#armCancel');
+    
+    checkbox.addEventListener('change', () => {
+      confirmBtn.disabled = !checkbox.checked;
+    });
+    
+    const cleanup = () => document.body.removeChild(overlay);
+    
+    cancelBtn.addEventListener('click', cleanup);
+    confirmBtn.addEventListener('click', () => {
+      cleanup();
+      this.armTerminal();
+    });
+  }
+
+  armTerminal() {
+    this.terminalArmed = true;
+    this.updateTerminalStatus();
+    this.saveState();
+    
+    // In real implementation, spawn node-pty process here
+    // For demo, just simulate
+    this.terminal.write('\r\n\x1b[33mTerminal armed (simulated)\x1b[0m\r\n');
+    this.terminal.write('\x1b[32m$ \x1b[0m');
+    
+    WidgetSDK.notify('Terminal armed');
+  }
+
+  disarmTerminal() {
+    this.terminalArmed = false;
+    if (this.ptyProcess) {
+      this.ptyProcess.kill();
+      this.ptyProcess = null;
+    }
+    this.updateTerminalStatus();
+    this.saveState();
+    this.terminal.write('\r\n\x1b[33mTerminal disarmed\x1b[0m\r\n');
+    this.terminal.write('\x1b[32m$ \x1b[0m');
+    WidgetSDK.notify('Terminal disarmed');
+  }
+
+  clearTerminal() {
+    this.terminal.clear();
+    this.terminal.write('\r\n\x1b[36mTerminal cleared\x1b[0m\r\n');
+    this.terminal.write('\x1b[32m$ \x1b[0m');
+  }
+
+  updateTerminalStatus() {
+    const statusEl = document.getElementById('statusTerminal');
+    const armBtn = document.getElementById('terminalArmBtn');
+    const toolbarBtn = document.getElementById('armTerminalBtn');
+    
+    if (this.terminalArmed) {
+      statusEl.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg> Terminal: Armed';
+      armBtn.textContent = 'Disarm';
+      armBtn.classList.add('armed');
+      toolbarBtn.classList.add('armed');
+      toolbarBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg> Disarm';
+    } else {
+      statusEl.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg> Terminal: Disarmed';
+      armBtn.textContent = 'Arm';
+      armBtn.classList.remove('armed');
+      toolbarBtn.classList.remove('armed');
+      toolbarBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M21 12.79A9 9 0 1 1 14.21 3 7 7 0 0 0 21 12.79z"></path></svg> Arm Terminal';
+    }
+  }
+
+  updateStatusBar() {
+    if (!this.activeFile) return;
+    const file = this.files[this.activeFile];
+    if (file) {
+      const encoding = 'UTF-8';
+      // Could detect encoding
+    }
+  }
+
+  saveState() {
+    WidgetSDK.state.set({
+      files: Object.fromEntries(
+        Object.entries(this.files).map(([path, file]) => [path, {
+          content: file.content,
+          language: file.language,
+          dirty: file.dirty,
+        }])
+      ),
+      activeFile: this.activeFile,
+      theme: this.theme,
+      terminalArmed: this.terminalArmed,
+      workspacePath: this.workspacePath,
+    });
+  }
+
+  onStateChange(state) {
+    if (state.files) {
+      this.files = state.files;
+      this.renderFileTabs();
+    }
+    if (state.activeFile) {
+      this.activeFile = state.activeFile;
+      if (this.files[this.activeFile]) {
+        this.openFile(this.activeFile);
+      }
+    }
+    if (state.theme) {
+      this.theme = state.theme;
+      window.monaco.editor.setTheme(this.theme);
+    }
+    if (state.terminalArmed !== undefined) {
+      this.terminalArmed = state.terminalArmed;
+      this.updateTerminalStatus();
+    }
+    if (state.workspacePath) {
+      this.workspacePath = state.workspacePath;
+    }
+  }
+
+  getLODData() {
+    return {
+      filesCount: Object.keys(this.files).length,
+      activeFile: this.activeFile?.split('/').pop() || null,
+      terminalArmed: this.terminalArmed,
+    };
+  }
+
+  onLODChange(lod) {
+    this.lod = lod;
+  }
+
+  onDestroy() {
+    this.editor?.dispose();
+    this.terminal?.dispose();
+    if (this.ptyProcess) this.ptyProcess.kill();
+  }
+
+  escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const widget = new TerminalEditorWidget();
+  widget.mount(document.body);
+});
+</script>
+</body>
+</html>

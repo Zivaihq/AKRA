@@ -1,0 +1,39 @@
+{
+  "id": "calendar-tasks",
+  "name": "Calendar & Tasks",
+  "version": "1.0.0",
+  "author": "AKRA",
+  "description": "Month/week/agenda view with Google Calendar sync, tasks with due dates, check-off, drag to reschedule",
+  "icon": "calendar",
+  "entry": "index.html",
+  "defaultSize": { "w": 600, "h": 500 },
+  "lodCard": {
+    "title": "Calendar & Tasks",
+    "description": "Upcoming events and tasks",
+    "icon": "calendar",
+    "color": "blue"
+  },
+  "permissions": [
+    "network:calendar.google.com",
+    "network:oauth2.googleapis.com",
+    "storage",
+    "orbit:read",
+    "orbit:write",
+    "notifications"
+  ],
+  "stateSchema": {
+    "view": "string",
+    "currentDate": "string",
+    "calendars": "array",
+    "tasks": "array",
+    "syncToken": "string",
+    "settings": "object"
+  },
+  "mcpTools": [
+    "calendar_list",
+    "calendar_create_event",
+    "tasks_create",
+    "tasks_update"
+  ],
+  "category": "productivity"
+}

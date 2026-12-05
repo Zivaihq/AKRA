@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calendar & Tasks</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #fafafa; color: #1a1a2e; overflow: hidden; }
+  .widget { height: 100%; display: flex; flex-direction: column; }
+  .toolbar { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #e5e5e5; background: white; flex-shrink: 0; }
+  .toolbar h3 { font-size: 14px; font-weight: 600; color: #1a1a2e; flex: 1; }
+  .view-toggle { display: flex; gap: 4px; background: #f5f5f5; border-radius: 6px; padding: 2px; }
+  .view-btn { padding: 6px 12px; border: none; background: transparent; border-radius: 4px; font-size: 12px; cursor: pointer; color: #666; }
+  .view-btn.active { background: white; color: #3b82f6; font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+  .today-btn { padding: 6px 10px; border: none; background: #3b82f6; color: white; border-radius: 6px; font-size: 12px; cursor: pointer; }
+  .content { flex: 1; overflow: auto; position: relative; }
+  .view { display: none; height: 100%; }
+  .view.active { display: block; }
+  .month-grid { display: grid; grid-template-columns: repeat(7, 1fr); height: 100%; }
+  .day-header { padding: 8px; text-align: center; font-size: 11px; font-weight: 600; color: #666; background: #fafafa; border-bottom: 1px solid #e5e5e5; }
+  .day-cell { border: 1px solid #e5e5e5; min-height: 80px; padding: 4px; background: white; position: relative; }
+  .day-cell.other-month { background: #fafafa; color: #ccc; }
+  .day-cell.today { background: #eff6ff; }
+  .day-number { font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+  .event { font-size: 10px; padding: 2px 4px; border-radius: 3px; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .event-more { font-size: 10px; color: #666; cursor: pointer; }
+  .agenda-list { padding: 12px; }
+  .agenda-day { margin-bottom: 16px; }
+  .agenda-day-header { font-size: 12px; font-weight: 600; color: #666; margin-bottom: 8px; padding-bottom: 4px; border-bottom: 1px solid #e5e5e5; }
+  .agenda-event { display: flex; gap: 10px; padding: 8px; background: white; border-radius: 8px; margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .event-time { font-size: 12px; color: #666; font-family: ui-monospace, monospace; min-width: 60px; }
+  .event-details { flex: 1; }
+  .event-title { font-weight: 500; margin-bottom: 2px; }
+  .event-calendar { font-size: 11px; color: #666; }
+  .tasks-panel { padding: 12px; border-top: 1px solid #e5e5e5; background: #fafafa; }
+  .tasks-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .tasks-header h4 { font-size: 13px; font-weight: 600; }
+  .add-task-btn { padding: 6px 10px; border: none; background: #3b82f6; color: white; border-radius: 6px; font-size: 12px; cursor: pointer; }
+  .task-list { max-height: 200px; overflow-y: auto; }
+  .task-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: white; border-radius: 6px; margin-bottom: 6px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
+  .task-item.completed .task-title { text-decoration: line-through; color: #999; }
+  .task-checkbox { width: 18px; height: 18px; border: 2px solid #3b82f6; border-radius: 4px; cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+  .task-checkbox.checked { background: #3b82f6; }
+  .task-checkbox.checked::after { content: '✓'; color: white; font-size: 11px; font-weight: bold; }
+  .task-title { flex: 1; font-size: 13px; }
+  .task-due { font-size: 11px; color: #ef4444; font-family: ui-monospace, monospace; }
+  .task-due.upcoming { color: #f59e0b; }
+  .task-due.overdue { color: #ef4444; font-weight: 600; }
+  .sync-status { padding: 8px 12px; font-size: 11px; color: #666; border-top: 1px solid #e5e5e5; background: #fafafa; display: flex; align-items: center; gap: 8px; }
+  .sync-status.syncing { color: #3b82f6; }
+  .sync-status.error { color: #ef4444; }
+  .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: #999; text-align: center; padding: 24px; }
+  .empty-state svg { width: 64px; height: 64px; margin-bottom: 16px; opacity: 0.5; }
+  .empty-state h4 { font-size: 14px; margin-bottom: 8px; color: #666; }
+  .empty-state p { font-size: 12px; }
+  .settings-btn { padding: 6px; background: none; border: none; cursor: pointer; color: #666; border-radius: 4px; }
+  .settings-btn:hover { background: #f0f0f0; color: #333; }
+</style>
+</head>
+<body>
+<div class="widget">
+  <div class="toolbar">
+    <h3>Calendar & Tasks</h3>
+    <div class="view-toggle">
+      <button class="view-btn active" data-view="month">Month</button>
+      <button class="view-btn" data-view="week">Week</button>
+      <button class="view-btn" data-view="agenda">Agenda</button>
+    </div>
+    <button class="today-btn" id="todayBtn">Today</button>
+    <button class="settings-btn" id="settingsBtn" title="Settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg></button>
+  </div>
+  
+  <div class="content">
+    <div class="view active" id="monthView"></div>
+    <div class="view" id="weekView"><div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg><h4>Week View</h4><p>Coming soon</p></div></div>
+    <div class="view" id="agendaView"><div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg><h4>Agenda View</h4><p>Coming soon</p></div></div>
+  </div>
+  
+  <div class="tasks-panel">
+    <div class="tasks-header">
+      <h4>Tasks</h4>
+      <button class="add-task-btn" id="addTaskBtn">+ Add Task</button>
+    </div>
+    <div class="task-list" id="taskList"></div>
+  </div>
+  
+  <div class="sync-status" id="syncStatus">
+    <svg class="sync-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+    <span id="syncText">Not connected to Google Calendar</span>
+    <button class="settings-btn" id="connectBtn" style="margin-left:auto;padding:4px 10px;font-size:11px;background:#3b82f6;color:white;">Connect</button>
+  </div>
+</div>
+
+<script type="module">
+import { WidgetSDK, BaseWidget } from '../../sdk/index.js';
+
+class CalendarTasksWidget extends BaseWidget {
+  constructor() {
+    super({ kind: 'calendar-tasks' });
+    this.currentDate = new Date();
+    this.view = 'month';
+    this.calendars = [];
+    this.events = [];
+    this.tasks = [];
+    this.syncToken = null;
+    this.accessToken = null;
+  }
+
+  async onMount() {
+    WidgetSDK.initBridge();
+    
+    // Load state
+    const savedState = WidgetSDK.state.get();
+    if (savedState) {
+      this.view = savedState.view || 'month';
+      this.currentDate = savedState.currentDate ? new Date(savedState.currentDate) : new Date();
+      this.calendars = savedState.calendars || [];
+      this.tasks = savedState.tasks || [];
+      this.syncToken = savedState.syncToken || null;
+    }
+    
+    // Check for stored access token
+    try {
+      const token = localStorage.getItem('calendar_access_token');
+      if (token) this.accessToken = token;
+    } catch (_) {}
+    
+    this.render();
+    this.bindEvents();
+    
+    if (this.accessToken) {
+      await this.syncCalendars();
+    }
+  }
+
+  render() {
+    this.renderMonthView();
+    this.renderTasks();
+    this.updateSyncStatus();
+  }
+
+  renderMonthView() {
+    const container = document.getElementById('monthView');
+    const year = this.currentDate.getFullYear();
+    const month = this.currentDate.getMonth();
+    
+    const firstDay = new Date(year, month, 1);
+    const lastDay = new Date(year, month + 1, 0);
+    const startDay = firstDay.getDay();
+    const daysInMonth = lastDay.getDate();
+    const prevMonthDays = new Date(year, month, 0).getDate();
+    
+    let html = '<div class="month-grid">';
+    
+    // Day headers
+    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    for (const name of dayNames) {
+      html += `<div class="day-header">${name}</div>`;
+    }
+    
+    // Previous month days
+    for (let i = startDay - 1; i >= 0; i--) {
+      const day = prevMonthDays - i;
+      html += this.renderDayCell(day, true, year, month - 1);
+    }
+    
+    // Current month days
+    const today = new Date();
+    for (let day = 1; day <= daysInMonth; day++) {
+      const isToday = day === today.getDate() && month === today.getMonth() && year === today.getFullYear();
+      html += this.renderDayCell(day, false, year, month, isToday);
+    }
+    
+    // Next month days
+    const totalCells = startDay + daysInMonth;
+    const nextMonthDays = Math.ceil(totalCells / 7) * 7 - totalCells;
+    for (let day = 1; day <= nextMonthDays; day++) {
+      html += this.renderDayCell(day, true, year, month + 1);
+    }
+    
+    html += '</div>';
+    container.innerHTML = html;
+  }
+
+  renderDayCell(day, otherMonth, year, month, isToday = false) {
+    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const dayEvents = this.events.filter(e => e.start.date === dateStr || e.start.dateTime?.startsWith(dateStr));
+    
+    let classes = 'day-cell';
+    if (otherMonth) classes += ' other-month';
+    if (isToday) classes += ' today';
+    
+    let html = `<div class="${classes}" data-date="${dateStr}">`;
+    html += `<div class="day-number">${day}</div>`;
+    
+    const displayEvents = dayEvents.slice(0, 3);
+    for (const event of displayEvents) {
+      const color = this.getCalendarColor(event.calendarId);
+      const time = event.start.dateTime ? new Date(event.start.dateTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+      html += `<div class="event" style="background:${color}22; border-left:3px solid ${color}" title="${event.summary}">${time} ${event.summary}</div>`;
+    }
+    
+    if (dayEvents.length > 3) {
+      html += `<div class="event-more">+${dayEvents.length - 3} more</div>`;
+    }
+    
+    html += '</div>';
+    return html;
+  }
+
+  renderTasks() {
+    const container = document.getElementById('taskList');
+    if (this.tasks.length === 0) {
+      container.innerHTML = '<div style="text-align:center;color:#999;padding:20px;font-size:12px;">No tasks yet. Click "Add Task" to create one.</div>';
+      return;
+    }
+    
+    // Sort: incomplete first, then by due date
+    const sorted = [...this.tasks].sort((a, b) => {
+      if (a.completed !== b.completed) return a.completed ? 1 : -1;
+      if (!a.dueDate && !b.dueDate) return 0;
+      if (!a.dueDate) return 1;
+      if (!b.dueDate) return -1;
+      return new Date(a.dueDate) - new Date(b.dueDate);
+    });
+    
+    container.innerHTML = sorted.map(task => {
+      const dueClass = this.getDueClass(task.dueDate);
+      return `
+        <div class="task-item ${task.completed ? 'completed' : ''}" data-id="${task.id}">
+          <div class="task-checkbox ${task.completed ? 'checked' : ''}"></div>
+          <span class="task-title">${this.escapeHtml(task.title)}</span>
+          ${task.dueDate ? `<span class="task-due ${dueClass}">${this.formatDueDate(task.dueDate)}</span>` : ''}
+        </div>
+      `;
+    }).join('');
+  }
+
+  getDueClass(dueDate) {
+    if (!dueDate) return '';
+    const due = new Date(dueDate);
+    const now = new Date();
+    now.setHours(0, 0, 0, 0);
+    if (due < now) return 'overdue';
+    const diff = due - now;
+    if (diff < 2 * 24 * 60 * 60 * 1000) return 'upcoming';
+    return '';
+  }
+
+  formatDueDate(dateStr) {
+    const date = new Date(dateStr);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const tomorrow = new Date(today);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    
+    if (date.getTime() === today.getTime()) return 'Today';
+    if (date.getTime() === tomorrow.getTime()) return 'Tomorrow';
+    return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  }
+
+  getCalendarColor(calendarId) {
+    const cal = this.calendars.find(c => c.id === calendarId);
+    return cal?.backgroundColor || '#3b82f6';
+  }
+
+  updateSyncStatus() {
+    const textEl = document.getElementById('syncText');
+    const btn = document.getElementById('connectBtn');
+    const statusEl = document.getElementById('syncStatus');
+    
+    if (this.accessToken) {
+      textEl.textContent = this.calendars.length ? `Synced ${this.calendars.length} calendar(s)` : 'Connected - no calendars';
+      btn.textContent = 'Sync Now';
+      btn.style.background = '#10b981';
+      statusEl.classList.remove('error');
+    } else {
+      textEl.textContent = 'Not connected to Google Calendar';
+      btn.textContent = 'Connect';
+      btn.style.background = '#3b82f6';
+    }
+  }
+
+  bindEvents() {
+    // View toggle
+    document.querySelectorAll('.view-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.view-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+        document.getElementById(`${btn.dataset.view}View`).classList.add('active');
+        this.view = btn.dataset.view;
+        this.saveState();
+      });
+    });
+    
+    // Today button
+    document.getElementById('todayBtn').addEventListener('click', () => {
+      this.currentDate = new Date();
+      this.renderMonthView();
+      this.saveState();
+    });
+    
+    // Add task
+    document.getElementById('addTaskBtn').addEventListener('click', () => this.addTask());
+    
+    // Task checkboxes
+    document.getElementById('taskList').addEventListener('click', (e) => {
+      const checkbox = e.target.closest('.task-checkbox');
+      if (checkbox) {
+        const item = checkbox.closest('.task-item');
+        this.toggleTask(item.dataset.id);
+      }
+    });
+    
+    // Connect/sync
+    document.getElementById('connectBtn').addEventListener('click', () => {
+      if (this.accessToken) {
+        this.syncCalendars();
+      } else {
+        this.authenticateGoogle();
+      }
+    });
+    
+    // Settings
+    document.getElementById('settingsBtn').addEventListener('click', () => this.showSettings());
+    
+    // Day cell clicks
+    document.getElementById('monthView').addEventListener('click', (e) => {
+      const cell = e.target.closest('.day-cell');
+      if (cell && !cell.classList.contains('other-month')) {
+        this.showDayEvents(cell.dataset.date);
+      }
+    });
+  }
+
+  async authenticateGoogle() {
+    const statusEl = document.getElementById('syncStatus');
+    statusEl.classList.add('syncing');
+    document.getElementById('syncText').textContent = 'Authenticating...';
+    
+    try {
+      // Request permission
+      const granted = await WidgetSDK.requestPermission('network:calendar.google.com');
+      if (!granted) throw new Error('Permission denied');
+      
+      // In real implementation, this would use OAuth flow
+      // For now, simulate
+      const token = await this.performOAuth();
+      this.accessToken = token;
+      localStorage.setItem('calendar_access_token', token);
+      
+      await this.syncCalendars();
+    } catch (e) {
+      statusEl.classList.add('error');
+      document.getElementById('syncText').textContent = 'Connection failed: ' + e.message;
+      document.getElementById('connectBtn').textContent = 'Retry';
+      document.getElementById('connectBtn').style.background = '#ef4444';
+    }
+  }
+
+  async performOAuth() {
+    // This would open OAuth popup in real implementation
+    // For now, return mock token
+    return 'mock-access-token-' + Date.now();
+  }
+
+  async syncCalendars() {
+    const statusEl = document.getElementById('syncStatus');
+    statusEl.classList.add('syncing');
+    document.getElementById('syncText').textContent = 'Syncing calendars...';
+    
+    try {
+      // In real implementation, call Google Calendar API
+      // For now, mock data
+      this.calendars = [
+        { id: 'primary', summary: 'Personal', backgroundColor: '#3b82f6', accessRole: 'owner' },
+        { id: 'work', summary: 'Work', backgroundColor: '#10b981', accessRole: 'owner' },
+      ];
+      
+      await this.fetchEvents();
+      
+      this.updateSyncStatus();
+      this.renderMonthView();
+      this.saveState();
+    } catch (e) {
+      statusEl.classList.add('error');
+      document.getElementById('syncText').textContent = 'Sync failed: ' + e.message;
+    }
+  }
+
+  async fetchEvents() {
+    const timeMin = new Date(this.currentDate.getFullYear(), this.currentDate.getMonth(), 1).toISOString();
+    const timeMax = new Date(this.currentDate.getFullYear(), this.currentDate.getMonth() + 1, 0).toISOString();
+    
+    // Mock events
+    this.events = [
+      { id: '1', summary: 'Team Meeting', start: { dateTime: new Date(this.currentDate.getFullYear(), this.currentDate.getMonth(), 5, 10, 0).toISOString() }, end: { dateTime: new Date(this.currentDate.getFullYear(), this.currentDate.getMonth(), 5, 11, 0).toISOString() }, calendarId: 'work' },
+      { id: '2', summary: 'Lunch with Sarah', start: { dateTime: new Date(this.currentDate.getFullYear(), this.currentDate.getMonth(), 12, 12, 30).toISOString() }, end: { dateTime: new Date(this.currentDate.getFullYear(), this.currentDate.getMonth(), 12, 13, 30).toISOString() }, calendarId: 'primary' },
+      { id: '3', summary: 'Project Deadline', start: { date: new Date(this.currentDate.getFullYear(), this.currentDate.getMonth(), 20).toISOString().split('T')[0] }, end: { date: new Date(this.currentDate.getFullYear(), this.currentDate.getMonth(), 20).toISOString().split('T')[0] }, calendarId: 'work' },
+    ];
+  }
+
+  addTask() {
+    const title = prompt('Task title:');
+    if (!title?.trim()) return;
+    
+    const dueDate = prompt('Due date (YYYY-MM-DD, optional):');
+    
+    const task = {
+      id: 'task-' + Date.now(),
+      title: title.trim(),
+      completed: false,
+      dueDate: dueDate?.trim() || null,
+      createdAt: new Date().toISOString(),
+    };
+    
+    this.tasks.push(task);
+    this.renderTasks();
+    this.saveState();
+    WidgetSDK.notify(`Added task: ${task.title}`);
+  }
+
+  toggleTask(id) {
+    const task = this.tasks.find(t => t.id === id);
+    if (task) {
+      task.completed = !task.completed;
+      this.renderTasks();
+      this.saveState();
+    }
+  }
+
+  showDayEvents(date) {
+    const dayEvents = this.events.filter(e => e.start.date === date || e.start.dateTime?.startsWith(date));
+    if (dayEvents.length === 0) {
+      WidgetSDK.notify(`No events on ${date}`);
+      return;
+    }
+    
+    let msg = dayEvents.map(e => {
+      const time = e.start.dateTime ? new Date(e.start.dateTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'All day';
+      return `${time} - ${e.summary}`;
+    }).join('\n');
+    
+    alert(`Events on ${date}:\n${msg}`);
+  }
+
+  showSettings() {
+    WidgetSDK.notify('Settings panel coming soon');
+  }
+
+  saveState() {
+    WidgetSDK.state.set({
+      view: this.view,
+      currentDate: this.currentDate.toISOString(),
+      calendars: this.calendars,
+      tasks: this.tasks,
+      syncToken: this.syncToken,
+    });
+  }
+
+  onStateChange(state) {
+    if (state.view) this.view = state.view;
+    if (state.currentDate) this.currentDate = new Date(state.currentDate);
+    if (state.calendars) this.calendars = state.calendars;
+    if (state.tasks) this.tasks = state.tasks;
+    if (state.syncToken) this.syncToken = state.syncToken;
+    this.render();
+  }
+
+  getLODData() {
+    const upcomingTasks = this.tasks.filter(t => !t.completed && t.dueDate).slice(0, 3);
+    const todayEvents = this.events.filter(e => {
+      const today = new Date().toISOString().split('T')[0];
+      return e.start.date === today || e.start.dateTime?.startsWith(today);
+    }).slice(0, 3);
+    
+    return {
+      tasksCount: this.tasks.filter(t => !t.completed).length,
+      eventsToday: todayEvents.length,
+      upcomingTasks: upcomingTasks.map(t => ({ title: t.title, due: t.dueDate })),
+    };
+  }
+
+  escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  onLODChange(lod) {
+    this.lod = lod;
+    if (lod) {
+      // Reduce rendering complexity
+      document.body.classList.add('lod-mode');
+    } else {
+      document.body.classList.remove('lod-mode');
+    }
+  }
+}
+
+// Initialize widget
+document.addEventListener('DOMContentLoaded', () => {
+  const widget = new CalendarTasksWidget();
+  widget.mount(document.body);
+});
+</script>
+</body>
+</html>

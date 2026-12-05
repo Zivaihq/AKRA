@@ -1,0 +1,40 @@
+{
+  "id": "live-data",
+  "name": "Live Data",
+  "version": "1.0.0",
+  "author": "AKRA",
+  "description": "Stocks, crypto prices, weather, and news with sparkline charts, refresh intervals, and offline caching",
+  "icon": "trending-up",
+  "entry": "index.html",
+  "defaultSize": { "w": 500, "h": 400 },
+  "lodCard": {
+    "title": "Live Data",
+    "description": "Real-time market & weather data",
+    "icon": "trending-up",
+    "color": "green"
+  },
+  "permissions": [
+    "network:finnhub.io",
+    "network:api.coingecko.com",
+    "network:api.open-meteo.com",
+    "storage"
+  ],
+  "stateSchema": {
+    "symbols": "array",
+    "crypto": "array",
+    "weatherLocation": "string",
+    "newsFeeds": "array",
+    "refreshInterval": "number",
+    "lastUpdate": "string"
+  },
+  "mcpTools": [
+    "live_data_add_symbol",
+    "live_data_remove_symbol",
+    "live_data_add_crypto",
+    "live_data_remove_crypto",
+    "live_data_set_weather",
+    "live_data_add_feed",
+    "live_data_remove_feed"
+  ],
+  "category": "finance"
+}

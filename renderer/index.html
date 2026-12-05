@@ -2321,6 +2321,627 @@
   .obj[data-widget-kind="html"] .app-body iframe { background: transparent; }
   /* Keep the "AKRA is driving" edge: it reports state, not decoration. */
   .obj.native-widget.agent-active { box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.85); }
+
+  /* ============================================================
+     PHASE 2: COMMAND PALETTE
+     ============================================================ */
+  .command-palette {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    display: none;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 10vh;
+    pointer-events: none;
+  }
+  .command-palette.open { display: flex; pointer-events: auto; }
+  .palette-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(12, 12, 16, 0.6);
+    backdrop-filter: blur(8px);
+    animation: fadeIn 120ms ease;
+  }
+  .palette-window {
+    position: relative;
+    width: min(720px, 90vw);
+    max-height: 70vh;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    border-radius: 16px;
+    box-shadow: 0 30px 80px -20px rgba(9, 12, 20, 0.6), 0 8px 24px -8px rgba(9, 12, 20, 0.4);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    animation: slideDown 140ms ease;
+    backdrop-filter: blur(20px) saturate(1.2);
+    -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes slideDown { from { opacity: 0; transform: translateY(-20px); } to { opacity: 1; transform: translateY(0); } }
+  
+  .palette-header { padding: 12px 14px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+  .palette-input-wrapper { position: relative; display: flex; align-items: center; gap: 10px; }
+  .palette-icon { width: 20px; height: 20px; color: rgba(255,255,255,0.5); flex-shrink: 0; }
+  .palette-input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #fff;
+    font-size: 16px;
+    font-family: inherit;
+    width: 100%;
+  }
+  .palette-input::placeholder { color: rgba(255,255,255,0.35); }
+  .palette-hint { color: rgba(255,255,255,0.25); font-size: 11px; font-family: ui-monospace, monospace; padding: 2px 6px; background: rgba(255,255,255,0.05); border-radius: 4px; }
+  .palette-mode-indicator { padding: 2px 8px; font-size: 10px; font-weight: 600; color: rgba(255,255,255,0.5); border-radius: 4px; background: rgba(255,255,255,0.05); text-transform: uppercase; letter-spacing: 0.05em; margin-top: 8px; }
+  .palette-mode-indicator.command { color: #a855f7; background: rgba(168, 85, 247, 0.15); }
+  .palette-mode-indicator.search { color: #3b82f6; background: rgba(59, 130, 246, 0.15); }
+  .palette-mode-indicator.agent { color: #10b981; background: rgba(16, 185, 129, 0.15); }
+  
+  .palette-body { display: flex; overflow: hidden; flex: 1; }
+  .palette-results { flex: 1; overflow-y: auto; padding: 8px; }
+  .palette-preview { width: 280px; border-left: 1px solid rgba(255,255,255,0.08); padding: 12px; overflow-y: auto; background: rgba(0,0,0,0.15); display: none; }
+  .palette-preview.visible { display: block; }
+  .preview-card h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+  .preview-card p { margin: 0 0 8px; font-size: 12px; color: rgba(255,255,255,0.7); line-height: 1.5; }
+  .preview-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+  .preview-tags .tag { font-size: 10px; padding: 2px 6px; background: rgba(255,255,255,0.1); border-radius: 4px; }
+  .preview-source { font-size: 10px; color: rgba(255,255,255,0.4); }
+  
+  .palette-group-header { padding: 8px 10px 4px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: rgba(255,255,255,0.4); }
+  .palette-item { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 8px; cursor: pointer; transition: background 80ms ease; }
+  .palette-item:hover, .palette-item[aria-selected="true"] { background: rgba(255,255,255,0.08); }
+  .palette-item-icon { width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; color: rgba(255,255,255,0.6); flex-shrink: 0; }
+  .palette-item-content { flex: 1; min-width: 0; }
+  .palette-item-label { display: block; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .palette-item-desc { display: block; font-size: 11px; color: rgba(255,255,255,0.5); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .palette-item-shortcut { color: rgba(255,255,255,0.3); font-size: 10px; font-family: ui-monospace, monospace; padding: 2px 6px; background: rgba(255,255,255,0.05); border-radius: 4px; }
+  .palette-item.agent .palette-item-label { color: #6ee7b7; }
+  .palette-footer { padding: 10px 14px; border-top: 1px solid rgba(255,255,255,0.08); }
+  .palette-shortcuts { display: flex; gap: 16px; font-size: 10px; color: rgba(255,255,255,0.4); flex-wrap: wrap; }
+  .palette-shortcuts kbd { background: rgba(255,255,255,0.1); padding: 1px 5px; border-radius: 3px; font-family: ui-monospace, monospace; }
+  
+  /* ============================================================
+     PHASE 2: FRAMES
+     ============================================================ */
+  .frame {
+    position: absolute;
+    border: 2px dashed;
+    border-radius: 12px;
+    pointer-events: none;
+    z-index: 5;
+    transition: border-color 120ms ease, background 120ms ease;
+  }
+  .frame:not(.collapsed) { pointer-events: auto; }
+  .frame.collapsed { background: var(--frame-bg, rgba(59,130,246,0.1)); }
+  .frame.selected { border-style: solid; border-width: 2px; }
+  .frame-title {
+    position: absolute;
+    top: -14px;
+    left: 12px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 650;
+    white-space: nowrap;
+    pointer-events: auto;
+    cursor: grab;
+    z-index: 10;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+  }
+  .frame.collapsed .frame-title { top: 8px; left: 50%; transform: translateX(-50%); }
+  .frame-collapse, .frame-expand, .frame-delete, .frame-resize {
+    position: absolute;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    border: none;
+    background: rgba(255,255,255,0.9);
+    color: #3f3f46;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 120ms ease;
+  }
+  .frame:hover .frame-collapse, .frame:hover .frame-expand, .frame:hover .frame-delete, .frame.selected .frame-collapse, .frame.selected .frame-expand, .frame.selected .frame-delete { opacity: 1; pointer-events: auto; }
+  .frame-collapse { top: 8px; right: 8px; }
+  .frame-expand { top: 50%; left: 50%; transform: translate(-50%, -50%); }
+  .frame-delete { bottom: 8px; right: 8px; background: rgba(244, 63, 94, 0.9); color: white; }
+  .frame-resize { bottom: -8px; right: -8px; width: 16px; height: 16px; background: #3b82f6; border: 2px solid white; border-radius: 50%; opacity: 0; }
+  .frame:hover .frame-resize, .frame.selected .frame-resize { opacity: 1; pointer-events: auto; cursor: nwse-resize; }
+  
+  .frame-toolbar {
+    position: fixed;
+    display: flex;
+    gap: 4px;
+    padding: 6px;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    border-radius: 10px;
+    box-shadow: 0 10px 30px -10px rgba(0,0,0,0.3);
+    z-index: 1000;
+    transform: translateX(-50%);
+  }
+  .frame-toolbar .toolbar-btn { width: 32px; height: 32px; border-radius: 6px; border: none; background: transparent; color: rgba(255,255,255,0.8); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .frame-toolbar .toolbar-btn:hover { background: rgba(255,255,255,0.1); }
+  .frame-toolbar .toolbar-btn .icon { width: 16px; height: 16px; }
+  
+  .frame-color-picker {
+    position: fixed;
+    display: flex;
+    gap: 6px;
+    padding: 8px;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    border-radius: 10px;
+    box-shadow: 0 10px 30px -10px rgba(0,0,0,0.3);
+    z-index: 1000;
+    transform: translateX(-50%);
+  }
+  .color-option { width: 28px; height: 28px; border-radius: 6px; border: 2px solid transparent; cursor: pointer; transition: transform 100ms ease, border-color 100ms ease; }
+  .color-option:hover { transform: scale(1.15); }
+  .color-option.selected { border-color: #fff; box-shadow: 0 0 0 2px rgba(59,130,246,0.5); }
+  
+  /* ============================================================
+     PHASE 2: SELECTION & FLOATING TOOLBAR
+     ============================================================ */
+  .marquee-selection {
+    position: fixed;
+    border: 1px dashed #3b82f6;
+    background: rgba(59, 130, 246, 0.1);
+    pointer-events: none;
+    z-index: 100;
+  }
+  
+  .floating-toolbar {
+    position: fixed;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 6px;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    border-radius: 10px;
+    box-shadow: 0 10px 30px -10px rgba(0,0,0,0.3);
+    z-index: 1000;
+    transform: translateX(-50%);
+    backdrop-filter: blur(20px) saturate(1.2);
+  }
+  .toolbar-group { display: flex; gap: 2px; }
+  .toolbar-divider { width: 1px; height: 24px; background: rgba(255,255,255,0.1); margin: 0 4px; }
+  .toolbar-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: rgba(255,255,255,0.8);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 80ms ease, color 80ms ease;
+  }
+  .toolbar-btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
+  .toolbar-btn.active { background: rgba(59,130,246,0.2); color: #3b82f6; }
+  .toolbar-btn .icon { width: 16px; height: 16px; }
+  
+  /* Smart guides */
+  .smart-guide {
+    position: absolute;
+    background: repeating-linear-gradient(90deg, #ec4899, #ec4899 4px, transparent 4px, transparent 8px);
+    pointer-events: none;
+    z-index: 200;
+    opacity: 0.8;
+  }
+  .smart-guide.horizontal { height: 1px; }
+  .smart-guide.vertical { width: 1px; }
+  
+  /* ============================================================
+     PHASE 2: PRESENTATION MODE
+     ============================================================ */
+  .presentation-mode #typing-bar,
+  .presentation-mode #drawer,
+  .presentation-mode #widget-studio,
+  .presentation-mode #settings-panel,
+  .presentation-mode .obj-name,
+  .presentation-mode .minimap,
+  .presentation-mode #orb-toast { display: none !important; }
+  
+  #presentation-overlay {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10000;
+    pointer-events: none;
+  }
+  .presentation-controls {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 20px;
+    background: rgba(16, 18, 24, 0.95);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 14px;
+    box-shadow: 0 20px 50px -15px rgba(0,0,0,0.5);
+    backdrop-filter: blur(20px);
+    pointer-events: auto;
+  }
+  .presentation-progress { display: flex; gap: 6px; }
+  .progress-dot { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,0.2); border: none; cursor: pointer; transition: all 150ms ease; }
+  .progress-dot:hover { background: rgba(255,255,255,0.4); transform: scale(1.2); }
+  .progress-dot.active { background: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,0.3); }
+  .progress-dot.visited { background: rgba(255,255,255,0.3); }
+  .presentation-info { display: flex; flex-direction: column; align-items: center; gap: 2px; color: #fff; }
+  .frame-counter { font-size: 12px; font-family: ui-monospace, monospace; color: rgba(255,255,255,0.6); }
+  .frame-title { font-size: 14px; font-weight: 600; }
+  .presentation-hints { display: flex; gap: 16px; font-size: 11px; color: rgba(255,255,255,0.4); flex-wrap: wrap; justify-content: center; }
+  .presentation-hints kbd { background: rgba(255,255,255,0.1); padding: 1px 6px; border-radius: 4px; font-family: ui-monospace, monospace; }
+  
+  #laser-pointer {
+    position: fixed;
+    width: 24px;
+    height: 24px;
+    pointer-events: none;
+    z-index: 10001;
+    transform: translate(-50%, -50%);
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%, 100% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 50% { opacity: 0.6; transform: translate(-50%, -50%) scale(1.2); } }
+  
+  /* ============================================================
+     PHASE 2: DRAWING TOOLBAR
+     ============================================================ */
+  .drawing-toolbar {
+    position: fixed;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1000;
+    pointer-events: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    border-radius: 12px;
+    padding: 10px;
+    box-shadow: 0 20px 50px -15px rgba(0,0,0,0.4);
+    backdrop-filter: blur(20px) saturate(1.2);
+    -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  }
+  .drawing-toolbar.hidden { display: none; }
+  .toolbar-tools { display: flex; gap: 2px; flex-wrap: wrap; justify-content: center; }
+  .toolbar-options { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; justify-content: center; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.08); }
+  .color-picker input[type="color"] { width: 32px; height: 32px; border: none; border-radius: 6px; cursor: pointer; background: none; padding: 0; }
+  .width-picker { display: flex; align-items: center; gap: 8px; }
+  .width-picker input[type="range"] { width: 100px; accent-color: #3b82f6; }
+  .width-picker #width-value { font-size: 11px; color: rgba(255,255,255,0.6); font-family: ui-monospace, monospace; min-width: 40px; }
+  .layer-toggle label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: rgba(255,255,255,0.8); cursor: pointer; }
+  .clear-btn { color: #f43f5e; }
+  .clear-btn:hover { background: rgba(244, 63, 94, 0.1); color: #fca5a5; }
+  
+  /* ============================================================
+     PHASE 2: SHORTCUTS SHEET
+     ============================================================ */
+  .shortcuts-sheet-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: rgba(12, 12, 16, 0.7);
+    backdrop-filter: blur(8px);
+    animation: fadeIn 120ms ease;
+  }
+  .shortcuts-sheet {
+    width: min(800px, 95vw);
+    max-height: 85vh;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    border-radius: 16px;
+    box-shadow: 0 30px 80px -20px rgba(9, 12, 20, 0.6), 0 8px 24px -8px rgba(9, 12, 20, 0.4);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    backdrop-filter: blur(20px) saturate(1.2);
+    animation: slideDown 140ms ease;
+  }
+  .sheet-header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+  .sheet-header h2 { margin: 0; font-size: 18px; font-weight: 700; }
+  .search-wrapper { position: relative; flex: 1; max-width: 400px; margin: 0 24px; }
+  .search-wrapper .search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: rgba(255,255,255,0.4); }
+  .search-input { width: 100%; padding: 8px 12px 8px 40px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; color: #fff; font-size: 13px; font-family: inherit; outline: none; }
+  .search-input:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,0.2); }
+  .close-hint { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 10px; color: rgba(255,255,255,0.3); background: rgba(255,255,255,0.05); padding: 1px 6px; border-radius: 4px; }
+  .close-btn { width: 32px; height: 32px; border-radius: 8px; border: none; background: transparent; color: rgba(255,255,255,0.5); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .close-btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
+  
+  .sheet-body { flex: 1; overflow-y: auto; padding: 16px 20px; }
+  .shortcut-category { margin-bottom: 20px; }
+  .category-header { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 10px 12px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06); border-radius: 8px; color: rgba(255,255,255,0.8); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; cursor: pointer; text-align: left; }
+  .category-header:hover { background: rgba(255,255,255,0.08); }
+  .category-name { flex: 1; }
+  .category-count { color: rgba(255,255,255,0.4); font-family: ui-monospace, monospace; margin-right: 12px; }
+  .category-chevron { width: 16px; height: 16px; color: rgba(255,255,255,0.4); transition: transform 150ms ease; flex-shrink: 0; }
+  .category-chevron.expanded { transform: rotate(180deg); }
+  .category-items { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; animation: slideDown 150ms ease; }
+  .shortcut-item { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.04); border-radius: 8px; gap: 16px; }
+  .shortcut-item.custom { border-color: rgba(168, 85, 247, 0.3); background: rgba(168, 85, 247, 0.05); }
+  .shortcut-info { flex: 1; min-width: 0; }
+  .shortcut-label { display: block; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .shortcut-desc { display: block; font-size: 11px; color: rgba(255,255,255,0.5); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .shortcut-keys { display: flex; gap: 6px; flex-shrink: 0; }
+  .shortcut-keys kbd { background: rgba(255,255,255,0.1); padding: 2px 8px; border-radius: 5px; font-size: 10px; font-family: ui-monospace, monospace; color: rgba(255,255,255,0.8); white-space: nowrap; }
+  .custom-badge { font-size: 10px; color: #a855f7; margin-left: 8px; }
+  
+  .sheet-footer { padding: 16px 20px; border-top: 1px solid rgba(255,255,255,0.08); color: rgba(255,255,255,0.4); font-size: 12px; text-align: center; }
+  .sheet-footer strong { color: rgba(255,255,255,0.7); }
+  .sheet-footer kbd { background: rgba(255,255,255,0.1); padding: 1px 6px; border-radius: 4px; font-family: ui-monospace, monospace; }
+
+  /* ============================================================
+     PHASE 3: AGENT VISUAL
+     ============================================================ */
+  .agent-cursor {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+  .cursor-ring {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: rgba(16, 185, 129, 0.15);
+    border: 2px solid #10b981;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 
+      0 0 0 4px rgba(16, 185, 129, 0.2),
+      0 0 20px 4px rgba(16, 185, 129, 0.3),
+      inset 0 0 20px rgba(16, 185, 129, 0.1);
+    animation: cursorPulse 2s ease-in-out infinite;
+  }
+  @keyframes cursorPulse {
+    0%, 100% { box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.2), 0 0 20px 4px rgba(16, 185, 129, 0.3), inset 0 0 20px rgba(16, 185, 129, 0.1); }
+    50% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0.3), 0 0 30px 8px rgba(16, 185, 129, 0.4), inset 0 0 30px rgba(16, 185, 129, 0.2); }
+  }
+  .cursor-icon { width: 18px; height: 18px; }
+  .cursor-label {
+    font-size: 10px;
+    font-weight: 700;
+    color: #10b981;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    white-space: nowrap;
+    text-shadow: 0 0 8px rgba(16, 185, 129, 0.5);
+  }
+  .cursor-trail {
+    position: absolute;
+    bottom: -8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 4px;
+    height: 20px;
+    background: linear-gradient(180deg, #10b981, transparent);
+    border-radius: 2px;
+    opacity: 0.6;
+  }
+
+  .agent-highlight {
+    animation: highlightPulse 1.5s ease-in-out infinite;
+  }
+  @keyframes highlightPulse {
+    0%, 100% { border-color: #10b981; box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.3), 0 0 20px 4px rgba(16, 185, 129, 0.2), inset 0 0 20px rgba(16, 185, 129, 0.1); }
+    50% { border-color: #34d399; box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.4), 0 0 30px 8px rgba(16, 185, 129, 0.3), inset 0 0 30px rgba(16, 185, 129, 0.15); }
+  }
+
+  /* ============================================================
+     PHASE 3: AGENT TIMELINE
+     ============================================================ */
+  .agent-timeline-panel {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-width: 320px;
+    max-width: 480px;
+  }
+  .agent-timeline-panel.collapsed .timeline-body { display: none; }
+  .timeline-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    flex-shrink: 0;
+  }
+  .timeline-header h3 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 650;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: rgba(255,255,255,0.9);
+  }
+  .timeline-header h3 .icon { width: 16px; height: 16px; color: #10b981; }
+  .timeline-actions { display: flex; gap: 4px; }
+  .timeline-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: rgba(255,255,255,0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .timeline-btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
+  .timeline-btn .icon { width: 14px; height: 14px; }
+  .timeline-body { flex: 1; overflow-y: auto; padding: 8px; }
+  .timeline-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: rgba(255,255,255,0.3); text-align: center; padding: 24px; }
+  .timeline-empty p { margin: 8px 0 0; font-size: 13px; font-weight: 500; }
+  .timeline-empty span { font-size: 11px; }
+  
+  .timeline-run { margin-bottom: 12px; border-radius: 10px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.04); overflow: hidden; }
+  .run-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+  }
+  .run-status {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .run-status.done { background: #10b981; box-shadow: 0 0 8px #10b981; }
+  .run-status.failed { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+  .run-status.running { background: #3b82f6; box-shadow: 0 0 8px #3b82f6; animation: blink 1s infinite; }
+  @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+  .run-info { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+  .run-time { font-size: 11px; font-weight: 600; color: rgba(255,255,255,0.9); font-family: ui-monospace, monospace; }
+  .run-duration { font-size: 10px; color: rgba(255,255,255,0.5); font-family: ui-monospace, monospace; }
+  .run-count { font-size: 10px; color: rgba(255,255,255,0.4); }
+  .run-undo {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: rgba(255,255,255,0.4);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .run-undo:hover { background: rgba(239, 68, 68, 0.15); color: #fca5a5; }
+  .run-undo .icon { width: 14px; height: 14px; }
+  
+  .run-actions { display: flex; flex-direction: column; }
+  .timeline-entry {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-top: 1px solid rgba(255,255,255,0.02);
+    cursor: pointer;
+    transition: background 80ms ease;
+  }
+  .timeline-entry:hover { background: rgba(255,255,255,0.04); }
+  .timeline-entry.done { border-left: 2px solid #10b981; }
+  .timeline-entry.failed { border-left: 2px solid #ef4444; }
+  .timeline-entry.pending { border-left: 2px solid #3b82f6; }
+  .entry-tool { font-size: 10px; font-weight: 600; color: #10b981; font-family: ui-monospace, monospace; text-transform: uppercase; letter-spacing: 0.03em; min-width: 80px; }
+  .entry-desc { flex: 1; font-size: 12px; color: rgba(255,255,255,0.8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .entry-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 10px; color: rgba(255,255,255,0.4); font-family: ui-monospace, monospace; }
+  .entry-status { text-transform: capitalize; }
+  .entry-status.done { color: #10b981; }
+  .entry-status.failed { color: #ef4444; }
+  .entry-status.pending { color: #3b82f6; }
+
+  /* ============================================================
+     PHASE 3: VOICE INPUT
+     ============================================================ */
+  .voice-beam {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+  .voice-beam-ring {
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    border: 2px solid #10b981;
+    animation: beamPulse 1.5s ease-out infinite;
+    opacity: 0.6;
+    pointer-events: none;
+  }
+  @keyframes beamPulse {
+    0% { transform: scale(1); opacity: 0.6; }
+    100% { transform: scale(2.5); opacity: 0; }
+  }
+  .voice-beam-processing {
+    position: absolute;
+    inset: -8px;
+    border-radius: 50%;
+    background: conic-gradient(from 0deg, #10b981, #34d399, #10b981);
+    animation: beamSpin 1s linear infinite;
+    opacity: 0.3;
+    pointer-events: none;
+    filter: blur(4px);
+  }
+  @keyframes beamSpin { to { transform: rotate(360deg); } }
+  
+  .voice-mic-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(16, 185, 129, 0.15);
+    color: #10b981;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 150ms ease;
+  }
+  .voice-mic-btn:hover { background: rgba(16, 185, 129, 0.25); transform: scale(1.05); }
+  .voice-mic-btn.recording {
+    background: #ef4444;
+    color: white;
+    animation: micPulse 1s ease-in-out infinite;
+    box-shadow: 0 0 20px rgba(239, 68, 68, 0.4);
+  }
+  @keyframes micPulse {
+    0%, 100% { box-shadow: 0 0 20px rgba(239, 68, 68, 0.4); }
+    50% { box-shadow: 0 0 30px rgba(239, 68, 68, 0.6); }
+  }
+  .voice-mic-btn.processing {
+    background: #3b82f6;
+    color: white;
+  }
+  .voice-mic-btn .icon { width: 18px; height: 18px; }
+  
+  .voice-permission-banner {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 20px;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    border-radius: 12px;
+    box-shadow: 0 20px 50px -15px rgba(0,0,0,0.4);
+    backdrop-filter: blur(20px) saturate(1.2);
+    animation: slideUp 300ms ease;
+  }
+  @keyframes slideUp { from { opacity: 0; transform: translateX(-50%) translateY(20px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
+  .voice-permission-banner .icon { width: 20px; height: 20px; color: #f59e0b; flex-shrink: 0; }
+  .voice-permission-banner p { margin: 0; font-size: 13px; color: rgba(255,255,255,0.9); }
+  .voice-permission-banner button { margin-left: 8px; padding: 6px 14px; background: #10b981; color: white; border: none; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .voice-permission-banner button:hover { background: #059669; }
 </style>
 <style>
   /* ============================================================
@@ -3101,9 +3722,344 @@
 
 <script type="module">
   import { initPolish } from './modules/polish.js';
+  import { commandPalette } from './modules/command-palette.js';
+  import { actionStack, dispatch, ActionType } from './modules/actions.js';
+  import { initFrames, getFrames, getFrameOrder, setFrameOrder, createFrame, deleteFrame, updateFrame, toggleFrameCollapse, moveFrame, resizeFrame, frameSelection, restoreFrames, frameMcpTools, FRAME_COLORS } from './modules/frames.js';
+  import { initSelection, getSelection, selectObject, toggleSelection, clearSelection, selectAll, startMarquee, groupSelection, ungroupSelection, isGroupSelected, alignSelection, distributeSelection, updateSmartGuides, clearSmartGuides, handleSelectionKeydown, loadGroups, onObjectDeleted, moveGroup, resizeGroup, selection, groups, objectToGroup } from './modules/selection.js';
+  import { initBoards, getBoards, getCurrentBoard, getCurrentBoardId, createBoard, deleteBoard, renameBoard, duplicateBoard, reorderBoards, switchBoard, saveCurrentBoardState, loadBoardState, getTemplates, boardMcpTools, SINGLETON_WIDGETS, setBoardContext } from './modules/boards.js';
+  import { initCameraBookmarks, saveCameraBookmark, gotoBookmark, gotoBookmarkByNumber, renameBookmark, deleteBookmark, reorderBookmarks, updateBookmark, getBookmarks, setBookmarks, bookmarkMcpTools, handleBookmarkKeydown } from './modules/camera-bookmarks.js';
+  import { initPresentation, startPresentation, exitPresentation, isPresentationMode, getCurrentFrame } from './modules/presentation.js';
+  import { initDrawing, toggleDrawing, isDrawingEnabled, getDrawingState, setDrawingState, moveSelectedDrawing, updateConnectors, startConnector } from './modules/drawing.js';
+  import { SHORTCUT_REGISTRY, getShortcutsByCategory, getEffectiveKeys, loadUserShortcuts, saveUserShortcuts, setUserShortcut, resetUserShortcut, userShortcuts } from './modules/shortcuts.js';
+  import { mountShortcutsSheet, renderShortcutsSheet, unmountShortcutsSheet } from './modules/shortcuts-sheet.js';
+  import { initAgentVisual, showAgentCursor, showAgentHighlight, hideAgentCursor, pulseAgentHighlight, logAgentAction, updateAgentActionStatus, setCurrentRunId, getCurrentRunId, getAgentTimeline, getTimelineByRun, requestAgentUndo, getRevertibleActions, getNonRevertibleActions } from './modules/agent-visual.js';
+  import { buildUndoSummary, undoAgentRun, getAgentRunIds, getLatestAgentRunId, hasUndoableAgentRuns, registerAgentAction, createCompoundAgentAction, undoCompoundAgentAction, agentUndoMcpTools } from './modules/agent-undo.js';
+  import { initVoiceInput, startVoiceRecording, stopVoiceRecording, toggleVoiceRecording, setAgentThinking, getVoiceState, updateVoiceSettings, onPushToTalkKeyDown, onPushToTalkKeyUp, cleanupVoiceInput, voiceInput } from './modules/voice-input.js';
+  import { initWidgetRegistry, getAllWidgets, getWidget, isWidgetInstalled, installWidget, uninstallWidget, updateWidget, searchWidgets, getWidgetCategories, galleryMcpTools } from './widgets/registry.js';
+  import { mountWidgetGallery, renderWidgetGallery, unmountWidgetGallery } from './widgets/gallery.js';
+  import { initTaskManager } from './modules/task-manager.js';
+  import { initWalletInstaller } from './modules/wallet-installer.js';
+  import { initStartupPerf, optimizeCriticalPath } from './modules/startup-perf.js';
+  
+  // Make modules globally accessible
+  window.actionsModule = { actionStack, dispatch, ActionType };
+  window.commandPaletteModule = { commandPalette };
+  window.framesModule = { initFrames, getFrames, getFrameOrder, setFrameOrder, createFrame, deleteFrame, updateFrame, toggleFrameCollapse, moveFrame, resizeFrame, frameSelection, restoreFrames, FRAME_COLORS };
+  window.selectionModule = { initSelection, getSelection, selectObject, toggleSelection, clearSelection, selectAll, startMarquee, groupSelection, ungroupSelection, isGroupSelected, alignSelection, distributeSelection, updateSmartGuides, clearSmartGuides, handleSelectionKeydown, loadGroups, onObjectDeleted, moveGroup, resizeGroup, selection, groups, objectToGroup };
+  window.boardsModule = { initBoards, getBoards, getCurrentBoard, getCurrentBoardId, createBoard, deleteBoard, renameBoard, duplicateBoard, reorderBoards, switchBoard, saveCurrentBoardState, loadBoardState, getTemplates, SINGLETON_WIDGETS };
+  window.cameraBookmarksModule = { initCameraBookmarks, saveCameraBookmark, gotoBookmark, gotoBookmarkByNumber, renameBookmark, deleteBookmark, reorderBookmarks, updateBookmark, getBookmarks, setBookmarks };
+  window.presentationModule = { initPresentation, startPresentation, exitPresentation, isPresentationMode, getCurrentFrame };
+  window.drawingModule = { initDrawing, toggleDrawing, isDrawingEnabled, getDrawingState, setDrawingState, moveSelectedDrawing, updateConnectors, startConnector };
+  window.shortcutsModule = { SHORTCUT_REGISTRY, getShortcutsByCategory, getEffectiveKeys, loadUserShortcuts, saveUserShortcuts, setUserShortcut, resetUserShortcut, userShortcuts };
+  window.shortcutsSheetModule = { mountShortcutsSheet, renderShortcutsSheet, unmountShortcutsSheet };
+  window.agentVisualModule = { initAgentVisual, showAgentCursor, showAgentHighlight, hideAgentCursor, pulseAgentHighlight, logAgentAction, updateAgentActionStatus, setCurrentRunId, getCurrentRunId, getAgentTimeline, getTimelineByRun, requestAgentUndo, getRevertibleActions, getNonRevertibleActions };
+  window.agentUndoModule = { buildUndoSummary, undoAgentRun, getAgentRunIds, getLatestAgentRunId, hasUndoableAgentRuns, registerAgentAction, createCompoundAgentAction, undoCompoundAgentAction, agentUndoMcpTools };
+  window.voiceInputModule = { initVoiceInput, startVoiceRecording, stopVoiceRecording, toggleVoiceRecording, setAgentThinking, getVoiceState, updateVoiceSettings, onPushToTalkKeyDown, onPushToTalkKeyUp, cleanupVoiceInput, voiceInput };
+  window.taskManagerModule = { initTaskManager };
+  window.walletInstallerModule = { initWalletInstaller };
+  window.startupPerfModule = { initStartupPerf, optimizeCriticalPath };
+  window.widgetRegistryModule = { initWidgetRegistry, getAllWidgets, getWidget, isWidgetInstalled, installWidget, uninstallWidget, updateWidget, searchWidgets, getWidgetCategories, galleryMcpTools };
+  window.widgetGalleryModule = { mountWidgetGallery, renderWidgetGallery, unmountWidgetGallery };
+  
   window.addEventListener('DOMContentLoaded', () => {
     initPolish();
+    initFrames();
+    initSelection({ 
+      widgets, notes, frames: window.framesModule, 
+      world: document.getElementById('world'), 
+      objectEls, camera, view, applyObject, deleteWidget, deleteNote 
+    });
+    initBoards();
+    initCameraBookmarks();
+    initPresentation();
+    initDrawing({ world: document.getElementById('world'), camera, view, widgets, notes, frames: window.framesModule });
+    loadUserShortcuts();
+    loadGroups();
+    mountShortcutsSheet();
+    
+    // Set context for board switching
+    setBoardContext({
+      widgets, notes, frames: window.framesModule, camera, view, 
+      drawing: window.drawingModule, hiddenObjects, lodSuspended,
+      clearBoard: () => { /* implemented below */ },
+      restoreWidgets, restoreNotes, restoreHidden
+    });
+    
+    // Set frames context
+    window.framesModule.setContext({ widgets, world: document.getElementById('world'), objectEls });
+    
+    // Initialize command palette with search provider
+    if (window.commandPaletteModule?.commandPalette) {
+      window.commandPaletteModule.commandPalette.init();
+      window.commandPaletteModule.commandPalette.onSearchRequest((query, callback) => {
+        // Provide search results from board
+        const results = {
+          commands: [],
+          widgets: [],
+          notes: [],
+          orbit: [],
+          boards: [],
+          bookmarks: [],
+        };
+        
+        // Search widgets
+        for (const [id, widget] of Object.entries(widgets)) {
+          const match = widget.name.toLowerCase().includes(query.toLowerCase()) || widget.kind.toLowerCase().includes(query.toLowerCase());
+          if (match || !query) {
+            results.widgets.push({
+              id,
+              label: widget.name,
+              description: `${widget.kind} widget`,
+              icon: 'layout',
+              action: () => {
+                window.commandPaletteModule.commandPalette.close();
+                focusObject(id);
+                camera.flyTo?.(widget.x + widget.w/2, widget.y + widget.h/2, 1);
+              },
+              shortcut: getEffectiveKeys('new-widget')?.join(' / '),
+            });
+          }
+        }
+        
+        // Search notes
+        for (const [id, note] of Object.entries(notes)) {
+          const text = note.text || note.title || '';
+          if (text.toLowerCase().includes(query.toLowerCase()) || !query) {
+            results.notes.push({
+              id,
+              label: note.title || text.slice(0, 40),
+              description: 'Note',
+              icon: 'file-text',
+              action: () => {
+                window.commandPaletteModule.commandPalette.close();
+                focusObject(id);
+                camera.flyTo?.(note.x + note.w/2, note.y + note.h/2, 1);
+              },
+            });
+          }
+        }
+        
+        // Search frames
+        if (window.framesModule) {
+          for (const frame of window.framesModule.getFrames()) {
+            if (frame.title.toLowerCase().includes(query.toLowerCase()) || !query) {
+              results.widgets.push({ // Reuse widget group
+                id: frame.id,
+                label: frame.title,
+                description: 'Frame',
+                icon: 'layout',
+                action: () => {
+                  window.commandPaletteModule.commandPalette.close();
+                  camera.flyTo?.(frame.x + frame.w/2, frame.y + frame.h/2, 1);
+                },
+              });
+            }
+          }
+        }
+        
+        // Search boards
+        if (window.boardsModule) {
+          for (const board of window.boardsModule.getBoards()) {
+            if (board.name.toLowerCase().includes(query.toLowerCase()) || !query) {
+              results.boards.push({
+                id: board.id,
+                label: board.name,
+                description: board.id === window.boardsModule.getCurrentBoardId() ? 'Current' : 'Board',
+                icon: 'layout',
+                action: () => {
+                  window.commandPaletteModule.commandPalette.close();
+                  window.boardsModule.switchBoard(board.id);
+                },
+              });
+            }
+          }
+        }
+        
+        // Search bookmarks
+        if (window.cameraBookmarksModule) {
+          for (const bookmark of window.cameraBookmarksModule.getBookmarks()) {
+            if (bookmark.name.toLowerCase().includes(query.toLowerCase()) || !query) {
+              results.bookmarks.push({
+                id: bookmark.id,
+                label: bookmark.name,
+                description: `Bookmark (${bookmark.scale.toFixed(2)}x)`,
+                icon: 'bookmark',
+                action: () => {
+                  window.commandPaletteModule.commandPalette.close();
+                  window.cameraBookmarksModule.gotoBookmark(bookmark.id);
+                },
+              });
+            }
+          }
+        }
+        
+        callback(results);
+      });
+      
+      window.commandPaletteModule.commandPalette.onAction((action) => {
+        handlePaletteAction(action);
+      });
+    }
   });
+  
+  // Command palette action handler
+  function handlePaletteAction(action) {
+    const { dispatch, ActionType } = window.actionsModule || {};
+    
+    switch (action.type) {
+      case 'new-widget':
+        // Open widget studio
+        const wsEl = document.getElementById('widgetStudio');
+        if (wsEl) wsEl.classList.add('on');
+        break;
+      case 'browse-widgets':
+        // Open widget gallery
+        window.widgetGalleryModule?.renderWidgetGallery(true, () => {});
+        break;
+      case 'new-note':
+        createNote('', 'amber', { x: camera.screenToWorld(view.w/2, view.h/2).x, y: camera.screenToWorld(view.w/2, view.h/2).y });
+        break;
+      case 'new-frame':
+        window.framesModule?.createFrame(
+          camera.screenToWorld(view.w/2, view.h/2).x - 200,
+          camera.screenToWorld(view.w/2, view.h/2).y - 150,
+          400, 300, 'New Frame'
+        );
+        break;
+      case 'new-board':
+        window.boardsModule?.createBoard('New Board');
+        break;
+      case 'board-switcher':
+        // Open board switcher in drawer
+        const drawer = document.getElementById('drawer');
+        if (drawer) drawer.classList.add('open');
+        // Switch to boards tab
+        document.querySelectorAll('[data-drawer-tab]').forEach(btn => {
+          if (btn.dataset.drawerTab === 'boards') btn.click();
+        });
+        break;
+      case 'duplicate-board':
+        const currentId = window.boardsModule?.getCurrentBoardId();
+        if (currentId) window.boardsModule?.duplicateBoard(currentId);
+        break;
+      case 'export-board':
+        exportBoard();
+        break;
+      case 'toggle-theme':
+        toggleTheme();
+        break;
+      case 'presentation':
+        window.presentationModule?.startPresentation();
+        break;
+      case 'lock-view':
+        toggleViewLock();
+        break;
+      case 'replay-tour':
+        replayTour();
+        break;
+      case 'undo':
+        if (dispatch) {
+          const inverse = window.actionsModule.actionStack.undo();
+          if (inverse && window.orbToast) window.orbToast(`Undid: ${inverse.description || 'Action'}`);
+        }
+        break;
+      case 'redo':
+        if (dispatch) {
+          const inverse = window.actionsModule.actionStack.redo();
+          if (inverse && window.orbToast) window.orbToast(`Redid: ${inverse.description || 'Action'}`);
+        }
+        break;
+      case 'settings':
+        openSettings();
+        break;
+      case 'task-manager':
+        openTaskManager();
+        break;
+      case 'save-bookmark':
+        window.cameraBookmarksModule?.saveCameraBookmark();
+        break;
+      case 'ask-agent':
+        // Send to agent via typing bar
+        if (action.query && tbFrame?.contentWindow) {
+          tbFrame.contentWindow.postMessage({ type: 'tb-prompt', prompt: action.query }, '*');
+        }
+        break;
+    }
+  }
+  
+  // Initialize Phase 3: Agent Visual
+  window.agentVisualModule?.initAgentVisual();
+  
+  // Initialize Phase 3: Voice Input
+  window.voiceInputModule?.initVoiceInput();
+  
+  // Initialize Phase 4: Widget Registry & Gallery
+  window.widgetRegistryModule?.initWidgetRegistry();
+  window.widgetGalleryModule?.mountWidgetGallery();
+  
+  // Initialize Phase 5: Task Manager, Wallet Installer, Startup Perf
+  window.taskManagerModule?.initTaskManager();
+  window.walletInstallerModule?.initWalletInstaller();
+  window.startupPerfModule?.initStartupPerf();
+  window.startupPerfModule?.optimizeCriticalPath();
+  
+  // Listen for agent run events from MCP
+  window.addEventListener('message', (e) => {
+    const d = e.data;
+    if (!d || d.type !== 'agent:run') return;
+    
+    if (d.payload?.status === 'start') {
+      window.agentVisualModule?.setCurrentRunId(d.payload.runId);
+      window.voiceInputModule?.setAgentThinking(true);
+    } else if (d.payload?.status === 'done') {
+      window.voiceInputModule?.setAgentThinking(false);
+      window.agentVisualModule?.setCurrentRunId(null);
+    }
+  });
+  
+  // Listen for agent actions from MCP
+  window.addEventListener('message', (e) => {
+    const d = e.data;
+    if (!d || d.type !== 'agent:action') return;
+    
+    const { tool, targetId, description, status, duration, runId } = d.payload || {};
+    if (tool && runId) {
+      window.agentVisualModule?.setCurrentRunId(runId);
+      
+      // Show visual feedback
+      if (targetId) {
+        const targetEl = document.getElementById(targetId);
+        if (targetEl) {
+          if (status === 'start') {
+            window.agentVisualModule?.showAgentCursor(targetEl, runId);
+          } else if (status === 'done' || status === 'failed') {
+            window.agentVisualModule?.pulseAgentHighlight(targetEl, status === 'done');
+            setTimeout(() => window.agentVisualModule?.hideAgentCursor(), 500);
+          }
+        }
+      }
+      
+      window.agentVisualModule?.logAgentAction({ tool, targetId, description, status, duration, runId });
+    }
+  });
+  
+  // Global keyboard handlers for voice push-to-talk
+  document.addEventListener('keydown', (e) => {
+    if (e.key === ' ' && e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey) {
+      // ⌥⇧Space - hold-to-talk
+      e.preventDefault();
+      window.voiceInputModule?.onPushToTalkKeyDown();
+    }
+  });
+  
+  document.addEventListener('keyup', (e) => {
+    if (e.key === ' ' && e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey) {
+      // ⌥⇧Space release
+      e.preventDefault();
+      window.voiceInputModule?.onPushToTalkKeyUp();
+    }
+  });
+});
 </script>
 
 <script>
@@ -8295,8 +9251,154 @@
   window.addEventListener('resize', () => applyBarHeight());
 
   window.addEventListener('keydown', (e) => {
+    // Don't intercept shortcuts when typing in inputs
+    const isInput = e.target.matches('input, textarea, [contenteditable="true"]');
+    
+    // ⌘K - Command Palette
     if ((e.metaKey || e.ctrlKey) && String(e.key).toLowerCase() === 'k') {
       e.preventDefault();
+      if (window.commandPaletteModule?.commandPalette) {
+        window.commandPaletteModule.commandPalette.toggle();
+      } else {
+        try { tbFrame.contentWindow.postMessage({ type: 'tb-prompt', prompt: '' }, '*'); } catch (_) {}
+      }
+      return;
+    }
+    
+    // ⌘Z / ⇧⌘Z - Undo/Redo
+    if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !isInput) {
+      e.preventDefault();
+      if (e.shiftKey) {
+        const inverse = window.actionsModule?.actionStack?.redo();
+        if (inverse && window.orbToast) {
+          window.orbToast(`Redid: ${inverse.description || 'Action'}`);
+        }
+      } else {
+        const inverse = window.actionsModule?.actionStack?.undo();
+        if (inverse && window.orbToast) {
+          window.orbToast(`Undid: ${inverse.description || 'Action'}`);
+        }
+      }
+      return;
+    }
+    
+    // ⌘Y - Redo (alternative)
+    if ((e.metaKey || e.ctrlKey) && e.key === 'y' && !isInput) {
+      e.preventDefault();
+      const inverse = window.actionsModule?.actionStack?.redo();
+      if (inverse && window.orbToast) {
+        window.orbToast(`Redid: ${inverse.description || 'Action'}`);
+      }
+      return;
+    }
+    
+    // ⌘G / ⇧⌘G - Group/Ungroup
+    if ((e.metaKey || e.ctrlKey) && e.key === 'g' && !isInput) {
+      e.preventDefault();
+      if (window.selectionModule) {
+        if (e.shiftKey) {
+          window.selectionModule.ungroupSelection();
+        } else {
+          window.selectionModule.groupSelection();
+        }
+      }
+      return;
+    }
+    
+    // ⌘⌥G - Frame selection
+    if (e.metaKey && e.altKey && e.key === 'g' && !isInput) {
+      e.preventDefault();
+      if (window.selectionModule && window.framesModule) {
+        const selected = window.selectionModule.getSelection();
+        if (selected.length > 0) {
+          window.framesModule.frameSelection(selected);
+        }
+      }
+      return;
+    }
+    
+    // ⌘L - Lock toggle
+    if ((e.metaKey || e.ctrlKey) && e.key === 'l' && !isInput) {
+      e.preventDefault();
+      const selected = window.selectionModule?.getSelection();
+      if (selected.length > 0 && window.actionsModule) {
+        const locked = !selected[0].locked; // Toggle based on first selected
+        for (const id of selected) {
+          window.actionsModule.dispatch({ type: window.actionsModule.ActionType.LOCK, payload: { id, locked }, source: 'user' });
+        }
+      }
+      return;
+    }
+    
+    // ⌘H - Hide toggle
+    if ((e.metaKey || e.ctrlKey) && e.key === 'h' && !isInput) {
+      e.preventDefault();
+      // Handled by existing hide logic
+      return;
+    }
+    
+    // ⌘A - Select all
+    if ((e.metaKey || e.ctrlKey) && e.key === 'a' && !isInput) {
+      e.preventDefault();
+      window.selectionModule?.selectAll();
+      return;
+    }
+    
+    // ⌘⇧B - Save bookmark
+    if (e.metaKey && e.shiftKey && e.key === 'B' && !isInput) {
+      e.preventDefault();
+      window.cameraBookmarksModule?.saveCameraBookmark();
+      return;
+    }
+    
+    // ⌘⇧P - Presentation
+    if (e.metaKey && e.shiftKey && e.key === 'P' && !isInput) {
+      e.preventDefault();
+      window.presentationModule?.startPresentation();
+      return;
+    }
+    
+    // D - Drawing toggle
+    if (e.key === 'd' && !isInput && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      window.drawingModule?.toggleDrawing();
+      return;
+    }
+    
+    // ? - Shortcuts sheet
+    if (e.key === '?' && !isInput) {
+      e.preventDefault();
+      if (window.shortcutsSheetModule) {
+        window.shortcutsSheetModule.renderShortcutsSheet(true, () => {
+          window.shortcutsSheetModule.renderShortcutsSheet(false, () => {});
+        });
+      }
+      return;
+    }
+    
+    // Number keys 1-9 for bookmarks (when not in input)
+    if (!isInput && !e.metaKey && !e.ctrlKey && !e.altKey && e.key >= '1' && e.key <= '9') {
+      const n = parseInt(e.key, 10);
+      if (window.cameraBookmarksModule?.gotoBookmarkByNumber(n)) {
+        e.preventDefault();
+      }
+      return;
+    }
+    
+    // Arrow keys for canvas navigation (when not in input)
+    if (!isInput && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+      // Handled by camera pan logic
+      return;
+    }
+    
+    // +/- for zoom
+    if (!isInput && (e.key === '=' || e.key === '-') && !e.metaKey && !e.ctrlKey) {
+      // Handled by zoom logic
+      return;
+    }
+    
+    // Forward to typing bar for other shortcuts
+    if ((e.metaKey || e.ctrlKey) && String(e.key).toLowerCase() === 'k') {
       try { tbFrame.contentWindow.postMessage({ type: 'tb-prompt', prompt: '' }, '*'); } catch (_) {}
     }
   });

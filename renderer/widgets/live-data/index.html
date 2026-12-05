@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Live Data</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #fafafa; color: #1a1a2e; overflow: hidden; }
+  .widget { height: 100%; display: flex; flex-direction: column; }
+  .toolbar { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #e5e5e5; background: white; flex-shrink: 0; flex-wrap: wrap; }
+  .toolbar h3 { font-size: 14px; font-weight: 600; color: #1a1a2e; }
+  .toolbar-btn { padding: 6px 10px; border: none; background: #f5f5f5; color: #333; border-radius: 6px; font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 4px; }
+  .toolbar-btn:hover { background: #e8e8e8; }
+  .toolbar-btn.primary { background: #3b82f6; color: white; }
+  .toolbar-btn.primary:hover { background: #2563eb; }
+  .toolbar-btn svg { width: 16px; height: 16px; }
+  .refresh-indicator { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #666; font-family: ui-monospace, monospace; }
+  .refresh-indicator.syncing { color: #3b82f6; }
+  .refresh-indicator .spinner { width: 12px; height: 12px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .content { flex: 1; overflow: auto; padding: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+  .panel { background: white; border-radius: 10px; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); border: 1px solid #e5e5e5; display: flex; flex-direction: column; }
+  .panel-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .panel-title { font-size: 12px; font-weight: 600; color: #666; text-transform: uppercase; letter-spacing: 0.05em; }
+  .panel-add { padding: 4px 8px; font-size: 11px; background: #f5f5f5; border: none; border-radius: 4px; cursor: pointer; }
+  .panel-add:hover { background: #e8e8e8; }
+  .data-list { flex: 1; overflow-y: auto; }
+  .data-item { display: flex; align-items: center; justify-content: space-between; padding: 10px 8px; border-radius: 6px; transition: background 0.15s; }
+  .data-item:hover { background: #fafafa; }
+  .data-item-name { font-size: 13px; font-weight: 500; }
+  .data-item-symbol { font-size: 11px; color: #666; font-family: ui-monospace, monospace; }
+  .data-item-value { text-align: right; }
+  .data-item-price { font-size: 16px; font-weight: 600; font-family: ui-monospace, monospace; }
+  .data-item-change { font-size: 11px; font-family: ui-monospace, monospace; }
+  .data-item-change.positive { color: #10b981; }
+  .data-item-change.negative { color: #ef4444; }
+  .sparkline { width: 80px; height: 32px; margin-left: 12px; }
+  .weather-panel { grid-column: span 2; }
+  .weather-main { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
+  .weather-temp { font-size: 48px; font-weight: 700; font-family: ui-monospace, monospace; }
+  .weather-desc { font-size: 14px; color: #666; text-transform: capitalize; }
+  .weather-details { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .weather-detail { text-align: center; padding: 8px; background: #f5f5f5; border-radius: 6px; }
+  .weather-detail-label { font-size: 10px; color: #666; text-transform: uppercase; }
+  .weather-detail-value { font-size: 13px; font-weight: 600; }
+  .news-panel { grid-column: span 2; }
+  .news-item { padding: 10px 0; border-bottom: 1px solid #f0f0f0; }
+  .news-item:last-child { border-bottom: none; }
+  .news-title { font-size: 13px; font-weight: 500; margin-bottom: 4px; line-height: 1.4; }
+  .news-meta { font-size: 11px; color: #666; display: flex; gap: 12px; }
+  .empty-panel { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100px; color: #999; text-align: center; }
+  .empty-panel svg { width: 32px; height: 32px; margin-bottom: 8px; opacity: 0.5; }
+  .add-dialog { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; padding: 20px; border-radius: 12px; box-shadow: 0 10px 40px rgba(0,0,0,0.2); z-index: 1000; min-width: 300px; }
+  .add-dialog input { width: 100%; padding: 10px; border: 1px solid #e5e5e5; border-radius: 6px; font-size: 13px; margin-bottom: 12px; }
+  .add-dialog input:focus { outline: none; border-color: #3b82f6; }
+  .add-dialog-buttons { display: flex; gap: 8px; justify-content: flex-end; }
+  .add-dialog-btn { padding: 8px 16px; border-radius: 6px; font-size: 13px; cursor: pointer; }
+  .add-dialog-btn.cancel { background: #f5f5f5; border: none; }
+  .add-dialog-btn.confirm { background: #3b82f6; color: white; border: none; }
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.3); z-index: 999; }
+</style>
+</head>
+<body>
+<div class="widget">
+  <div class="toolbar">
+    <h3>Live Data</h3>
+    <button class="toolbar-btn primary" id="addStockBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg> Stock</button>
+    <button class="toolbar-btn" id="addCryptoBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg> Crypto</button>
+    <button class="toolbar-btn" id="setWeatherBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M12 2v2"></path><path d="M12 20v2"></path><path d="M4.93 4.93l1.41 1.41"></path><path d="M17.66 17.66l1.41 1.41"></path><path d="M2 12h2"></path><path d="M20 12h2"></path><path d="M6.34 17.66l-1.41 1.41"></path><path d="M19.07 4.93l-1.41 1.41"></path></svg> Weather</button>
+    <button class="toolbar-btn" id="addFeedBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M4 11a9 9 0 0 1 9 9"></path><path d="M4 4a16 16 0 0 1 16 16"></path><circle cx="5" cy="19" r="1"></circle></svg> News</button>
+    <div class="refresh-indicator" id="refreshIndicator">
+      <span id="lastUpdate">Last update: --</span>
+    </div>
+  </div>
+  
+  <div class="content" id="content"></div>
+</div>
+
+<script type="module">
+import { WidgetSDK, BaseWidget } from '../../sdk/index.js';
+
+class LiveDataWidget extends BaseWidget {
+  constructor() {
+    super({ kind: 'live-data' });
+    this.symbols = []; // { symbol, name, price, change, changePercent, history }
+    this.crypto = []; // { id, symbol, name, price, change, changePercent, history }
+    this.weather = null; // { location, temp, desc, humidity, wind, pressure }
+    this.newsFeeds = []; // { url, title, items }
+    this.refreshInterval = 60000; // 1 minute
+    this.refreshTimer = null;
+    this.apiKeys = { finnhub: null, coingecko: null };
+  }
+
+  async onMount() {
+    WidgetSDK.initBridge();
+    
+    const savedState = WidgetSDK.state.get();
+    if (savedState) {
+      this.symbols = savedState.symbols || [];
+      this.crypto = savedState.crypto || [];
+      this.weather = savedState.weatherLocation ? { location: savedState.weatherLocation } : null;
+      this.newsFeeds = savedState.newsFeeds || [];
+      this.refreshInterval = savedState.refreshInterval || 60000;
+    }
+    
+    // Load API keys from vault
+    await this.loadApiKeys();
+    
+    this.render();
+    this.bindEvents();
+    this.startAutoRefresh();
+    await this.refreshAll();
+  }
+
+  async loadApiKeys() {
+    if (window.electronAPI?.invoke) {
+      try {
+        this.apiKeys.finnhub = await window.electronAPI.invoke('vault:get', 'finnhub-api-key');
+        this.apiKeys.coingecko = await window.electronAPI.invoke('vault:get', 'coingecko-api-key');
+      } catch (_) {}
+    }
+  }
+
+  bindEvents() {
+    document.getElementById('addStockBtn').addEventListener('click', () => this.showAddDialog('stock'));
+    document.getElementById('addCryptoBtn').addEventListener('click', () => this.showAddDialog('crypto'));
+    document.getElementById('setWeatherBtn').addEventListener('click', () => this.showAddDialog('weather'));
+    document.getElementById('addFeedBtn').addEventListener('click', () => this.showAddDialog('news'));
+  }
+
+  showAddDialog(type) {
+    const overlay = document.createElement('div');
+    overlay.className = 'overlay';
+    overlay.innerHTML = `
+      <div class="add-dialog">
+        <h4 style="margin-bottom:16px;font-size:14px;">Add ${type.charAt(0).toUpperCase() + type.slice(1)}</h4>
+        <input type="text" id="dialogInput" placeholder="${type === 'stock' ? 'Symbol (e.g. AAPL)' : type === 'crypto' ? 'Coin ID (e.g. bitcoin)' : type === 'weather' ? 'City name or coordinates' : 'RSS feed URL'}" autofocus>
+        <div class="add-dialog-buttons">
+          <button class="add-dialog-btn cancel" id="cancelBtn">Cancel</button>
+          <button class="add-dialog-btn confirm" id="confirmBtn">Add</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+    
+    const input = overlay.querySelector('#dialogInput');
+    const confirmBtn = overlay.querySelector('#confirmBtn');
+    const cancelBtn = overlay.querySelector('#cancelBtn');
+    
+    const cleanup = () => {
+      document.body.removeChild(overlay);
+      document.removeEventListener('keydown', onKeydown);
+    };
+    
+    const onKeydown = (e) => {
+      if (e.key === 'Escape') cleanup();
+      if (e.key === 'Enter') confirmBtn.click();
+    };
+    document.addEventListener('keydown', onKeydown);
+    
+    cancelBtn.addEventListener('click', cleanup);
+    confirmBtn.addEventListener('click', () => {
+      const value = input.value.trim();
+      if (value) this.handleAdd(type, value);
+      cleanup();
+    });
+    
+    input.focus();
+  }
+
+  async handleAdd(type, value) {
+    switch (type) {
+      case 'stock':
+        await this.addStock(value.toUpperCase());
+        break;
+      case 'crypto':
+        await this.addCrypto(value.toLowerCase());
+        break;
+      case 'weather':
+        this.setWeather(value);
+        break;
+      case 'news':
+        this.addNewsFeed(value);
+        break;
+    }
+    this.render();
+    this.saveState();
+  }
+
+  async addStock(symbol) {
+    if (this.symbols.find(s => s.symbol === symbol)) return;
+    this.symbols.push({ symbol, name: symbol, price: 0, change: 0, changePercent: 0, history: [] });
+    await this.fetchStock(symbol);
+  }
+
+  async addCrypto(id) {
+    if (this.crypto.find(c => c.id === id)) return;
+    this.crypto.push({ id, symbol: id.toUpperCase(), name: id, price: 0, change: 0, changePercent: 0, history: [] });
+    await this.fetchCrypto(id);
+  }
+
+  setWeather(location) {
+    this.weather = { location, temp: null, desc: '', humidity: 0, wind: 0, pressure: 0 };
+    this.fetchWeather(location);
+  }
+
+  addNewsFeed(url) {
+    if (this.newsFeeds.find(f => f.url === url)) return;
+    this.newsFeeds.push({ url, title: 'Loading...', items: [] });
+    this.fetchNewsFeed(url);
+  }
+
+  async refreshAll() {
+    this.updateRefreshIndicator('syncing');
+    
+    await Promise.all([
+      ...this.symbols.map(s => this.fetchStock(s.symbol)),
+      ...this.crypto.map(c => this.fetchCrypto(c.id)),
+      this.weather ? this.fetchWeather(this.weather.location) : Promise.resolve(),
+      ...this.newsFeeds.map(f => this.fetchNewsFeed(f.url)),
+    ]);
+    
+    this.updateRefreshIndicator('done');
+    this.render();
+  }
+
+  updateRefreshIndicator(state) {
+    const el = document.getElementById('refreshIndicator');
+    const textEl = document.getElementById('lastUpdate');
+    
+    if (state === 'syncing') {
+      el.classList.add('syncing');
+      el.innerHTML = '<span class="spinner"></span> <span>Updating...</span>';
+    } else {
+      el.classList.remove('syncing');
+      const now = new Date();
+      textEl.textContent = `Last update: ${now.toLocaleTimeString()}`;
+      el.innerHTML = `<span id="lastUpdate">Last update: ${now.toLocaleTimeString()}</span>`;
+    }
+  }
+
+  async fetchStock(symbol) {
+    if (!this.apiKeys.finnhub) {
+      // Mock data for demo
+      const stock = this.symbols.find(s => s.symbol === symbol);
+      if (stock) {
+        stock.price = (Math.random() * 200 + 50).toFixed(2);
+        stock.change = (Math.random() - 0.5) * 10;
+        stock.changePercent = (stock.change / stock.price * 100).toFixed(2);
+        stock.history.push(stock.price);
+        if (stock.history.length > 50) stock.history.shift();
+      }
+      return;
+    }
+    
+    try {
+      const response = await fetch(`https://finnhub.io/api/v1/quote?symbol=${symbol}&token=${this.apiKeys.finnhub}`);
+      const data = await response.json();
+      
+      const stock = this.symbols.find(s => s.symbol === symbol);
+      if (stock) {
+        stock.price = data.c.toFixed(2);
+        stock.change = data.d.toFixed(2);
+        stock.changePercent = data.dp.toFixed(2);
+        stock.history.push(data.c);
+        if (stock.history.length > 50) stock.history.shift();
+      }
+    } catch (e) {
+      console.error('Stock fetch error:', e);
+    }
+  }
+
+  async fetchCrypto(id) {
+    try {
+      const url = this.apiKeys.coingecko 
+        ? `https://api.coingecko.com/api/v3/simple/price?ids=${id}&vs_currencies=usd&include_24hr_change=true&x_cg_demo_api_key=${this.apiKeys.coingecko}`
+        : `https://api.coingecko.com/api/v3/simple/price?ids=${id}&vs_currencies=usd&include_24hr_change=true`;
+      
+      const response = await fetch(url);
+      const data = await response.json();
+      
+      const coin = this.crypto.find(c => c.id === id);
+      if (coin && data[id]) {
+        coin.price = data[id].usd.toFixed(2);
+        coin.changePercent = data[id].usd_24h_change?.toFixed(2) || 0;
+        coin.change = (coin.price * coin.changePercent / 100).toFixed(2);
+        coin.history.push(data[id].usd);
+        if (coin.history.length > 50) coin.history.shift();
+      }
+    } catch (e) {
+      console.error('Crypto fetch error:', e);
+    }
+  }
+
+  async fetchWeather(location) {
+    try {
+      // Geocode location
+      const geoResponse = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(location)}&count=1`);
+      const geoData = await geoResponse.json();
+      
+      if (!geoData.results?.length) throw new Error('Location not found');
+      
+      const { latitude, longitude, name, country } = geoData.results[0];
+      this.weather.location = `${name}, ${country}`;
+      
+      // Fetch weather
+      const weatherResponse = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current_weather=true&hourly=temperature_2m,relativehumidity_2m,windspeed_10m,surface_pressure`);
+      const weatherData = await weatherResponse.json();
+      
+      if (weatherData.current_weather) {
+        this.weather.temp = weatherData.current_weather.temperature;
+        this.weather.wind = weatherData.current_weather.windspeed;
+        
+        // Get additional data from hourly
+        if (weatherData.hourly) {
+          const now = new Date();
+          const hourIndex = weatherData.hourly.time.findIndex(t => t.startsWith(now.toISOString().slice(0, 13)));
+          if (hourIndex >= 0) {
+            this.weather.humidity = weatherData.hourly.relativehumidity_2m[hourIndex] || 0;
+            this.weather.pressure = weatherData.hourly.surface_pressure[hourIndex] || 0;
+          }
+        }
+        
+        // Weather code to description
+        this.weather.desc = this.weatherCodeToDesc(weatherData.current_weather.weathercode);
+      }
+    } catch (e) {
+      console.error('Weather fetch error:', e);
+    }
+  }
+
+  weatherCodeToDesc(code) {
+    const codes = {
+      0: 'Clear sky', 1: 'Mainly clear', 2: 'Partly cloudy', 3: 'Overcast',
+      45: 'Fog', 48: 'Depositing rime fog', 51: 'Light drizzle', 53: 'Moderate drizzle',
+      55: 'Dense drizzle', 61: 'Slight rain', 63: 'Moderate rain', 65: 'Heavy rain',
+      71: 'Slight snow', 73: 'Moderate snow', 75: 'Heavy snow', 80: 'Slight rain showers',
+      81: 'Moderate rain showers', 82: 'Violent rain showers', 95: 'Thunderstorm',
+    };
+    return codes[code] || 'Unknown';
+  }
+
+  async fetchNewsFeed(url) {
+    try {
+      // Use a CORS proxy for RSS feeds
+      const response = await fetch(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(url)}`);
+      const data = await response.json();
+      
+      const feed = this.newsFeeds.find(f => f.url === url);
+      if (feed) {
+        feed.title = data.feed?.title || url;
+        feed.items = data.items?.slice(0, 10).map(item => ({
+          title: item.title,
+          link: item.link,
+          pubDate: item.pubDate,
+          source: data.feed?.title,
+        })) || [];
+      }
+    } catch (e) {
+      console.error('News fetch error:', e);
+    }
+  }
+
+  startAutoRefresh() {
+    if (this.refreshTimer) clearInterval(this.refreshTimer);
+    this.refreshTimer = setInterval(() => this.refreshAll(), this.refreshInterval);
+  }
+
+  render() {
+    const container = document.getElementById('content');
+    container.innerHTML = '';
+    
+    // Stocks panel
+    if (this.symbols.length > 0) {
+      container.appendChild(this.createStocksPanel());
+    }
+    
+    // Crypto panel
+    if (this.crypto.length > 0) {
+      container.appendChild(this.createCryptoPanel());
+    }
+    
+    // Weather panel
+    if (this.weather) {
+      container.appendChild(this.createWeatherPanel());
+    }
+    
+    // News panel
+    if (this.newsFeeds.length > 0) {
+      container.appendChild(this.createNewsPanel());
+    }
+    
+    // Empty state
+    if (!this.symbols.length && !this.crypto.length && !this.weather && !this.newsFeeds.length) {
+      container.innerHTML = `
+        <div class="empty-panel" style="grid-column: 1 / -1;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+          <h4>No data sources configured</h4>
+          <p>Add stocks, crypto, weather, or news feeds using the toolbar</p>
+        </div>
+      `;
+    }
+  }
+
+  createStocksPanel() {
+    const panel = document.createElement('div');
+    panel.className = 'panel';
+    panel.innerHTML = `
+      <div class="panel-header">
+        <span class="panel-title">Stocks</span>
+        <button class="panel-add" data-add="stock">+</button>
+      </div>
+      <div class="data-list">
+        ${this.symbols.map(s => this.createDataItem(s, 'stock')).join('')}
+      </div>
+    `;
+    panel.querySelector('.panel-add').addEventListener('click', () => this.showAddDialog('stock'));
+    panel.querySelectorAll('.data-item').forEach(item => {
+      item.addEventListener('click', (e) => {
+        if (e.target.closest('.remove-btn')) return;
+        const symbol = item.dataset.symbol;
+        this.removeStock(symbol);
+      });
+    });
+    return panel;
+  }
+
+  createCryptoPanel() {
+    const panel = document.createElement('div');
+    panel.className = 'panel';
+    panel.innerHTML = `
+      <div class="panel-header">
+        <span class="panel-title">Crypto</span>
+        <button class="panel-add" data-add="crypto">+</button>
+      </div>
+      <div class="data-list">
+        ${this.crypto.map(c => this.createDataItem(c, 'crypto')).join('')}
+      </div>
+    `;
+    panel.querySelector('.panel-add').addEventListener('click', () => this.showAddDialog('crypto'));
+    return panel;
+  }
+
+  createWeatherPanel() {
+    const panel = document.createElement('div');
+    panel.className = 'panel weather-panel';
+    
+    if (!this.weather.temp) {
+      panel.innerHTML = `
+        <div class="panel-header">
+          <span class="panel-title">Weather: ${this.weather.location}</span>
+        </div>
+        <div class="empty-panel">Loading weather...</div>
+      `;
+      return panel;
+    }
+    
+    panel.innerHTML = `
+      <div class="panel-header">
+        <span class="panel-title">Weather: ${this.weather.location}</span>
+        <button class="panel-add" data-add="weather">Change</button>
+      </div>
+      <div class="weather-main">
+        <div class="weather-temp">${Math.round(this.weather.temp)}°C</div>
+        <div class="weather-desc">${this.weather.desc}</div>
+      </div>
+      <div class="weather-details">
+        <div class="weather-detail">
+          <div class="weather-detail-label">Humidity</div>
+          <div class="weather-detail-value">${this.weather.humidity}%</div>
+        </div>
+        <div class="weather-detail">
+          <div class="weather-detail-label">Wind</div>
+          <div class="weather-detail-value">${this.weather.wind} km/h</div>
+        </div>
+        <div class="weather-detail">
+          <div class="weather-detail-label">Pressure</div>
+          <div class="weather-detail-value">${this.weather.pressure} hPa</div>
+        </div>
+      </div>
+    `;
+    panel.querySelector('.panel-add').addEventListener('click', () => this.showAddDialog('weather'));
+    return panel;
+  }
+
+  createNewsPanel() {
+    const panel = document.createElement('div');
+    panel.className = 'panel news-panel';
+    
+    const allItems = this.newsFeeds.flatMap(f => 
+      f.items.map(item => ({ ...item, feedTitle: f.title }))
+    ).sort((a, b) => new Date(b.pubDate) - new Date(a.pubDate)).slice(0, 20);
+    
+    panel.innerHTML = `
+      <div class="panel-header">
+        <span class="panel-title">News</span>
+        <button class="panel-add" data-add="news">+ Feed</button>
+      </div>
+      <div class="data-list">
+        ${allItems.length ? allItems.map(item => `
+          <div class="news-item">
+            <div class="news-title">${item.title}</div>
+            <div class="news-meta">
+              <span>${item.feedTitle}</span>
+              <span>${new Date(item.pubDate).toLocaleDateString()}</span>
+            </div>
+          </div>
+        `).join('') : '<div class="empty-panel">No news items</div>'}
+      </div>
+    `;
+    panel.querySelector('.panel-add').addEventListener('click', () => this.showAddDialog('news'));
+    return panel;
+  }
+
+  createDataItem(item, type) {
+    const isPositive = item.changePercent >= 0;
+    const sparklineSvg = this.createSparkline(item.history || []);
+    
+    return `
+      <div class="data-item" data-symbol="${item.symbol || item.id}">
+        <div>
+          <div class="data-item-name">${item.name}</div>
+          <div class="data-item-symbol">${item.symbol || item.id}</div>
+        </div>
+        <div class="data-item-value">
+          <div class="data-item-price">$${Number(item.price).toLocaleString()}</div>
+          <div class="data-item-change ${isPositive ? 'positive' : 'negative'}">
+            ${isPositive ? '+' : ''}${item.change} (${isPositive ? '+' : ''}${item.changePercent}%)
+          </div>
+        </div>
+        <svg class="sparkline" viewBox="0 0 80 32">${sparklineSvg}</svg>
+      </div>
+    `;
+  }
+
+  createSparkline(data) {
+    if (!data.length) return '';
+    const min = Math.min(...data);
+    const max = Math.max(...data);
+    const range = max - min || 1;
+    
+    return data.map((value, i) => {
+      const x = (i / (data.length - 1)) * 80;
+      const y = 32 - ((value - min) / range) * 32;
+      return `${i === 0 ? 'M' : 'L'} ${x} ${y}`;
+    }).join(' ') + ' stroke="currentColor" stroke-width="1.5" fill="none"';
+  }
+
+  removeStock(symbol) {
+    this.symbols = this.symbols.filter(s => s.symbol !== symbol);
+    this.render();
+    this.saveState();
+  }
+
+  removeCrypto(id) {
+    this.crypto = this.crypto.filter(c => c.id !== id);
+    this.render();
+    this.saveState();
+  }
+
+  removeNewsFeed(url) {
+    this.newsFeeds = this.newsFeeds.filter(f => f.url !== url);
+    this.render();
+    this.saveState();
+  }
+
+  saveState() {
+    WidgetSDK.state.set({
+      symbols: this.symbols,
+      crypto: this.crypto,
+      weatherLocation: this.weather?.location,
+      newsFeeds: this.newsFeeds,
+      refreshInterval: this.refreshInterval,
+    });
+  }
+
+  onStateChange(state) {
+    if (state.symbols) this.symbols = state.symbols;
+    if (state.crypto) this.crypto = state.crypto;
+    if (state.weatherLocation) this.weather = { location: state.weatherLocation };
+    if (state.newsFeeds) this.newsFeeds = state.newsFeeds;
+    if (state.refreshInterval) this.refreshInterval = state.refreshInterval;
+    this.render();
+  }
+
+  getLODData() {
+    return {
+      stocksCount: this.symbols.length,
+      cryptoCount: this.crypto.length,
+      hasWeather: !!this.weather,
+      feedsCount: this.newsFeeds.length,
+      topStock: this.symbols[0] ? { symbol: this.symbols[0].symbol, price: this.symbols[0].price, change: this.symbols[0].changePercent } : null,
+    };
+  }
+
+  onLODChange(lod) {
+    this.lod = lod;
+    if (lod) {
+      if (this.refreshTimer) {
+        clearInterval(this.refreshTimer);
+        this.refreshTimer = null;
+      }
+    } else {
+      this.startAutoRefresh();
+    }
+  }
+
+  onDestroy() {
+    if (this.refreshTimer) clearInterval(this.refreshTimer);
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const widget = new LiveDataWidget();
+  widget.mount(document.body);
+});
+</script>
+</body>
+</html>

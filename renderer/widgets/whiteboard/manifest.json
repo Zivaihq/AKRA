@@ -1,0 +1,31 @@
+{
+  "id": "whiteboard",
+  "name": "Whiteboard",
+  "version": "1.0.0",
+  "author": "AKRA",
+  "description": "Standalone infinite mini-whiteboard with pen, shapes, text, sticky notes, connectors, and layers",
+  "icon": "pen-tool",
+  "entry": "index.html",
+  "defaultSize": { "w": 600, "h": 500 },
+  "lodCard": {
+    "title": "Whiteboard",
+    "description": "Sketch and diagram",
+    "icon": "pen-tool",
+    "color": "rose"
+  },
+  "permissions": [
+    "storage",
+    "board:read"
+  ],
+  "stateSchema": {
+    "strokes": "array",
+    "shapes": "array",
+    "texts": "array",
+    "viewport": "object",
+    "tool": "string",
+    "color": "string",
+    "strokeWidth": "number"
+  },
+  "mcpTools": [],
+  "category": "creative"
+}

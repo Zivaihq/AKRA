@@ -1,0 +1,33 @@
+{
+  "id": "pdf-reader",
+  "name": "PDF Reader",
+  "version": "1.0.0",
+  "author": "AKRA",
+  "description": "PDF.js with highlights, notes, ink annotations; annotations saved alongside Orbit item and exportable",
+  "icon": "file-text",
+  "entry": "index.html",
+  "defaultSize": { "w": 700, "h": 600 },
+  "lodCard": {
+    "title": "PDF Reader",
+    "description": "Annotate PDF documents",
+    "icon": "file-text",
+    "color": "orange"
+  },
+  "permissions": [
+    "storage",
+    "orbit:read",
+    "orbit:write"
+  ],
+  "stateSchema": {
+    "pdfUrl": "string",
+    "annotations": "array",
+    "viewport": "object",
+    "currentPage": "number"
+  },
+  "mcpTools": [
+    "pdf_open",
+    "pdf_add_annotation",
+    "pdf_get_annotations"
+  ],
+  "category": "productivity"
+}

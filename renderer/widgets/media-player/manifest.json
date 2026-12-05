@@ -1,0 +1,38 @@
+{
+  "id": "media-player",
+  "name": "Media Player",
+  "version": "1.0.0",
+  "author": "AKRA",
+  "description": "Local files from Orbit, mini-player controls, waveform, Now Playing; optional Spotify/Apple Music embed",
+  "icon": "music",
+  "entry": "index.html",
+  "defaultSize": { "w": 400, "h": 300 },
+  "lodCard": {
+    "title": "Media Player",
+    "description": "Audio playback with waveform",
+    "icon": "music",
+    "color": "purple"
+  },
+  "permissions": [
+    "storage",
+    "orbit:read",
+    "network:api.spotify.com"
+  ],
+  "stateSchema": {
+    "playlist": "array",
+    "currentIndex": "number",
+    "volume": "number",
+    "source": "string",
+    "repeat": "boolean",
+    "shuffle": "boolean"
+  },
+  "mcpTools": [
+    "media_play",
+    "media_pause",
+    "media_next",
+    "media_prev",
+    "media_add_to_queue",
+    "media_set_volume"
+  ],
+  "category": "media"
+}

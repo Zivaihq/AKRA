@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Web Clipper</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #fafafa; color: #1a1a2e; overflow: hidden; }
+  .widget { height: 100%; display: flex; flex-direction: column; }
+  .toolbar { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #e5e5e5; background: white; flex-shrink: 0; flex-wrap: wrap; }
+  .toolbar h3 { font-size: 14px; font-weight: 600; color: #1a1a2e; }
+  .url-input { flex: 1; min-width: 200px; padding: 6px 10px; border: 1px solid #e5e5e5; border-radius: 6px; font-size: 12px; }
+  .url-input:focus { outline: none; border-color: #3b82f6; }
+  .toolbar-btn { padding: 6px 10px; border: none; background: #f5f5f5; color: #333; border-radius: 6px; font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 4px; }
+  .toolbar-btn:hover { background: #e8e8e8; }
+  .toolbar-btn.primary { background: #3b82f6; color: white; }
+  .toolbar-btn.primary:hover { background: #2563eb; }
+  .toolbar-btn svg { width: 16px; height: 16px; }
+  .content { flex: 1; overflow: auto; position: relative; display: flex; }
+  .sidebar { width: 280px; border-right: 1px solid #e5e5e5; background: white; display: flex; flex-direction: column; flex-shrink: 0; }
+  .sidebar-header { padding: 12px; border-bottom: 1px solid #e5e5e5; font-weight: 600; font-size: 13px; }
+  .clips-list { flex: 1; overflow-y: auto; padding: 8px; }
+  .clip-item { padding: 10px; border-radius: 6px; cursor: pointer; margin-bottom: 4px; transition: background 0.15s; }
+  .clip-item:hover { background: #f5f5f5; }
+  .clip-item.active { background: #eff6ff; border-left: 3px solid #3b82f6; }
+  .clip-title { font-size: 12px; font-weight: 500; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .clip-meta { font-size: 10px; color: #666; display: flex; gap: 8px; }
+  .clip-actions { display: flex; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #f0f0f0; }
+  .clip-action-btn { padding: 4px 8px; font-size: 10px; border: 1px solid #e5e5e5; background: white; border-radius: 4px; cursor: pointer; }
+  .clip-action-btn:hover { background: #f5f5f5; }
+  .reader-area { flex: 1; padding: 24px; background: #fafafa; }
+  .reader-content { max-width: 800px; margin: 0 auto; background: white; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); padding: 32px; }
+  .reader-header { margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid #e5e5e5; }
+  .reader-title { font-size: 28px; font-weight: 700; line-height: 1.2; margin-bottom: 12px; }
+  .reader-meta { display: flex; gap: 16px; font-size: 13px; color: #666; flex-wrap: wrap; }
+  .reader-meta span { display: flex; align-items: center; gap: 4px; }
+  .reader-body { font-size: 16px; line-height: 1.8; color: #1a1a2e; }
+  .reader-body p { margin-bottom: 16px; }
+  .reader-body img { max-width: 100%; height: auto; border-radius: 8px; margin: 16px 0; }
+  .reader-body h1, .reader-body h2, .reader-body h3 { margin: 24px 0 12px; font-weight: 600; line-height: 1.3; }
+  .reader-body h1 { font-size: 28px; }
+  .reader-body h2 { font-size: 22px; }
+  .reader-body h3 { font-size: 18px; }
+  .reader-body blockquote { border-left: 4px solid #3b82f6; padding-left: 16px; margin: 16px 0; color: #666; font-style: italic; }
+  .reader-body code { background: #f5f5f5; padding: 2px 6px; border-radius: 4px; font-family: ui-monospace, monospace; font-size: 0.9em; }
+  .reader-body pre { background: #1e1e1e; color: #d4d4d4; padding: 16px; border-radius: 8px; overflow-x: auto; margin: 16px 0; }
+  .reader-body pre code { background: none; padding: 0; color: inherit; }
+  .reader-controls { display: flex; align-items: center; gap: 12px; padding: 12px; border-top: 1px solid #e5e5e5; background: white; border-radius: 0 0 8px 8px; }
+  .control-group { display: flex; align-items: center; gap: 8px; }
+  .control-group label { font-size: 12px; color: #666; }
+  .control-group select, .control-group input[type="range"] { font-size: 12px; }
+  .theme-toggle { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid #e5e5e5; border-radius: 6px; background: white; cursor: pointer; }
+  .theme-toggle:hover { background: #f5f5f5; }
+  .empty-reader { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: #999; text-align: center; padding: 24px; }
+  .empty-reader svg { width: 64px; height: 64px; margin-bottom: 16px; opacity: 0.5; }
+  .empty-reader h4 { font-size: 14px; margin-bottom: 8px; color: #666; }
+  .empty-reader p { font-size: 12px; }
+  .loading { display: flex; align-items: center; justify-content: center; height: 100%; color: #666; }
+  .spinner { width: 24px; height: 24px; border: 2px solid #e5e5e5; border-top-color: #3b82f6; border-radius: 50%; animation: spin 0.8s linear infinite; margin-right: 12px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .toast { position: fixed; bottom: 16px; right: 16px; padding: 10px 16px; background: #1a1a2e; color: white; border-radius: 8px; font-size: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); z-index: 1000; animation: slideIn 0.3s ease; }
+  @keyframes slideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+  .dark .reader-area { background: #1a1a2e; }
+  .dark .reader-content { background: #1e1e2e; color: #e4e4e7; }
+  .dark .reader-title { color: #e4e4e7; }
+  .dark .reader-meta { color: #a1a1aa; }
+  .dark .reader-body { color: #e4e4e7; }
+  .dark .reader-body blockquote { border-color: #3b82f6; color: #a1a1aa; }
+  .dark .reader-body code { background: #2d2d3d; }
+  .dark .reader-body pre { background: #18181b; }
+  .dark .sidebar { background: #1e1e2e; border-color: #2d2d3d; }
+  .dark .clip-item:hover { background: #2d2d3d; }
+  .dark .clip-item.active { background: #1e3a5f; border-color: #3b82f6; }
+  .dark .clip-title { color: #e4e4e7; }
+  .dark .clip-meta { color: #a1a1aa; }
+  .dark .clip-action-btn { background: #2d2d3d; border-color: #2d2d3d; color: #e4e4e7; }
+  .dark .clip-action-btn:hover { background: #3d3d4d; }
+  .dark .toolbar { background: #1e1e2e; border-color: #2d2d3d; }
+  .dark .url-input { background: #2d2d3d; border-color: #2d2d3d; color: #e4e4e7; }
+  .dark .toolbar-btn { background: #2d2d3d; color: #e4e4e7; }
+  .dark .toolbar-btn:hover { background: #3d3d4d; }
+  .dark .reader-controls { background: #1e1e2e; border-color: #2d2d3d; }
+  .dark .control-group select { background: #2d2d3d; border-color: #2d2d3d; color: #e4e4e7; }
+</style>
+</head>
+<body>
+<div class="widget">
+  <div class="toolbar">
+    <h3>Web Clipper</h3>
+    <input type="url" class="url-input" id="urlInput" placeholder="Paste URL to clip...">
+    <button class="toolbar-btn primary" id="clipBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg> Clip</button>
+    <button class="toolbar-btn" id="readerToggle" title="Toggle Reader Mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg></button>
+    <button class="toolbar-btn" id="openOriginalBtn" title="Open Original"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg></button>
+  </div>
+  
+  <div class="content">
+    <aside class="sidebar">
+      <div class="sidebar-header">Clipped Articles</div>
+      <div class="clips-list" id="clipsList"></div>
+    </aside>
+    
+    <main class="reader-area" id="readerArea">
+      <div class="empty-reader">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+        <h4>No article selected</h4>
+        <p>Clip a URL or select an article from the list</p>
+      </div>
+    </main>
+  </div>
+  
+  <div class="reader-controls" id="readerControls" style="display:none;">
+    <div class="control-group">
+      <label>Font</label>
+      <select id="fontSelect">
+        <option value="system">System</option>
+        <option value="serif">Serif</option>
+        <option value="mono">Monospace</option>
+      </select>
+    </div>
+    <div class="control-group">
+      <label>Size</label>
+      <input type="range" id="fontSize" min="14" max="24" value="16" style="width: 100px;">
+      <span id="fontSizeValue">16px</span>
+    </div>
+    <div class="control-group">
+      <label>Theme</label>
+      <select id="themeSelect">
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+        <option value="sepia">Sepia</option>
+      </select>
+    </div>
+    <div class="theme-toggle" id="originalToggle">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+      <span>Reader Mode</span>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { WidgetSDK, BaseWidget } from '../../sdk/index.js';
+
+class WebClipperWidget extends BaseWidget {
+  constructor() {
+    super({ kind: 'web-clipper' });
+    this.clips = [];
+    this.currentClip = null;
+    this.readerMode = true;
+    this.fontSize = 16;
+    this.fontFamily = 'system';
+    this.theme = 'light';
+  }
+
+  async onMount() {
+    WidgetSDK.initBridge();
+    
+    const savedState = WidgetSDK.state.get();
+    if (savedState) {
+      this.clips = savedState.clips || [];
+      this.currentClip = savedState.currentClip || null;
+      this.readerMode = savedState.readerMode !== false;
+      this.fontSize = savedState.fontSize || 16;
+      this.fontFamily = savedState.fontFamily || 'system';
+      this.theme = savedState.theme || 'light';
+    }
+    
+    this.applyTheme();
+    this.renderClipsList();
+    this.bindEvents();
+    
+    if (this.currentClip) {
+      this.loadClip(this.currentClip);
+    }
+  }
+
+  bindEvents() {
+    document.getElementById('clipBtn').addEventListener('click', () => this.clipCurrentUrl());
+    document.getElementById('urlInput').addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') this.clipCurrentUrl();
+    });
+    document.getElementById('readerToggle').addEventListener('click', () => this.toggleReaderMode());
+    document.getElementById('openOriginalBtn').addEventListener('click', () => this.openOriginal());
+    document.getElementById('originalToggle').addEventListener('click', () => this.toggleReaderMode());
+    
+    document.getElementById('fontSelect').addEventListener('change', (e) => {
+      this.fontFamily = e.target.value;
+      this.applyReaderStyles();
+      this.saveState();
+    });
+    document.getElementById('fontSize').addEventListener('input', (e) => {
+      this.fontSize = parseInt(e.target.value);
+      document.getElementById('fontSizeValue').textContent = this.fontSize + 'px';
+      this.applyReaderStyles();
+      this.saveState();
+    });
+    document.getElementById('themeSelect').addEventListener('change', (e) => {
+      this.theme = e.target.value;
+      this.applyTheme();
+      this.saveState();
+    });
+  }
+
+  async clipCurrentUrl() {
+    const url = document.getElementById('urlInput').value.trim();
+    if (!url) {
+      WidgetSDK.notify('Please enter a URL');
+      return;
+    }
+    
+    const btn = document.getElementById('clipBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<svg class="spinner" width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" fill="none" stroke-dasharray="30 100" stroke-linecap="round"></circle></svg> Clipping...';
+    
+    try {
+      const clip = await this.extractArticle(url);
+      this.clips.unshift(clip);
+      this.currentClip = clip;
+      this.renderClipsList();
+      this.loadClip(clip);
+      this.saveState();
+      document.getElementById('urlInput').value = '';
+      WidgetSDK.notify('Article clipped successfully');
+    } catch (e) {
+      WidgetSDK.notify('Failed to clip: ' + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg> Clip';
+    }
+  }
+
+  async extractArticle(url) {
+    // Use Readability-like extraction
+    // In real implementation, this would fetch and parse
+    // For now, simulate with a mock response
+    const response = await fetch(url);
+    const html = await response.text();
+    
+    // Simple extraction (in production, use Mozilla Readability)
+    const title = this.extractTitle(html) || 'Untitled';
+    const content = this.extractContent(html) || '<p>Content could not be extracted.</p>';
+    const excerpt = this.extractExcerpt(html) || '';
+    const image = this.extractImage(html);
+    
+    return {
+      id: 'clip-' + Date.now(),
+      url,
+      title,
+      excerpt,
+      content,
+      image,
+      timestamp: new Date().toISOString(),
+      domain: new URL(url).hostname,
+    };
+  }
+
+  extractTitle(html) {
+    const match = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+    if (match) return match[1].trim();
+    
+    const h1 = html.match(/<h1[^>]*>([^<]+)<\/h1>/i);
+    if (h1) return h1[1].trim();
+    
+    const ogTitle = html.match(/property="og:title"[^>]*content="([^"]+)"/i);
+    if (ogTitle) return ogTitle[1].trim();
+    
+    return null;
+  }
+
+  extractContent(html) {
+    // Very basic extraction - in production use Readability
+    const articleMatch = html.match(/<article[^>]*>([\s\S]*?)<\/article>/i);
+    if (articleMatch) return articleMatch[1];
+    
+    const mainMatch = html.match(/<main[^>]*>([\s\S]*?)<\/main>/i);
+    if (mainMatch) return mainMatch[1];
+    
+    // Fallback: get largest text block
+    const paragraphs = html.match(/<p[^>]*>([\s\S]*?)<\/p>/gi);
+    if (paragraphs && paragraphs.length > 3) {
+      return paragraphs.slice(0, 10).join('');
+    }
+    
+    return null;
+  }
+
+  extractExcerpt(html) {
+    const meta = html.match(/name="description"[^>]*content="([^"]+)"/i);
+    if (meta) return meta[1].trim();
+    
+    const ogDesc = html.match(/property="og:description"[^>]*content="([^"]+)"/i);
+    if (ogDesc) return ogDesc[1].trim();
+    
+    return '';
+  }
+
+  extractImage(html) {
+    const ogImage = html.match(/property="og:image"[^>]*content="([^"]+)"/i);
+    if (ogImage) return ogImage[1].trim();
+    
+    const img = html.match(/<img[^>]*src="([^"]+)"[^>]*>/i);
+    if (img) return img[1].trim();
+    
+    return null;
+  }
+
+  loadClip(clip) {
+    this.currentClip = clip;
+    this.renderReader(clip);
+    this.updateActiveClip();
+    document.getElementById('readerControls').style.display = 'flex';
+    document.getElementById('openOriginalBtn').style.display = 'flex';
+  }
+
+  renderReader(clip) {
+    const area = document.getElementById('readerArea');
+    area.innerHTML = `
+      <article class="reader-content">
+        <header class="reader-header">
+          <h1 class="reader-title">${this.escapeHtml(clip.title)}</h1>
+          <div class="reader-meta">
+            <span>${clip.domain}</span>
+            <span>${new Date(clip.timestamp).toLocaleDateString()}</span>
+            ${clip.excerpt ? `<span>${this.escapeHtml(clip.excerpt.slice(0, 100))}...</span>` : ''}
+          </div>
+        </header>
+        <div class="reader-body">${clip.content}</div>
+      </article>
+    `;
+    this.applyReaderStyles();
+  }
+
+  applyReaderStyles() {
+    const body = document.querySelector('.reader-body');
+    if (!body) return;
+    
+    body.style.fontSize = this.fontSize + 'px';
+    body.style.fontFamily = this.getFontFamily();
+  }
+
+  getFontFamily() {
+    switch (this.fontFamily) {
+      case 'serif': return 'Georgia, "Times New Roman", serif';
+      case 'mono': return 'ui-monospace, SFMono-Regular, Menlo, monospace';
+      default: return 'ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    }
+  }
+
+  applyTheme() {
+    document.documentElement.classList.remove('light', 'dark', 'sepia');
+    document.documentElement.classList.add(this.theme);
+    
+    if (this.theme === 'sepia') {
+      document.documentElement.style.setProperty('--sepia-bg', '#f4f0e8');
+      document.documentElement.style.setProperty('--sepia-text', '#3d342b');
+    }
+  }
+
+  toggleReaderMode() {
+    this.readerMode = !this.readerMode;
+    const controls = document.getElementById('readerControls');
+    const btn = document.getElementById('originalToggle');
+    
+    if (this.readerMode) {
+      controls.style.display = 'flex';
+      btn.querySelector('span').textContent = 'Reader Mode';
+    } else {
+      controls.style.display = 'none';
+      btn.querySelector('span').textContent = 'Original Page';
+      // In real implementation, show iframe of original page
+      WidgetSDK.notify('Original page view - not implemented in demo');
+    }
+    this.saveState();
+  }
+
+  openOriginal() {
+    if (this.currentClip) {
+      WidgetSDK.open(this.currentClip.url);
+    }
+  }
+
+  renderClipsList() {
+    const container = document.getElementById('clipsList');
+    if (this.clips.length === 0) {
+      container.innerHTML = '<div style="text-align:center;color:#999;padding:20px;font-size:12px;">No clipped articles yet</div>';
+      return;
+    }
+    
+    container.innerHTML = this.clips.map(clip => `
+      <div class="clip-item ${this.currentClip?.id === clip.id ? 'active' : ''}" data-id="${clip.id}">
+        <div class="clip-title">${this.escapeHtml(clip.title)}</div>
+        <div class="clip-meta">
+          <span>${clip.domain}</span>
+          <span>${new Date(clip.timestamp).toLocaleDateString()}</span>
+        </div>
+        <div class="clip-actions">
+          <button class="clip-action-btn" data-action="load">Read</button>
+          <button class="clip-action-btn" data-action="open">Open</button>
+          <button class="clip-action-btn" data-action="delete">Delete</button>
+        </div>
+      </div>
+    `).join('');
+    
+    // Bind clip actions
+    container.querySelectorAll('.clip-item').forEach(item => {
+      item.addEventListener('click', (e) => {
+        if (e.target.closest('.clip-action-btn')) return;
+        const clip = this.clips.find(c => c.id === item.dataset.id);
+        if (clip) this.loadClip(clip);
+      });
+      
+      item.querySelectorAll('.clip-action-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const action = btn.dataset.action;
+          const clip = this.clips.find(c => c.id === item.dataset.id);
+          if (!clip) return;
+          
+          if (action === 'load') this.loadClip(clip);
+          else if (action === 'open') WidgetSDK.open(clip.url);
+          else if (action === 'delete') this.deleteClip(clip.id);
+        });
+      });
+    });
+  }
+
+  updateActiveClip() {
+    document.querySelectorAll('.clip-item').forEach(item => {
+      item.classList.toggle('active', item.dataset.id === this.currentClip?.id);
+    });
+  }
+
+  deleteClip(id) {
+    this.clips = this.clips.filter(c => c.id !== id);
+    if (this.currentClip?.id === id) {
+      this.currentClip = this.clips[0] || null;
+      if (this.currentClip) {
+        this.loadClip(this.currentClip);
+      } else {
+        this.showEmpty();
+      }
+    }
+    this.renderClipsList();
+    this.saveState();
+  }
+
+  showEmpty() {
+    const area = document.getElementById('readerArea');
+    area.innerHTML = `
+      <div class="empty-reader">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+        <h4>No article selected</h4>
+        <p>Clip a URL or select an article from the list</p>
+      </div>
+    `;
+    document.getElementById('readerControls').style.display = 'none';
+    document.getElementById('openOriginalBtn').style.display = 'none';
+  }
+
+  saveState() {
+    WidgetSDK.state.set({
+      clips: this.clips,
+      currentClip: this.currentClip,
+      readerMode: this.readerMode,
+      fontSize: this.fontSize,
+      fontFamily: this.fontFamily,
+      theme: this.theme,
+    });
+  }
+
+  onStateChange(state) {
+    if (state.clips) this.clips = state.clips;
+    if (state.currentClip) this.currentClip = state.currentClip;
+    if (state.readerMode !== undefined) this.readerMode = state.readerMode;
+    if (state.fontSize) this.fontSize = state.fontSize;
+    if (state.fontFamily) this.fontFamily = state.fontFamily;
+    if (state.theme) this.theme = state.theme;
+    
+    this.applyTheme();
+    this.applyReaderStyles();
+    this.renderClipsList();
+    
+    if (this.currentClip) {
+      this.loadClip(this.currentClip);
+    } else {
+      this.showEmpty();
+    }
+    
+    document.getElementById('fontSelect').value = this.fontFamily;
+    document.getElementById('fontSize').value = this.fontSize;
+    document.getElementById('fontSizeValue').textContent = this.fontSize + 'px';
+    document.getElementById('themeSelect').value = this.theme;
+  }
+
+  getLODData() {
+    return {
+      clipsCount: this.clips.length,
+      latestClip: this.clips[0] ? { title: this.clips[0].title, domain: this.clips[0].domain } : null,
+    };
+  }
+
+  escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const widget = new WebClipperWidget();
+  widget.mount(document.body);
+});
+</script>
+</body>
+</html>

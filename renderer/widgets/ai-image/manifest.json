@@ -1,0 +1,36 @@
+{
+  "id": "ai-image",
+  "name": "AI Image Generation",
+  "version": "1.0.0",
+  "author": "AKRA",
+  "description": "Prompt box, provider interface (OpenAI Images / Replicate / local), history grid, Save to Orbit, Use as reference. Keys from the vault.",
+  "icon": "image",
+  "entry": "index.html",
+  "defaultSize": { "w": 600, "h": 500 },
+  "lodCard": {
+    "title": "AI Image",
+    "description": "Generate images from prompts",
+    "icon": "image",
+    "color": "emerald"
+  },
+  "permissions": [
+    "network:api.openai.com",
+    "network:api.replicate.com",
+    "storage",
+    "orbit:read",
+    "orbit:write"
+  ],
+  "stateSchema": {
+    "history": "array",
+    "provider": "string",
+    "model": "string",
+    "prompt": "string",
+    "settings": "object"
+  },
+  "mcpTools": [
+    "ai_image_generate",
+    "ai_image_save",
+    "ai_image_history"
+  ],
+  "category": "ai"
+}

@@ -1,0 +1,32 @@
+{
+  "id": "kanban",
+  "name": "Kanban Board",
+  "version": "1.0.0",
+  "author": "AKRA",
+  "description": "Columns, cards, drag-drop, labels, due dates. Agent tools for creating and moving cards.",
+  "icon": "layout",
+  "entry": "index.html",
+  "defaultSize": { "w": 800, "h": 500 },
+  "lodCard": {
+    "title": "Kanban",
+    "description": "Project board with cards",
+    "icon": "layout",
+    "color": "indigo"
+  },
+  "permissions": [
+    "storage",
+    "orbit:read",
+    "orbit:write"
+  ],
+  "stateSchema": {
+    "columns": "array",
+    "cards": "array"
+  },
+  "mcpTools": [
+    "kanban_create_card",
+    "kanban_move_card",
+    "kanban_create_column",
+    "kanban_update_card"
+  ],
+  "category": "productivity"
+}
