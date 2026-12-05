@@ -435,6 +435,163 @@
   }
   .app-loading.off { display: none; }
 
+  /* LOD (Level of Detail) rendering: below lodThreshold zoom, widgets show a
+     lightweight card instead of live iframe content. This suspends timers,
+     polling, and heavy iframes for performance. */
+  #world.lod-low .obj .app-body iframe { display: none !important; }
+  #world.lod-low .obj .app-loading { display: none !important; }
+  #world.lod-low .obj .app-note { display: none !important; }
+  #world.lod-low .obj .app-chrome { opacity: 0 !important; pointer-events: none !important; }
+  #world.lod-low .obj .app-body { background: rgba(255,255,255,0.9); }
+  #world.lod-low .obj .app-body::before {
+    content: attr(data-widget-title) ' (' attr(data-widget-kind) ')';
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    color: #71717a;
+    font-weight: 500;
+    background: linear-gradient(135deg, rgba(255,255,255,0.95) 0%, rgba(245,245,247,0.95) 100%);
+    border-radius: inherit;
+    padding: 12px;
+    text-align: center;
+    pointer-events: none;
+    z-index: 2;
+  }
+  #world.lod-low .obj[data-widget-kind="computer"] .app-body::before { content: '🖥 My Computer (LOD)'; }
+  #world.lod-low .obj[data-widget-kind="os"] .app-body::before { content: '📱 Virtual OS (LOD)'; }
+  #world.lod-low .obj[data-widget-kind="wallet"] .app-body::before { content: '💳 Wallet (LOD)'; }
+  #world.lod-low .obj[data-widget-kind="page"] .app-body::before { content: '📄 AKRA Page (LOD)'; }
+  #world.lod-low .obj[data-widget-kind="url"] .app-body::before { content: '🌐 Website (LOD)'; }
+  #world.lod-low .obj[data-widget-kind="html"] .app-body::before { content: '⚙️ HTML Widget (LOD)'; }
+  #world.lod-low .obj[data-widget-kind="openmausbot"] .app-body::before { content: '🤖 OpenMausBot (LOD)'; }
+
+  /* Skeleton shimmer loading state */
+  .skeleton {
+    background: linear-gradient(90deg, #f0f0f4 25%, #e8e8ec 50%, #f0f0f4 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+    border-radius: 4px;
+  }
+  @keyframes shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+  .skeleton-text {
+    height: 12px;
+    margin: 8px 0;
+    border-radius: 3px;
+  }
+  .skeleton-text:first-child { width: 60%; }
+  .skeleton-text:nth-child(2) { width: 80%; }
+  .skeleton-text:nth-child(3) { width: 45%; }
+  .skeleton-avatar { width: 40px; height: 40px; border-radius: 50%; margin-bottom: 12px; }
+
+  /* Empty state illustrations */
+  .widget-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 24px;
+    text-align: center;
+    color: #a1a1aa;
+    background: #fafafc;
+  }
+  .empty-icon { font-size: 48px; margin-bottom: 12px; opacity: 0.6; }
+  .empty-title { font-size: 14px; font-weight: 600; color: #3f3f46; margin-bottom: 4px; }
+  .empty-desc { font-size: 12px; line-height: 1.5; max-width: 280px; margin-bottom: 16px; }
+
+  /* Error boundary per widget */
+  .app-error {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    text-align: center;
+    background: #fff;
+    color: #3f3f46;
+    z-index: 5;
+    border-radius: inherit;
+  }
+  .app-error.on { display: flex; }
+  .error-icon { font-size: 32px; margin-bottom: 12px; }
+  .error-title { font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+  .error-message { font-size: 12px; color: #71717a; margin-bottom: 16px; max-width: 280px; }
+  .app-retry {
+    padding: 8px 16px;
+    border-radius: 8px;
+    border: 1px solid #d4d4d8;
+    background: #fff;
+    color: #18181b;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 120ms ease;
+  }
+  .app-retry:hover { background: #fafafa; border-color: #a1a1aa; }
+  .app-retry:active { transform: scale(0.97); }
+
+  /* Tour / onboarding overlay */
+  .tour-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 200ms ease, visibility 200ms ease;
+  }
+  .tour-overlay.active { opacity: 1; visibility: visible; }
+  .tour-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(24, 24, 27, 0.5);
+    backdrop-filter: blur(4px);
+  }
+  .tour-step {
+    position: absolute;
+    pointer-events: auto;
+    background: #fff;
+    border: 1px solid #e4e4e7;
+    border-radius: 16px;
+    padding: 24px;
+    max-width: 320px;
+    box-shadow: 0 20px 50px -12px rgba(24,24,27,0.25), 0 8px 16px -8px rgba(24,24,27,0.15);
+    transform: scale(0.95);
+    transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .tour-overlay.active .tour-step { transform: scale(1); }
+  .tour-step-title { font-size: 16px; font-weight: 600; color: #18181b; margin-bottom: 8px; }
+  .tour-step-desc { font-size: 13px; color: #71717a; line-height: 1.5; margin-bottom: 20px; }
+  .tour-step-nav { display: flex; gap: 8px; justify-content: flex-end; }
+  .tour-btn {
+    padding: 8px 16px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 120ms ease;
+  }
+  .tour-btn-primary { background: #18181b; color: #fff; }
+  .tour-btn-primary:hover { background: #27272a; }
+  .tour-btn-secondary { background: transparent; color: #71717a; border-color: #e4e4e7; }
+  .tour-btn-secondary:hover { background: #fafafa; color: #3f3f46; }
+  .tour-highlight {
+    position: absolute;
+    border: 2px solid #0071e3;
+    border-radius: 12px;
+    box-shadow: 0 0 0 9999px rgba(24, 24, 27, 0.5);
+    pointer-events: none;
+    transition: all 200ms ease;
+  }
+
   /* Native service widgets: host Mac, virtual devices simulators and wallet. */
   .native-app { display: flex; flex-direction: column; background: #0b0b0f; color: #e4e4e7; }
   /* Native service controls sit beside the widget's own name, above its top
@@ -2449,6 +2606,19 @@
   <iframe id="typingBar" allow="microphone; camera; clipboard-read; clipboard-write"></iframe>
 </div>
 
+<div id="tourOverlay" class="tour-overlay">
+  <div class="tour-backdrop"></div>
+  <div id="tourHighlight" class="tour-highlight"></div>
+  <div id="tourStep" class="tour-step">
+    <div id="tourTitle" class="tour-step-title">Welcome!</div>
+    <div id="tourDesc" class="tour-step-desc">Let's show you around.</div>
+    <div class="tour-step-nav">
+      <button type="button" class="tour-btn tour-btn-secondary" id="tourSkip">Skip</button>
+      <button type="button" class="tour-btn tour-btn-primary" id="tourNext">Next</button>
+    </div>
+  </div>
+</div>
+
 <div id="widgetStudio" class="ws" role="dialog" aria-modal="true" aria-labelledby="wsTitle" aria-hidden="true">
   <div class="ws-card">
     <div class="ws-head">
@@ -2929,6 +3099,13 @@
 })();
 </script>
 
+<script type="module">
+  import { initPolish } from './modules/polish.js';
+  window.addEventListener('DOMContentLoaded', () => {
+    initPolish();
+  });
+</script>
+
 <script>
 (() => {
   'use strict';
@@ -2990,8 +3167,7 @@
     gridBase: 32,
     minScale: 0.08,
     maxScale: 24,
-    // Trackpad pinch arrives as wheel + ctrlKey with small deltas; this is the
-    // per-unit zoom strength. Tuned by feel: ~2x pinch ~= 0.7 rad of exponent.
+    lodThreshold: 0.35,
     pinchSens: 0.01,
   };
 
@@ -3187,6 +3363,13 @@
     drawMiniMap();
     syncNameBadges();
     hideTip();
+
+    // LOD: below the threshold, widgets render as LOD cards instead of live
+    // content. Track this in render() since the camera scale eases.
+    const lodOn = s < (CONFIG.lodThreshold || 0.35);
+    world.classList.toggle('lod-low', lodOn);
+    if (lodOn) applyLodState();
+    else clearLodState();
   }
 
   /* ============================================================
@@ -5989,6 +6172,8 @@
     el.dataset.kind = 'panel';
     el.dataset.title = widget.name || widgetKindLabel(widget.kind);
     el.dataset.widgetKind = widget.kind;
+    // LOD metadata for CSS-driven LOD card rendering
+    el.dataset.widgetTitle = widget.name || widgetKindLabel(widget.kind);
     if (native) {
       el.innerHTML = nativeWidgetMarkup(widget);
       return el;
@@ -5998,8 +6183,26 @@
       : 'allow-scripts allow-forms allow-popups allow-modals';
     el.innerHTML =
       '<div class="app-body">' +
-        '<div class="app-loading on" data-w-loading><span class="app-spin"></span><span>Loading…</span></div>' +
-        '<div class="app-note" data-w-note></div>' +
+        // Skeleton shimmer loading state
+        '<div class="app-loading on" data-w-loading>' +
+          '<div class="skeleton skeleton-avatar"></div>' +
+          '<div class="skeleton skeleton-text"></div>' +
+          '<div class="skeleton skeleton-text"></div>' +
+          '<div class="skeleton skeleton-text"></div>' +
+        '</div>' +
+        // Empty state (shown when widget has no content)
+        '<div class="widget-empty" data-w-empty style="display:none">' +
+          '<div class="empty-icon">📦</div>' +
+          '<div class="empty-title" data-empty-title>No content yet</div>' +
+          '<div class="empty-desc" data-empty-desc>This widget is waiting for content.</div>' +
+        '</div>' +
+        // Error boundary
+        '<div class="app-error" data-w-error>' +
+          '<div class="error-icon">⚠️</div>' +
+          '<div class="error-title" data-error-title>Unable to load</div>' +
+          '<div class="error-message" data-error-message></div>' +
+          '<button type="button" class="app-retry" data-w-retry>Retry</button>' +
+        '</div>' +
         '<iframe data-w-frame sandbox="' + sandbox + '" title="' + escapeHtml(widget.name || 'Widget') + '"></iframe>' +
       '</div>' +
       '<div class="app-grab" aria-hidden="true">' +
@@ -6031,23 +6234,33 @@
     }
     const frame = el.querySelector('[data-w-frame]');
     const loading = el.querySelector('[data-w-loading]');
-    const note = el.querySelector('[data-w-note]');
+    const empty = el.querySelector('[data-w-empty]');
+    const errorEl = el.querySelector('[data-w-error]');
     if (!frame) return;
-    const show = (message) => {
-      if (loading) loading.classList.add('off');
-      if (note) {
-        note.textContent = message;
-        note.classList.add('on');
+    const clearLoading = () => { if (loading) loading.classList.add('off'); };
+    const showEmpty = (title, desc) => {
+      clearLoading();
+      if (errorEl) errorEl.classList.remove('on');
+      if (empty) {
+        const t = empty.querySelector('[data-empty-title]');
+        const d = empty.querySelector('[data-empty-desc]');
+        if (t && title) t.textContent = title;
+        if (d && desc) d.textContent = desc;
+        empty.style.display = 'flex';
       }
     };
-    if (note) note.classList.remove('on');
+    const show = (message) => showWidgetError(id, message);
+    // Reset per-mount UI state.
+    if (empty) empty.style.display = 'none';
+    if (errorEl) errorEl.classList.remove('on');
     if (widget.kind === 'url') {
-      if (loading) loading.classList.remove('off');
+      if (!widget.url) { showEmpty('No website set', 'Add a URL in Widget Studio to fill this widget.'); return; }
+      clearLoading();
       let done = false;
       const clear = () => {
         if (done) return;
         done = true;
-        if (loading) loading.classList.add('off');
+        clearLoading();
       };
       frame.addEventListener('load', clear, { once: true });
       // Some sites never fire a useful load event inside an embed; show the
@@ -6058,17 +6271,17 @@
       return;
     }
     if (widget.kind === 'html') {
-      if (loading) loading.classList.add('off');
+      if (!String(widget.html || '').trim()) { showEmpty('Nothing to show', 'Add some HTML in Widget Studio.'); return; }
+      clearLoading();
       frame.removeAttribute('src');
       frame.srcdoc = widgetHtmlDocument(widget.html);
       return;
     }
     if (widget.kind === 'page') {
-      if (loading) loading.classList.remove('off');
       frame.removeAttribute('src');
       frame.srcdoc = '<!DOCTYPE html><html><body style="margin:0;height:100%;display:grid;place-items:center;' +
         'font:12px ui-sans-serif,system-ui;color:#71717a;background:#fafafc">Loading AKRA page…</body></html>';
-      if (!widget.pageId) { show('This widget has no AKRA page linked.'); return; }
+      if (!widget.pageId) { showEmpty('No page linked', 'Pick an AKRA page in Widget Studio.'); return; }
       if (!window.electronAPI || !window.electronAPI.invoke) {
         show('AKRA is only available in the desktop app.');
         return;
@@ -6079,12 +6292,65 @@
           show((res && res.error) || 'This AKRA page could not be loaded.');
           return;
         }
+        if (errorEl) errorEl.classList.remove('on');
         frame.srcdoc = res.document;
-        if (loading) loading.classList.add('off');
+        clearLoading();
       }).catch(() => show('This AKRA page could not be loaded.'));
       return;
     }
     show('Unknown widget type.');
+  }
+
+  /* Show the per-widget error boundary with a Retry button. */
+  function showWidgetError(id, message) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const errorEl = el.querySelector('[data-w-error]');
+    const loading = el.querySelector('[data-w-loading]');
+    const empty = el.querySelector('[data-w-empty]');
+    if (loading) loading.classList.add('off');
+    if (empty) empty.style.display = 'none';
+    if (!errorEl) return;
+    const msg = errorEl.querySelector('[data-error-message]');
+    if (msg) msg.textContent = message || 'Something went wrong.';
+    errorEl.classList.add('on');
+  }
+
+  /* Retry: tear down the error boundary and remount the frame. */
+  function retryWidget(id) {
+    const el = document.getElementById(id);
+    if (el) {
+      const errorEl = el.querySelector('[data-w-error]');
+      if (errorEl) errorEl.classList.remove('on');
+    }
+    stopNativeLoop(id);
+    mountWidgetFrame(id);
+  }
+
+  /* LOD: when the camera is below the threshold, suspend live content for a
+     widget (stop native polling loops) so timers/iframes don't burn CPU while
+     zoomed out. Idempotent — safe to call every frame. */
+  const lodSuspended = new Set();
+  function applyLodState() {
+    Object.keys(widgets).forEach((id) => {
+      if (lodSuspended.has(id)) return;
+      lodSuspended.add(id);
+      stopNativeLoop(id);
+      const el = document.getElementById(id);
+      if (el) el.dataset.lod = 'true';
+      if (widgets[id]) widgets[id].lod = true;
+    });
+  }
+  function clearLodState() {
+    if (!lodSuspended.size) return;
+    lodSuspended.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.dataset.lod = 'false';
+      if (widgets[id]) widgets[id].lod = false;
+      // Resume live content for widgets that are still mounted.
+      if (document.getElementById(id)) mountWidgetFrame(id);
+    });
+    lodSuspended.clear();
   }
 
   /* ============================================================
@@ -8643,6 +8909,100 @@ void main(){
   resize();
   scheduleInitialFit();
   requestRender();
+  // ---------------- Onboarding 4-Step Tour ----------------
+  const TOUR_KEY = 'wb:v1:tourCompleted';
+  const tourOverlay = document.getElementById('tourOverlay');
+  const tourHighlight = document.getElementById('tourHighlight');
+  const tourStepEl = document.getElementById('tourStep');
+  const tourTitle = document.getElementById('tourTitle');
+  const tourDesc = document.getElementById('tourDesc');
+  const tourNext = document.getElementById('tourNext');
+  const tourSkip = document.getElementById('tourSkip');
+
+  const tourSteps = [
+    {
+      title: 'Welcome to AKRA',
+      desc: 'An infinite canvas for your AI agents, workspace tools, and notes. Let us show you around in 4 quick steps.',
+      target: null,
+    },
+    {
+      title: 'Widgets & Tools',
+      desc: 'Embed websites, AKRA pages, and system tools directly onto the canvas. Drag them anywhere you like.',
+      target: '#orbit',
+    },
+    {
+      title: 'Infinite Zoom & LOD',
+      desc: 'Zoom out past 35% to automatically switch widgets into lightweight LOD cards for high-performance rendering.',
+      target: '#zoom',
+    },
+    {
+      title: 'Widget Studio',
+      desc: 'Use Widget Studio or the bar drawer to add new websites, HTML snippets, or connected AKRA agent pages.',
+      target: '#zoomLock',
+    },
+  ];
+
+  let currentTourStep = 0;
+
+  function showTourStep(index) {
+    if (index >= tourSteps.length) {
+      endTour();
+      return;
+    }
+    currentTourStep = index;
+    const step = tourSteps[index];
+    tourTitle.textContent = step.title;
+    tourDesc.textContent = step.desc;
+    tourNext.textContent = index === tourSteps.length - 1 ? 'Get Started' : 'Next';
+
+    if (step.target) {
+      const el = document.querySelector(step.target);
+      if (el) {
+        const r = el.getBoundingClientRect();
+        tourHighlight.style.display = 'block';
+        tourHighlight.style.left = (r.left - 8) + 'px';
+        tourHighlight.style.top = (r.top - 8) + 'px';
+        tourHighlight.style.width = (r.width + 16) + 'px';
+        tourHighlight.style.height = (r.height + 16) + 'px';
+        
+        // Position card near target
+        tourStepEl.style.left = Math.min(window.innerWidth - 340, Math.max(20, r.left)) + 'px';
+        tourStepEl.style.top = Math.min(window.innerHeight - 240, r.bottom + 16) + 'px';
+      } else {
+        tourHighlight.style.display = 'none';
+        centerTourCard();
+      }
+    } else {
+      tourHighlight.style.display = 'none';
+      centerTourCard();
+    }
+  }
+
+  function centerTourCard() {
+    tourStepEl.style.left = 'calc(50% - 160px)';
+    tourStepEl.style.top = 'calc(50% - 100px)';
+  }
+
+  function startTour() {
+    if (!tourOverlay) return;
+    tourOverlay.classList.add('active');
+    showTourStep(0);
+  }
+
+  function endTour() {
+    if (tourOverlay) tourOverlay.classList.remove('active');
+    try { localStorage.setItem(TOUR_KEY, '1'); } catch (_) {}
+  }
+
+  if (tourNext) tourNext.addEventListener('click', () => showTourStep(currentTourStep + 1));
+  if (tourSkip) tourSkip.addEventListener('click', endTour);
+
+  try {
+    if (!localStorage.getItem(TOUR_KEY)) {
+      setTimeout(startTour, 1200);
+    }
+  } catch (_) {}
+
   // Let the first frame paint, then play the one-shot launch sweep.
   requestAnimationFrame(() => requestAnimationFrame(runLaunchSweep));
 })();
