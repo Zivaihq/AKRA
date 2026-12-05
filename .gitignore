@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+ui/node_modules/
+**/node_modules/
+
+# Build output
+dist/
+ui/dist/
+build/Release/
+*.log
+
+# Environment / secrets — never commit these
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.mobileprovision
+google-service-account.json
+sheet-sync.json
+sheet-webhook.txt
+**/access.json
+argon-mcp-token
+infisical-config.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local backup / runtime junk
+.argon-backup/
+*.zip
+!resources/templates/*.zip
+
+# Electron build cache
+out/
+release/

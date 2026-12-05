@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9fc2d6"/>
+      <stop offset="0.5" stop-color="#c8deea"/>
+      <stop offset="1" stop-color="#e9f2f6"/>
+    </linearGradient>
+    <radialGradient id="petal" cx="0.5" cy="0.28" r="0.85">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.66" stop-color="#fbfdff"/>
+      <stop offset="1" stop-color="#e6eff4"/>
+    </radialGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#4f7186" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+
+  <rect width="256" height="256" rx="58" fill="url(#sky)"/>
+  <ellipse cx="128" cy="58" rx="110" ry="48" fill="#ffffff" opacity="0.20"/>
+  <ellipse cx="60" cy="190" rx="86" ry="40" fill="#ffffff" opacity="0.13"/>
+  <ellipse cx="204" cy="150" rx="64" ry="32" fill="#ffffff" opacity="0.11"/>
+
+  <g transform="translate(128 128)" filter="url(#soft)">
+    <ellipse cx="0" cy="-44" rx="24" ry="50" fill="url(#petal)" transform="rotate(0)"/>
+    <ellipse cx="0" cy="-44" rx="24" ry="50" fill="url(#petal)" transform="rotate(72)"/>
+    <ellipse cx="0" cy="-44" rx="24" ry="50" fill="url(#petal)" transform="rotate(144)"/>
+    <ellipse cx="0" cy="-44" rx="24" ry="50" fill="url(#petal)" transform="rotate(216)"/>
+    <ellipse cx="0" cy="-44" rx="24" ry="50" fill="url(#petal)" transform="rotate(288)"/>
+    <circle cx="0" cy="0" r="13.5" fill="#f3c74a"/>
+    <circle cx="0" cy="0" r="7" fill="#f8dd86"/>
+  </g>
+</svg>

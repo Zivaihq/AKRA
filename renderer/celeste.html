@@ -1,0 +1,2293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Celeste — Learn Everything</title>
+<script type="importmap">
+  { "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+<style>
+  :root {
+    --bg:#fafafc; --bg-soft:#f2f2f5; --card:#ffffff;
+    --border:rgba(0,0,0,0.08); --text:#0a0a14; --text-soft:#3a3a4c; --grey:#6e6e80;
+    --universe:#7c3aed; --gold:#d4a017; --sky:#0ea5e9;
+    --emerald:#10b981; --amber:#f59e0b; --orange:#f97316; --health:#e5476a;
+    --shadow-sm:0 1px 3px rgba(0,0,0,0.06);
+    --shadow-md:0 4px 12px rgba(0,0,0,0.08);
+    --shadow-lg:0 12px 40px rgba(0,0,0,0.12);
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Inter',system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;overscroll-behavior:none;}
+  button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit;}
+  textarea{font-family:inherit;}
+  #app{display:flex;flex-direction:column;height:100vh;height:100dvh;}
+
+  /* HUD */
+  .hud{display:flex;align-items:center;gap:8px;padding:10px 12px;
+    background:#fff;border-bottom:1px solid var(--border);z-index:100;flex-shrink:0;}
+  .stat{display:flex;align-items:center;gap:5px;padding:6px 11px;border-radius:999px;
+    background:var(--bg-soft);border:1px solid var(--border);
+    font-size:0.8rem;font-weight:700;flex-shrink:0;color:var(--text);}
+  .stat.coin{color:var(--gold);}
+  .stat.streak{color:var(--orange);}
+  .stat.pulse{transform:scale(1.15);transition:transform 0.3s;}
+  .stat.level{flex:1;flex-direction:column;align-items:stretch;gap:3px;padding:5px 12px;max-width:240px;}
+  .level-top{display:flex;justify-content:space-between;font-size:0.65rem;color:var(--grey);font-weight:600;}
+  .level-top .lv{color:var(--text);font-weight:800;}
+  .xp-bar{height:4px;background:rgba(0,0,0,0.08);border-radius:2px;overflow:hidden;}
+  .xp-fill{height:100%;background:linear-gradient(90deg,var(--universe),var(--emerald));
+    border-radius:2px;transition:width 0.6s;}
+
+  /* Tabs */
+  .tabs{display:flex;gap:6px;padding:10px 12px;overflow-x:auto;flex-shrink:0;
+    background:#fff;border-bottom:1px solid var(--border);scrollbar-width:none;}
+  .tabs::-webkit-scrollbar{display:none;}
+  .tab{padding:7px 14px;border-radius:999px;font-size:0.76rem;font-weight:700;
+    white-space:nowrap;border:1px solid var(--border);
+    color:var(--grey);flex-shrink:0;background:var(--bg-soft);transition:all 0.2s;
+    display:flex;align-items:center;gap:5px;}
+  .tab .lesson-num{font-size:0.65rem;font-weight:800;opacity:0.7;}
+  .tab.active{background:var(--text);color:#fff;border-color:var(--text);}
+  .tab[data-tab="language"].active{background:#0d9488;border-color:#0d9488;}
+  .tab[data-tab="health"].active{background:var(--health);border-color:var(--health);}
+  .tab[data-tab="time"].active{background:#d97706;border-color:#d97706;}
+  .tab[data-tab="money"].active{background:#16a34a;border-color:#16a34a;}
+  .tab[data-tab="universe"].active{background:var(--universe);border-color:var(--universe);}
+  .tab[data-tab="books"].active{background:var(--gold);border-color:var(--gold);}
+
+  /* Content */
+  #content{flex:1;overflow-y:auto;padding-bottom:80px;background:var(--bg);
+    -webkit-overflow-scrolling:touch;}
+
+  /* ============ HOME TAB ============ */
+  .home-wrap{padding:20px 14px;max-width:600px;margin:0 auto;}
+  .home-hero{text-align:center;padding:16px 8px 24px;}
+  .home-hero h1{font-size:1.9rem;font-weight:800;letter-spacing:-0.03em;line-height:1.15;margin-bottom:8px;}
+  .home-hero h1 span{background:linear-gradient(100deg,var(--universe),var(--emerald));
+    -webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+  .home-hero p{font-size:0.9rem;color:var(--text-soft);line-height:1.5;max-width:480px;margin:0 auto;}
+  .argon-signed{display:inline-flex;align-items:center;gap:7px;margin:0 0 14px;padding:5px 11px;border:1px solid rgba(16,185,129,0.22);border-radius:999px;background:rgba(16,185,129,0.07);font-size:0.72rem;color:var(--text-soft);}
+  .argon-signed b{color:var(--text);font-weight:700;}
+  .argon-signed i{width:6px;height:6px;border-radius:50%;background:var(--emerald);box-shadow:0 0 0 3px rgba(16,185,129,0.14);}
+  .path-label{font-size:0.68rem;font-weight:800;text-transform:uppercase;
+    letter-spacing:0.12em;color:var(--grey);margin:20px 4px 12px;display:flex;
+    align-items:center;gap:8px;}
+  .path-label::before{content:'';flex:1;height:1px;background:var(--border);}
+
+  .lesson-card{background:#fff;border:1px solid var(--border);border-radius:18px;
+    padding:16px;margin-bottom:12px;cursor:pointer;position:relative;
+    transition:transform 0.2s,box-shadow 0.2s,border-color 0.2s;
+    box-shadow:var(--shadow-sm);display:flex;align-items:center;gap:14px;}
+  .lesson-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-md);}
+  .lesson-card.recommended{border-color:var(--emerald);
+    box-shadow:0 0 0 2px rgba(16,185,129,0.15),var(--shadow-md);}
+  .lesson-card.completed{background:rgba(212,160,23,0.03);border-color:var(--gold);}
+  .lesson-num-badge{width:48px;height:48px;border-radius:14px;flex-shrink:0;
+    display:flex;align-items:center;justify-content:center;
+    font-size:1rem;font-weight:900;color:#fff;}
+  .lesson-card-body{flex:1;min-width:0;}
+  .lesson-card-title{font-size:1.05rem;font-weight:800;line-height:1.2;color:var(--text);}
+  .lesson-card-subtitle{font-size:0.8rem;color:var(--grey);margin-top:3px;line-height:1.4;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+  .lesson-card-progress{margin-top:8px;display:flex;align-items:center;gap:8px;}
+  .lesson-card-bar{flex:1;height:5px;background:rgba(0,0,0,0.06);border-radius:3px;overflow:hidden;}
+  .lesson-card-fill{height:100%;border-radius:3px;transition:width 0.5s;}
+  .lesson-card-pct{font-size:0.7rem;color:var(--grey);font-weight:700;flex-shrink:0;}
+  .lesson-card-arrow{color:var(--grey);font-size:1.2rem;flex-shrink:0;}
+  .recommended-badge{position:absolute;top:-8px;right:14px;
+    padding:3px 10px;border-radius:999px;font-size:0.6rem;font-weight:800;
+    background:var(--emerald);color:#fff;text-transform:uppercase;
+    letter-spacing:0.06em;box-shadow:0 2px 8px rgba(16,185,129,0.3);}
+  .complete-badge{position:absolute;top:-8px;right:14px;
+    padding:3px 10px;border-radius:999px;font-size:0.6rem;font-weight:800;
+    background:var(--gold);color:#fff;text-transform:uppercase;letter-spacing:0.06em;}
+  .path-connector{display:flex;justify-content:center;padding:2px 0;
+    color:var(--grey);font-size:1.1rem;opacity:0.4;}
+
+  /* ============ LESSON VIEW ============ */
+  .lesson-hero{padding:24px 20px 20px;text-align:center;
+    background:linear-gradient(180deg,#ffffff 0%,var(--bg) 100%);
+    border-bottom:1px solid var(--border);}
+  .lesson-hero-badge{display:inline-flex;align-items:center;gap:8px;
+    padding:6px 16px;border-radius:999px;font-size:0.72rem;font-weight:800;
+    text-transform:uppercase;letter-spacing:0.08em;color:#fff;margin-bottom:14px;}
+  .lesson-hero-emoji{font-size:2.6rem;margin-bottom:8px;line-height:1;}
+  .lesson-hero h1{font-size:1.7rem;font-weight:800;letter-spacing:-0.02em;margin-bottom:6px;}
+  .lesson-hero p{font-size:0.88rem;color:var(--text-soft);line-height:1.5;
+    max-width:520px;margin:0 auto 16px;}
+  .lesson-hero-progress{max-width:320px;margin:0 auto;}
+  .lesson-hero-progress-top{display:flex;justify-content:space-between;
+    font-size:0.72rem;color:var(--grey);font-weight:700;margin-bottom:6px;}
+  .lesson-hero-bar{height:6px;background:rgba(0,0,0,0.06);border-radius:3px;overflow:hidden;}
+  .lesson-hero-fill{height:100%;border-radius:3px;transition:width 0.5s;}
+
+  .parts-wrap{padding:14px;max-width:720px;margin:0 auto;}
+  .part-block{background:#fff;border:1px solid var(--border);border-radius:14px;
+    margin-bottom:10px;overflow:hidden;box-shadow:var(--shadow-sm);
+    transition:border-color 0.2s,box-shadow 0.2s;}
+  .part-block.mastered{border-color:var(--gold);background:rgba(212,160,23,0.03);}
+  .part-block.expanded{box-shadow:var(--shadow-md);}
+  .part-header{display:flex;align-items:center;gap:10px;padding:14px;
+    cursor:pointer;user-select:none;transition:background 0.15s;}
+  .part-header:hover{background:rgba(0,0,0,0.02);}
+  .part-num{font-size:0.66rem;font-weight:900;color:var(--grey);
+    min-width:44px;letter-spacing:0.04em;flex-shrink:0;}
+  .part-emoji{font-size:1.4rem;flex-shrink:0;}
+  .part-header-text{flex:1;min-width:0;}
+  .part-title{font-size:0.95rem;font-weight:700;color:var(--text);line-height:1.25;}
+  .part-hook{font-size:0.74rem;color:var(--grey);margin-top:2px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .part-status{font-size:0.9rem;color:var(--gold);font-weight:800;flex-shrink:0;}
+  .part-arrow{font-size:0.9rem;color:var(--grey);transition:transform 0.25s;flex-shrink:0;}
+  .part-block.expanded .part-arrow{transform:rotate(90deg);color:var(--text);}
+  .part-body{max-height:0;overflow:hidden;transition:max-height 0.35s ease;}
+  .part-block.expanded .part-body{max-height:4000px;padding:0 14px 16px;}
+  .part-content{font-size:0.92rem;line-height:1.7;color:var(--text-soft);
+    margin-bottom:14px;padding-top:2px;animation:fadeIn 0.3s ease;}
+
+  .content-check{background:rgba(16,185,129,0.05);border:1px solid rgba(16,185,129,0.15);
+    border-radius:12px;padding:12px;margin-bottom:12px;}
+  .content-check h4{font-size:0.62rem;text-transform:uppercase;letter-spacing:0.1em;
+    color:var(--emerald);margin-bottom:6px;font-weight:800;}
+  .content-check .q{font-size:0.86rem;font-weight:600;margin-bottom:8px;color:var(--text);}
+  .check-options{display:flex;flex-direction:column;gap:5px;}
+  .check-opt{padding:8px 11px;border-radius:8px;background:var(--bg-soft);
+    border:1px solid var(--border);text-align:left;font-size:0.82rem;
+    transition:all 0.2s;color:var(--text);}
+  .check-opt:hover:not(:disabled){background:rgba(0,0,0,0.04);border-color:var(--emerald);}
+  .check-opt.correct{background:rgba(16,185,129,0.1);border-color:var(--emerald);}
+  .check-opt.wrong{background:rgba(239,68,68,0.08);border-color:#ef4444;}
+
+  .feynman-toggle{display:flex;align-items:center;justify-content:space-between;
+    padding:10px 12px;background:rgba(124,58,237,0.05);
+    border:1px dashed rgba(124,58,237,0.25);border-radius:10px;
+    font-size:0.82rem;font-weight:700;color:var(--universe);
+    cursor:pointer;transition:all 0.2s;}
+  .feynman-toggle:hover{background:rgba(124,58,237,0.1);}
+  .feynman-arrow{transition:transform 0.25s;}
+  .feynman-toggle.open .feynman-arrow{transform:rotate(90deg);}
+  .feynman-box{max-height:0;overflow:hidden;transition:max-height 0.3s;}
+  .feynman-box.open{max-height:400px;padding-top:10px;}
+  .feynman-box textarea{width:100%;padding:10px 12px;border-radius:10px;
+    background:var(--bg-soft);border:1px solid var(--border);color:var(--text);
+    font-size:0.85rem;resize:none;outline:none;min-height:60px;line-height:1.5;
+    transition:border-color 0.2s;}
+  .feynman-box textarea:focus{border-color:var(--emerald);background:#fff;}
+  .feynman-box button{margin-top:8px;padding:8px 16px;border-radius:10px;
+    background:linear-gradient(100deg,var(--universe),var(--emerald));
+    color:#fff;font-weight:800;font-size:0.78rem;}
+  .feynman-feedback{margin-top:8px;padding:10px 12px;border-radius:10px;
+    background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.25);
+    font-size:0.8rem;line-height:1.5;color:var(--text-soft);display:none;}
+  .feynman-feedback.show{display:block;animation:fadeIn 0.3s ease;}
+  .feynman-feedback.mastered{background:rgba(212,160,23,0.08);
+    border-color:var(--gold);color:#5a4400;font-weight:600;}
+
+  .next-lesson{padding:20px 14px 30px;max-width:720px;margin:0 auto;}
+  .next-lesson-card{background:linear-gradient(135deg,rgba(124,58,237,0.08),rgba(16,185,129,0.06));
+    border:1px solid rgba(124,58,237,0.2);border-radius:18px;
+    padding:20px;display:flex;align-items:center;gap:14px;cursor:pointer;
+    transition:transform 0.2s,box-shadow 0.2s;}
+  .next-lesson-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-md);}
+  .next-lesson-emoji{font-size:2.2rem;flex-shrink:0;}
+  .next-lesson-text{flex:1;}
+  .next-lesson-label{font-size:0.66rem;text-transform:uppercase;letter-spacing:0.1em;
+    color:var(--grey);font-weight:800;margin-bottom:4px;}
+  .next-lesson-title{font-size:1.05rem;font-weight:800;color:var(--text);}
+  .next-lesson-arrow{font-size:1.4rem;color:var(--universe);}
+
+  /* ============ BOOKS (Gustavo Fior shelf style) ============ */
+  .books-wrap{max-width:680px;margin:0 auto;padding:32px 24px 72px;}
+  @media(max-width:520px){.books-wrap{padding:24px 18px 64px;}}
+  .books-head{display:flex;align-items:flex-end;justify-content:space-between;
+    gap:16px;margin-bottom:18px;}
+  .books-head h1{font-size:1.6rem;font-weight:700;letter-spacing:-0.035em;
+    line-height:1;color:#171717;}
+  .books-head p{font-size:0.78rem;color:#a3a3a3;margin-top:8px;
+    letter-spacing:0.01em;line-height:1.4;}
+  .books-count{font-size:0.7rem;font-weight:600;color:#737373;background:#f5f5f5;
+    border:1px solid #e5e5e5;padding:5px 10px;border-radius:999px;
+    white-space:nowrap;flex-shrink:0;}
+  .books-head-right{display:flex;align-items:center;gap:8px;flex-shrink:0;}
+  .books-view-toggle{display:inline-flex;gap:2px;padding:2px;border-radius:999px;
+    background:#f5f5f5;border:1px solid #e5e5e5;}
+  .books-view-toggle button{padding:4px 10px;border-radius:999px;font-size:0.66rem;
+    font-weight:700;color:#8a8a8a;line-height:1.2;transition:color .15s,background .15s,box-shadow .15s;}
+  .books-view-toggle button:hover{color:#525252;}
+  .books-view-toggle button.active{background:#fff;color:#171717;
+    box-shadow:0 1px 3px rgba(0,0,0,0.1);}
+  .coin-rack{position:relative;margin-top:20px;border-radius:24px;overflow:hidden;
+    border:1px solid #e9e9ee;
+    background:radial-gradient(130% 120% at 50% 0%,#fff 0%,#f5f5f8 46%,#e8e8ee 100%);
+    box-shadow:inset 0 1px 0 #fff,0 24px 60px -38px rgba(20,20,40,0.55);}
+  .coin-rack canvas{display:block;width:100%;height:380px;cursor:grab;
+    touch-action:pan-y;outline:none;}
+  .coin-rack.dragging canvas{cursor:grabbing;}
+  .coin-rack-caption{position:absolute;left:0;right:0;bottom:0;padding:14px 18px 16px;
+    background:linear-gradient(to top,rgba(255,255,255,0.96) 30%,rgba(255,255,255,0));
+    display:flex;align-items:flex-end;justify-content:space-between;gap:14px;
+    pointer-events:none;}
+  .coin-rack-meta{min-width:0;}
+  .coin-rack-title{font-size:0.92rem;font-weight:750;letter-spacing:-0.015em;
+    color:#171717;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .coin-rack-author{font-size:0.72rem;color:#8a8a8a;margin-top:2px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .coin-rack-status{display:inline-flex;align-items:center;gap:4px;margin-top:6px;
+    padding:3px 8px;border-radius:999px;font-size:0.62rem;font-weight:700;
+    background:#f2f2f5;color:#666;border:1px solid #e6e6ea;}
+  .coin-rack-status svg{width:11px;height:11px;}
+  .coin-rack-hint{font-size:0.62rem;font-weight:600;color:#a3a3a3;white-space:nowrap;}
+  .coin-rack-nav{position:absolute;top:50%;transform:translateY(-50%);width:34px;
+    height:34px;border-radius:50%;background:rgba(255,255,255,0.82);
+    border:1px solid #e2e2e8;color:#525252;font-size:1rem;line-height:1;
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 6px 18px -10px rgba(0,0,0,0.4);backdrop-filter:blur(8px);
+    transition:transform .15s,background .15s;z-index:3;}
+  .coin-rack-nav:hover{background:#fff;transform:translateY(-50%) scale(1.06);}
+  .coin-rack-nav:active{transform:translateY(-50%) scale(0.95);}
+  .coin-rack-nav.prev{left:12px;}
+  .coin-rack-nav.next{right:12px;}
+
+  /* ============================================================
+     BOOKS: 3D BOOKSHELF VIEW
+     ============================================================ */
+  .bs-stage{position:relative;margin-top:20px;padding:22px 0 44px;border-radius:24px;
+    border:1px solid #e9e9ee;overflow:hidden;
+    background:linear-gradient(180deg,#fdfdfe 0%,#f5f5f8 58%,#ececf1 100%);
+    box-shadow:inset 0 1px 0 #fff,0 24px 60px -40px rgba(20,20,40,0.5);}
+  .bs-scroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
+    perspective:1500px;perspective-origin:50% 24%;overscroll-behavior-x:contain;}
+  .bs-scroll::-webkit-scrollbar{display:none;}
+  .bs-row{display:flex;align-items:flex-end;gap:3px;height:300px;
+    padding:10px 22px 14px;min-width:max-content;transform-style:preserve-3d;}
+  .bs-book{position:relative;flex:0 0 auto;width:36px;height:300px;
+    padding:0;border:0;background:none;border-radius:3px;cursor:pointer;
+    transform-style:preserve-3d;outline:none;
+    transition:width .55s cubic-bezier(.22,1,.36,1),transform .55s cubic-bezier(.22,1,.36,1),margin .55s cubic-bezier(.22,1,.36,1);}
+  .bs-book.open{width:240px;margin:0 17px;transform:translateZ(52px) translateY(-5px);}
+  .bs-book.open .bs-body{transform:rotateY(0deg);}
+  .bs-3d{position:absolute;inset:0;transform-style:preserve-3d;}
+  .bs-body{position:absolute;left:0;top:0;width:204px;height:300px;
+    transform-origin:left center;transform:rotateY(90deg);transform-style:preserve-3d;
+    transition:transform .6s cubic-bezier(.22,1,.36,1),opacity .3s ease;
+    border-radius:2px 6px 6px 2px;}
+  .bs-cover{position:absolute;inset:0;border-radius:2px 7px 7px 2px;overflow:hidden;
+    background:var(--c,#5b6248);color:var(--tc,#fff);
+    box-shadow:8px 12px 26px -14px rgba(0,0,0,0.55),inset 0 0 0 1px rgba(255,255,255,0.12);
+    transform-origin:left center;transition:transform .12s ease-out;}
+  .bs-cover::before{content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(90deg,rgba(0,0,0,0.22) 0,rgba(255,255,255,0.1) 9%,
+      transparent 22%,transparent 82%,rgba(255,255,255,0.08) 94%,rgba(0,0,0,0.16) 100%);}
+  .bs-cover::after{content:"";position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(130% 90% at 20% 0%,rgba(255,255,255,0.16),transparent 55%);}
+  .bs-cover-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;}
+  .bs-cover-inner{position:absolute;inset:0;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;text-align:center;padding:26px 20px;gap:12px;}
+  .bs-cover-title{font-size:1.06rem;font-weight:750;line-height:1.22;
+    letter-spacing:-0.015em;text-wrap:balance;}
+  .bs-cover-author{font-size:0.68rem;font-weight:650;letter-spacing:0.11em;
+    text-transform:uppercase;opacity:0.78;}
+  .bs-spine{position:absolute;left:0;top:0;width:36px;height:300px;
+    z-index:2;border-radius:2px 3px 3px 2px;overflow:hidden;
+    background:var(--c,#5b6248);color:var(--tc,#fff);
+    display:flex;flex-direction:column;align-items:center;
+    justify-content:space-between;padding:12px 0 11px;
+    box-shadow:inset -1px 0 0 rgba(255,255,255,0.12),
+      inset 1px 0 0 rgba(0,0,0,0.18),3px 6px 14px -8px rgba(0,0,0,0.5);}
+  .bs-spine-text{writing-mode:vertical-rl;max-height:calc(100% - 66px);overflow:hidden;
+    white-space:nowrap;text-overflow:ellipsis;font-size:0.68rem;font-weight:750;
+    letter-spacing:0.015em;line-height:1;position:relative;z-index:1;}
+  .bs-spine-author{writing-mode:vertical-rl;max-height:34px;overflow:hidden;
+    font-size:0.5rem;font-weight:650;letter-spacing:0.08em;text-transform:uppercase;
+    opacity:0.72;position:relative;z-index:1;}
+  .bs-ledge{position:absolute;left:14px;right:14px;bottom:26px;height:7px;
+    border-radius:4px;
+    background:linear-gradient(180deg,#dedee5,#c7c7d0 65%,#b8b8c3);
+    box-shadow:0 8px 18px -10px rgba(20,20,40,0.45),inset 0 1px 0 rgba(255,255,255,0.8);}
+  .bs-hint{position:absolute;left:0;right:0;bottom:9px;text-align:center;
+    font-size:0.62rem;font-weight:600;color:#a3a3b2;letter-spacing:0.01em;}
+  @media (prefers-reduced-motion: reduce){
+    .bs-book,.bs-book.open{transition:width .2s ease,opacity .2s ease;transform:none;margin:0 6px;}
+    .bs-body{transform:none;opacity:0;transition:opacity .2s ease;}
+    .bs-book.open .bs-body{opacity:1;}
+    .bs-cover{transition:none;}
+  }
+
+  .shelf-filter-row{display:flex;gap:5px;overflow-x:auto;padding:0 0 18px;
+    margin-bottom:6px;border-bottom:1px solid #f0f0f0;scrollbar-width:none;}
+  .shelf-filter-row::-webkit-scrollbar{display:none;}
+  .shelf-filter{padding:5px 10px;border-radius:999px;font-size:0.7rem;font-weight:600;
+    color:#a3a3a3;background:transparent;border:1px solid transparent;
+    white-space:nowrap;flex-shrink:0;transition:color .15s,background .15s,border-color .15s;}
+  .shelf-filter:hover{color:#525252;background:#f5f5f5;}
+  .shelf-filter.active{color:#171717;background:#f5f5f5;border-color:#e5e5e5;}
+  .shelf-filter[data-filter="reading"].active{color:#f97316;background:#fff7ed;border-color:#fed7aa;}
+  .shelf-filter[data-filter="will-read"].active{color:#f59e0b;background:#fffbeb;border-color:#fde68a;}
+  .shelf-filter[data-filter="read"].active{color:#10b981;background:#ecfdf5;border-color:#a7f3d0;}
+  .shelf-filter[data-filter="dropped"].active{color:#ef4444;background:#fef2f2;border-color:#fecaca;}
+  .shelf-filter[data-filter="buy"].active{color:#0ea5e9;background:#f0f9ff;border-color:#bae6fd;}
+
+  .book-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:48px 24px;margin-top:28px;}
+  @media(min-width:720px){.book-grid{grid-template-columns:repeat(4,minmax(0,1fr));
+    gap:56px 40px;}}
+  .book-item{display:flex;flex-direction:column;gap:20px;min-width:0;
+    cursor:pointer;-webkit-user-select:none;user-select:none;}
+  .book-scene{position:relative;width:var(--bw,58px);height:var(--bh,90px);
+    perspective:600px;perspective-origin:50% 40%;transform:translateX(3px);}
+  .book{position:relative;width:100%;height:100%;transform-style:preserve-3d;
+    transform:rotateY(-14deg);transition:transform .4s cubic-bezier(.22,1,.36,1);}
+  .book-item:hover .book{transform:rotateY(-22deg) translateY(-2px);}
+  .book-front{position:absolute;inset:0;border-radius:0 2px 2px 0;overflow:hidden;
+    transform:translateZ(10px);background:#f0f0f0;}
+  .book-front:after{content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(90deg,rgba(0,0,0,.12),transparent 10%,
+      hsla(0,0%,100%,.12) 16%,transparent 28%);}
+  .book-front img{pointer-events:none;display:block;height:100%;width:100%;object-fit:cover;}
+  .book-front.no-img{background:linear-gradient(135deg,#e5e5e5,#d4d4d4);}
+  .book-front.no-img::before{content:attr(data-title);position:absolute;inset:0;
+    display:flex;align-items:center;justify-content:center;padding:6px;
+    font-size:0.44rem;font-weight:700;line-height:1.25;text-align:center;
+    color:#525252;z-index:1;}
+  .book-spine{position:absolute;top:0;left:calc(50% - 10px);width:20px;height:100%;
+    transform:rotateY(-90deg) translateZ(calc(var(--bw,50px) / 2));
+    background-size:900% 100%;background-position:0;
+    filter:brightness(.6) saturate(1.15);}
+  .book-pages{position:absolute;top:1px;left:calc(50% - 9px);width:18px;
+    height:calc(100% - 2px);
+    transform:rotateY(90deg) translateZ(calc(var(--bw,50px) / 2));
+    background:linear-gradient(90deg,#ddd6c3,#f3eee0 40%,#e6dfcc);
+    box-shadow:inset 1px 0 2px rgba(0,0,0,.15);}
+  .book-ground{position:absolute;left:-6px;right:-10px;bottom:-7px;height:10px;
+    background:radial-gradient(ellipse 50% 100% at 40% 50%,rgba(0,0,0,.18),
+      rgba(0,0,0,.06) 60%,transparent 80%);filter:blur(4px);
+    transition:opacity .4s,transform .4s;}
+  .book-item:hover .book-ground{opacity:.75;transform:scaleX(1.06);}
+
+  .book-info{display:flex;flex-direction:column;gap:4px;min-width:0;}
+  .book-status-btn{display:inline-flex;width:fit-content;align-items:center;gap:3px;
+    padding:0;font-size:11px;line-height:1;font-weight:400;
+    transition:opacity .15s;text-align:left;}
+  .book-status-btn:hover{opacity:.7;}
+  .book-status-btn svg{width:9px;height:9px;flex-shrink:0;}
+  .book-status-btn.status-reading{color:#f97316;}
+  .book-status-btn.status-will-read{color:#f59e0b;}
+  .book-status-btn.status-read{color:#10b981;}
+  .book-status-btn.status-dropped{color:#ef4444;}
+  .book-status-btn.status-buy{color:#0ea5e9;}
+  .book-title-txt{font-size:0.875rem;font-weight:400;line-height:1.25;color:#171717;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+    overflow:hidden;text-wrap:balance;}
+  .book-author-txt{font-size:0.75rem;color:#a3a3a3;letter-spacing:0.01em;
+    line-height:1.35;margin-bottom:4px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .book-rating{display:flex;align-items:center;gap:2px;height:11px;margin-top:1px;}
+  .book-star{position:relative;display:inline-block;width:11px;height:11px;flex-shrink:0;}
+  .book-star svg{display:block;width:11px;height:11px;}
+  .book-star-bg{fill:#e5e5e5;}
+  .book-star-fill{position:absolute;inset:0;display:block;overflow:hidden;}
+  .book-star-fill svg{fill:#f59e0b;}
+
+  /* Book modal */
+  .book-modal{position:fixed;inset:0;z-index:500;display:none;align-items:center;
+    justify-content:center;padding:20px;}
+  .book-modal.show{display:flex;animation:fadeIn 0.25s ease;}
+  @keyframes fadeIn{from{opacity:0;}to{opacity:1;}}
+  @keyframes slideUpModal{from{opacity:0;transform:translateY(30px) scale(0.96);}
+    to{opacity:1;transform:translateY(0) scale(1);}}
+  .book-modal-backdrop{position:absolute;inset:0;background:rgba(10,10,20,0.6);
+    backdrop-filter:blur(6px);}
+  .book-modal-card{position:relative;z-index:2;background:#fff;border-radius:24px;
+    width:100%;max-width:620px;max-height:90vh;overflow-y:auto;
+    box-shadow:var(--shadow-lg);animation:slideUpModal 0.35s cubic-bezier(0.22,1,0.36,1);}
+  .book-modal-close{position:absolute;top:16px;right:16px;width:36px;height:36px;
+    border-radius:50%;background:rgba(255,255,255,0.9);backdrop-filter:blur(10px);
+    display:flex;align-items:center;justify-content:center;font-size:1rem;
+    color:var(--text);transition:background 0.2s;z-index:5;
+    box-shadow:0 2px 8px rgba(0,0,0,0.15);}
+  .book-modal-close:hover{background:rgba(0,0,0,0.06);}
+  .book-modal-hero{padding:32px 24px 20px;
+    background:linear-gradient(180deg,var(--bg-soft) 0%,#ffffff 100%);
+    display:flex;gap:20px;align-items:flex-start;border-bottom:1px solid var(--border);}
+  .book-modal-cover{width:100px;height:150px;border-radius:6px;overflow:hidden;
+    flex-shrink:0;box-shadow:4px 6px 16px rgba(0,0,0,0.2),1px 2px 4px rgba(0,0,0,0.1);
+    position:relative;}
+  .book-modal-cover img{width:100%;height:100%;object-fit:cover;display:block;}
+  .book-modal-cover::after{content:'';position:absolute;left:0;top:0;bottom:0;width:8px;
+    background:linear-gradient(90deg,rgba(0,0,0,0.2) 0%,transparent 100%);}
+  .book-modal-info{flex:1;min-width:0;padding-top:4px;}
+  .book-modal-title{font-size:1.35rem;font-weight:800;line-height:1.2;
+    letter-spacing:-0.02em;margin-bottom:4px;color:var(--text);}
+  .book-modal-author{font-size:0.9rem;color:var(--grey);font-weight:600;margin-bottom:12px;}
+  .book-modal-meta{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;}
+  .book-modal-meta span{padding:3px 10px;background:var(--bg-soft);border-radius:999px;
+    font-size:0.7rem;font-weight:700;color:var(--text-soft);border:1px solid var(--border);}
+  .status-picker{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;}
+  .status-pick-btn{padding:5px 12px;border-radius:999px;font-size:0.72rem;font-weight:700;
+    border:1.5px solid var(--border);color:var(--grey);background:#fff;
+    transition:all 0.2s;display:inline-flex;align-items:center;gap:4px;}
+  .status-pick-btn svg{width:11px;height:11px;}
+  .status-pick-btn:hover{background:var(--bg-soft);}
+  .status-pick-btn.active[data-status="read"]{background:rgba(16,185,129,0.1);
+    border-color:var(--emerald);color:var(--emerald);}
+  .status-pick-btn.active[data-status="reading"]{background:rgba(249,115,22,0.1);
+    border-color:var(--orange);color:var(--orange);}
+  .status-pick-btn.active[data-status="will-read"]{background:rgba(245,158,11,0.1);
+    border-color:var(--amber);color:var(--amber);}
+  .status-pick-btn.active[data-status="dropped"]{background:rgba(239,68,68,0.1);
+    border-color:#ef4444;color:#ef4444;}
+  .status-pick-btn.active[data-status="buy"]{background:rgba(14,165,233,0.1);
+    border-color:#0ea5e9;color:#0ea5e9;}
+  .rating-picker{display:flex;gap:2px;margin-top:8px;}
+  .rating-pick-btn{font-size:1.2rem;line-height:1;color:rgba(0,0,0,0.15);
+    transition:all 0.15s;padding:2px;}
+  .rating-pick-btn.active{color:#fbbf24;}
+  .rating-pick-btn:hover{transform:scale(1.15);}
+  .book-modal-body{padding:24px;}
+  .book-modal-section{margin-bottom:24px;}
+  .book-modal-section:last-child{margin-bottom:0;}
+  .book-modal-section h4{font-size:0.68rem;text-transform:uppercase;letter-spacing:0.12em;
+    color:var(--universe);margin-bottom:10px;font-weight:800;}
+  .book-modal-summary{font-size:0.95rem;line-height:1.7;color:var(--text-soft);}
+  .book-ideas-list{list-style:none;display:flex;flex-direction:column;gap:8px;}
+  .book-ideas-list li{padding:10px 14px;background:var(--bg-soft);
+    border-left:3px solid var(--gold);border-radius:8px;font-size:0.88rem;
+    line-height:1.55;color:var(--text);}
+  .book-reward-box{padding:16px;border-radius:14px;
+    background:linear-gradient(135deg,rgba(124,58,237,0.06),rgba(16,185,129,0.06));
+    border:1px solid rgba(124,58,237,0.15);margin-top:20px;text-align:center;}
+  .book-reward-box p{font-size:0.84rem;color:var(--text-soft);margin-bottom:10px;line-height:1.5;}
+  .book-reward-box strong{color:var(--gold);font-weight:800;}
+  .claim-btn{padding:11px 28px;border-radius:999px;
+    background:linear-gradient(100deg,var(--universe),var(--emerald));
+    color:#fff;font-weight:800;font-size:0.85rem;transition:all 0.2s;
+    width:100%;max-width:280px;}
+  .claim-btn:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 6px 20px rgba(124,58,237,0.3);}
+  .claim-btn:disabled{opacity:0.6;cursor:default;background:var(--emerald);}
+
+  /* ============ LEFT EDGE DEPTH DRAWER ============ */
+  .depth-edge-tab{position:fixed;left:0;top:50%;transform:translateY(-50%);z-index:150;
+    background:#fff;border:1px solid var(--border);border-left:none;
+    border-radius:0 16px 16px 0;padding:16px 8px 16px 10px;
+    display:flex;flex-direction:column;align-items:center;gap:8px;
+    cursor:pointer;box-shadow:4px 0 20px rgba(0,0,0,0.06);
+    transition:all 0.3s cubic-bezier(0.22,1,0.36,1);
+    writing-mode:vertical-rl;text-orientation:mixed;
+    font-size:0.68rem;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;
+    color:var(--text);user-select:none;}
+  .depth-edge-tab:hover{background:linear-gradient(100deg,rgba(124,58,237,0.08),rgba(16,185,129,0.08));
+    box-shadow:6px 0 30px rgba(124,58,237,0.15);padding-left:14px;}
+  .depth-edge-tab .tab-icon{writing-mode:horizontal-tb;font-size:1.1rem;}
+  .depth-edge-tab .tab-label{writing-mode:vertical-rl;font-weight:800;
+    letter-spacing:0.1em;color:var(--grey);}
+  .depth-edge-tab .tab-value{writing-mode:vertical-rl;font-weight:800;font-size:0.72rem;
+    color:var(--universe);letter-spacing:0.05em;padding:6px 0;
+    border-top:1px solid var(--border);border-bottom:1px solid var(--border);}
+  .depth-edge-tab.hidden-tab{transform:translateY(-50%) translateX(-100%);opacity:0;pointer-events:none;}
+
+  .depth-drawer-backdrop{position:fixed;inset:0;background:rgba(10,10,20,0.35);
+    backdrop-filter:blur(3px);z-index:399;opacity:0;pointer-events:none;transition:opacity 0.35s ease;}
+  .depth-drawer-backdrop.show{opacity:1;pointer-events:auto;}
+  .depth-drawer{position:fixed;left:0;top:0;bottom:0;width:min(360px,88vw);
+    background:#fff;z-index:400;transform:translateX(-105%);
+    transition:transform 0.45s cubic-bezier(0.22,1,0.36,1);
+    box-shadow:8px 0 40px rgba(0,0,0,0.15);border-right:1px solid var(--border);
+    display:flex;flex-direction:column;overflow-y:auto;border-radius:0 24px 24px 0;}
+  .depth-drawer.open{transform:translateX(0);}
+  .depth-drawer-header{display:flex;align-items:center;justify-content:space-between;
+    padding:20px 20px 14px;flex-shrink:0;}
+  .depth-drawer-header h2{font-size:1.15rem;font-weight:800;letter-spacing:-0.02em;}
+  .depth-close{width:34px;height:34px;border-radius:50%;background:var(--bg-soft);
+    display:flex;align-items:center;justify-content:center;font-size:0.95rem;flex-shrink:0;}
+  .depth-close:hover{background:rgba(0,0,0,0.08);}
+  .depth-drawer-sub{padding:0 20px 20px;font-size:0.82rem;color:var(--text-soft);
+    line-height:1.5;flex-shrink:0;}
+  .depth-options{padding:0 20px 24px;display:flex;flex-direction:column;gap:6px;flex-shrink:0;}
+  .depth-opt{display:flex;align-items:center;gap:12px;padding:12px 14px;
+    border-radius:12px;background:var(--bg-soft);border:1px solid var(--border);
+    transition:all 0.2s;cursor:pointer;text-align:left;}
+  .depth-opt:hover{background:rgba(0,0,0,0.03);}
+  .depth-opt.active{background:#fff;border-color:var(--opt-color,var(--universe));
+    box-shadow:0 0 0 1px var(--opt-color,var(--universe)),0 2px 8px rgba(0,0,0,0.06);}
+  .depth-opt-dot{width:10px;height:10px;border-radius:50%;background:var(--opt-color,var(--grey));flex-shrink:0;}
+  .depth-opt-body{flex:1;min-width:0;}
+  .depth-opt-name{font-size:0.88rem;font-weight:800;color:var(--text);line-height:1.2;}
+  .depth-opt-hint{font-size:0.72rem;color:var(--grey);margin-top:2px;line-height:1.3;}
+  .depth-opt-check{color:var(--opt-color,var(--universe));font-weight:900;font-size:1rem;
+    flex-shrink:0;opacity:0;transition:opacity 0.2s;}
+  .depth-opt.active .depth-opt-check{opacity:1;}
+
+  /* Dock */
+  .dock{display:flex;justify-content:space-around;padding:8px 12px 14px;
+    background:#fff;border-top:1px solid var(--border);z-index:100;flex-shrink:0;}
+  .dock button{flex:1;max-width:130px;display:flex;flex-direction:column;align-items:center;gap:2px;
+    padding:8px 8px;border-radius:12px;font-size:0.66rem;font-weight:700;color:var(--grey);
+    transition:all 0.2s;}
+  .dock button .ico{font-size:1.25rem;}
+  .dock button:hover{background:var(--bg-soft);color:var(--text);}
+
+  /* Toast + Rewards */
+  .toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%) translateY(20px);
+    background:var(--text);border:1px solid var(--text);color:#fff;padding:9px 18px;
+    border-radius:999px;font-size:0.82rem;z-index:2000;opacity:0;pointer-events:none;
+    transition:all 0.35s cubic-bezier(0.22,1,0.36,1);box-shadow:var(--shadow-lg);
+    white-space:nowrap;max-width:90vw;}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+  .reward-pop{position:fixed;z-index:1000;font-weight:800;font-size:1.15rem;
+    pointer-events:none;text-shadow:0 2px 8px rgba(255,255,255,0.9),0 0 3px rgba(255,255,255,0.9);
+    animation:rewardFloat 1.5s cubic-bezier(0.22,1,0.36,1) forwards;}
+  @keyframes rewardFloat{0%{opacity:0;transform:translate(-50%,0) scale(0.8);}
+    20%{opacity:1;transform:translate(-50%,-20px) scale(1.1);}
+    100%{opacity:0;transform:translate(-50%,-90px) scale(1);}}
+  .reward-pop.coin{color:#b8860b;}
+  .reward-pop.xp{color:var(--emerald);}
+
+  ::-webkit-scrollbar{width:6px;}
+  ::-webkit-scrollbar-track{background:transparent;}
+  ::-webkit-scrollbar-thumb{background:rgba(0,0,0,0.15);border-radius:3px;}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div class="hud">
+    <div class="stat coin" id="stat-coin"><span>💰</span><b id="coins">0</b></div>
+    <div class="stat level">
+      <div class="level-top"><span class="lv">Lv <span id="level">1</span></span><span id="xp-text">0/100</span></div>
+      <div class="xp-bar"><div class="xp-fill" id="xp-fill" style="width:0%"></div></div>
+    </div>
+    <div class="stat streak" id="stat-streak"><span>🔥</span><b id="streak">1</b></div>
+  </div>
+
+  <div class="tabs" id="tabs">
+    <button class="tab active" data-tab="home">🏠 Home</button>
+    <button class="tab" data-tab="language"><span class="lesson-num">1</span>🗣️ Language</button>
+    <button class="tab" data-tab="health"><span class="lesson-num">2</span>❤️ Health</button>
+    <button class="tab" data-tab="time"><span class="lesson-num">3</span>⏳ Time</button>
+    <button class="tab" data-tab="money"><span class="lesson-num">4</span>💰 Money</button>
+    <button class="tab" data-tab="universe"><span class="lesson-num">5</span>🌌 Universe</button>
+    <button class="tab" data-tab="books">📚 Books</button>
+  </div>
+
+  <div id="content"></div>
+
+  <div class="dock">
+    <button onclick="openDepthDrawer()"><span class="ico">🎛️</span>Depth</button>
+    <button onclick="showToast('Shop coming soon')"><span class="ico">🏪</span>Shop</button>
+    <button onclick="showToast('Daily quests coming soon')"><span class="ico">🎯</span>Daily</button>
+    <button onclick="showToast('Stats coming soon')"><span class="ico">📊</span>Stats</button>
+  </div>
+</div>
+
+<!-- Depth edge tab -->
+<div class="depth-edge-tab" id="depth-edge-tab" onclick="openDepthDrawer()">
+  <span class="tab-icon">🔭</span>
+  <span class="tab-label">DEPTH</span>
+  <span class="tab-value" id="edge-tab-value">CLEAR</span>
+</div>
+
+<!-- Depth drawer -->
+<div class="depth-drawer-backdrop" id="depth-backdrop" onclick="closeDepthDrawer()"></div>
+<div class="depth-drawer" id="depth-drawer">
+  <div class="depth-drawer-header">
+    <h2>Complexity</h2>
+    <button class="depth-close" onclick="closeDepthDrawer()">✕</button>
+  </div>
+  <div class="depth-drawer-sub">
+    Same content, four lenses. Change how deep every part goes.
+  </div>
+  <div class="depth-options" id="depth-options"></div>
+</div>
+
+<!-- Book modal -->
+<div class="book-modal" id="bookModal">
+  <div class="book-modal-backdrop" onclick="closeBookModal()"></div>
+  <div class="book-modal-card" id="bookModalCard"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+   LESSONS
+   ============================================================ */
+const LESSONS = [
+  { id:"language", num:1, title:"Language & Communication", emoji:"🗣️", color:"#0d9488",
+    desc:"How to read, write, speak, and listen. The foundation everything else is built on." },
+  { id:"health", num:2, title:"Health & Self-Care", emoji:"❤️", color:"#e5476a",
+    desc:"How to take care of your body, mind, and daily life. Sleep, food, movement, emotions, routines." },
+  { id:"time", num:3, title:"Time", emoji:"⏳", color:"#d97706",
+    desc:"How to spend the only currency you can never earn back. Focus, planning, and long-term thinking." },
+  { id:"money", num:4, title:"Money", emoji:"💰", color:"#16a34a",
+    desc:"How to earn, save, grow, and protect it. Budgeting, investing, interest, and avoiding scams." },
+  { id:"universe", num:5, title:"The Universe", emoji:"🌌", color:"#7c3aed",
+    desc:"Everything else. Math, physics, biology, history, philosophy, programming, and AI." }
+];
+
+const DEPTHS = [
+  { name:"Simple", hint:"The essence in plain language", color:"#16a34a" },
+  { name:"Clear", hint:"The working understanding", color:"#2563eb" },
+  { name:"Deep", hint:"The mechanism and evidence", color:"#9333ea" },
+  { name:"Expert", hint:"Where the field is contested", color:"#d97706" }
+];
+
+const LEVEL_XP = {1:15,2:25,3:50};
+const LEVEL_COINS = {1:8,2:12,3:25};
+
+const CURRICULUM = {
+  language: { topics: [
+    { id:"alphabet", title:"The Alphabet", emoji:"🔤", level:1,
+      hook:"Letters are the building blocks of words.",
+      d:["A, B, C, D — each letter has a sound. Put letters together and they make words.",
+         "Each symbol maps to a sound. Learning letter-sound correspondence (phonics) is the fastest path to reading.",
+         "Re-learning to read is easier than you think. The fastest path is phonics + sight words + daily short reading.",
+         "Writing systems reveal how humans categorize sound, memory, and meaning."],
+      check:{q:"What does phonics teach?",opts:["Letter sounds","Math","History","Sports"],correct:0},
+      keywords:["letter","sound","word","read"] },
+    { id:"reading-basics", title:"Reading Basics", emoji:"📖", level:1,
+      hook:"Reading is hearing a story with your eyes.",
+      d:["When you read, your brain turns letters into sounds and sounds into meaning.",
+         "Start simple. Read aloud. Build fluency. Comprehension comes from pausing and re-reading.",
+         "The goal isn't speed — it's comprehension. If you can't explain what you read, you didn't read it.",
+         "Deep reading is one of the most endangered human skills. It's also the most powerful."],
+      check:{q:"What matters more, speed or meaning?",opts:["Speed","Meaning","Both equal","Neither"],correct:1},
+      keywords:["read","word","meaning","understand"] },
+    { id:"comprehension", title:"Comprehension", emoji:"🧠", level:2,
+      hook:"You can decode perfectly and understand nothing.",
+      d:["After each page, ask: what happened? If you can't say it in your own words, read it again.",
+         "Comprehension means understanding the literal text, the implied meaning, and the author's intent.",
+         "Reading deeply is a conversation with the text. Ask: what's the argument? What's missing?",
+         "Comprehension is a constructive process — the reader builds meaning, not just receives it."],
+      check:{q:"What does comprehension mean?",opts:["Reading fast","Understanding meaning","Skipping words","Only reading facts"],correct:1},
+      keywords:["understand","meaning","summarize","author"] },
+    { id:"writing-sentences", title:"Writing Sentences", emoji:"✍️", level:1,
+      hook:"A sentence is a complete thought.",
+      d:["Every sentence has a who and a what. 'The cat sleeps.' 'I run.'",
+         "Every sentence has a subject and a verb. Clarity beats cleverness.",
+         "You don't write because you know. You write to find out what you know.",
+         "Style is a series of deliberate choices. Great writers control rhythm, tone, and structure."],
+      check:{q:"A sentence needs which two parts?",opts:["Adjective and noun","Subject and verb","Clause and phrase","Quote and source"],correct:1},
+      keywords:["subject","verb","clear","short"] },
+    { id:"writing-essays", title:"Writing Essays", emoji:"📄", level:3,
+      hook:"An essay is an argument, not a report.",
+      d:["An essay says what you think and why. Start with your idea. Give reasons.",
+         "Make a claim and defend it. Structure: hook, thesis, three points with evidence, conclusion.",
+         "Every sentence should serve the claim. Great essays are built by cutting, not adding.",
+         "The essay is a literary form, not just a school assignment."],
+      check:{q:"What is an essay?",opts:["A report","An argument","A story","A list"],correct:1},
+      keywords:["argument","claim","thesis","defend"] },
+    { id:"speaking", title:"Speaking Clearly", emoji:"🎤", level:2,
+      hook:"Confidence isn't a personality. It's a skill.",
+      d:["Speak slowly. Look at the person. Say what you mean.",
+         "Speak slowly. Pause between thoughts. Look at one person at a time.",
+         "The most persuasive people aren't the loudest — they're the clearest. Slow down. Pause.",
+         "Oratory is one of the oldest technologies of leadership. Study the greats."],
+      check:{q:"What helps most when speaking?",opts:["Speaking faster","Slowing down","Filler words","Avoiding eye contact"],correct:1},
+      keywords:["slow","clear","pause","breath"] },
+    { id:"listening", title:"Active Listening", emoji:"👂", level:2,
+      hook:"Most people listen to reply, not to understand.",
+      d:["When someone talks, look at them. Wait until they finish. Then say back what you heard.",
+         "Active listening means giving full attention, not planning your response.",
+         "You'll learn more in 5 minutes of real listening than 50 minutes of talking.",
+         "Listening has a physiology — attention, mirror neurons, parasympathetic regulation."],
+      check:{q:"What is active listening?",opts:["Waiting to reply","Fully attending to the speaker","Interrupting","Multitasking"],correct:1},
+      keywords:["listen","attention","reflect","understand"] },
+    { id:"public-speaking", title:"Public Speaking", emoji:"🎙️", level:3,
+      hook:"The fear of public speaking is the fear of being seen.",
+      d:["If you're nervous to speak in front of others, take a breath first.",
+         "Structure a talk: hook, one idea, three examples, close. Pause.",
+         "Great talks aren't about perfection — they're about connection.",
+         "Public speaking is a form of leadership. Study rhetoric, story structure, presence."],
+      check:{q:"What's a good talk structure?",opts:["Random facts","Hook, one idea, examples, close","Long intro, no close","Just bullet points"],correct:1},
+      keywords:["hook","structure","pause","audience"] }
+  ]},
+  health: { topics: [
+    { id:"sleep-basics", title:"Why We Sleep", emoji:"😴", level:1,
+      hook:"Sleep is not rest. It's active repair work.",
+      d:["When you sleep, your body rests, grows, and fixes itself. Your brain sorts what you learned so you remember it tomorrow.",
+         "During sleep, your brain replays the day, consolidates memories, and clears out waste. Teens need 8–10 hours — most get 6–7.",
+         "Adults need 7–9 hours. Chronic short sleep raises risk of heart disease, diabetes, depression, and cognitive decline.",
+         "Sleep is a nightly cycle of repair, consolidation, and emotional processing. NREM consolidates declarative memory; REM consolidates procedural."],
+      check:{q:"What does the brain do during sleep?",opts:["Nothing","Stores memories and repairs","Only dreams","Only rests the body"],correct:1},
+      keywords:["memory","repair","rest","brain"] },
+    { id:"circadian", title:"Circadian Rhythm", emoji:"🌙", level:2,
+      hook:"Why does 8 hours of bad sleep feel worse than 6 good ones?",
+      d:["Your body has a clock inside. When it gets dark, you feel sleepy. When the sun comes up, you wake.",
+         "Your body runs on a 24-hour clock driven by light. Bright morning light wakes you up; dim evening light triggers melatonin.",
+         "20,000 neurons in your hypothalamus set your rhythm. Light hits the suprachiasmatic nucleus and drives cortisol at dawn, melatonin at dusk.",
+         "The circadian system regulates sleep, metabolism, immunity, mood, and gene expression. ~40% of protein-coding genes oscillate daily."],
+      check:{q:"What sets your body clock?",opts:["Food","Light","Exercise","Music"],correct:1},
+      keywords:["light","clock","melatonin","rhythm"] },
+    { id:"sleep-hygiene", title:"Sleep Hygiene", emoji:"🛏️", level:1,
+      hook:"Good sleep is a setup, not a talent.",
+      d:["Before bed: dim the lights, put screens away, brush your teeth, read a book. Same order every night.",
+         "The checklist that works: same wake time, bright morning light, no screens 1 hour before bed, cool dark room, no caffeine after noon.",
+         "If you do nothing else, wake at the same time every day — even weekends.",
+         "CBT-I outperforms medication long-term. Environment, light, temperature, timing, and substance use all interact."],
+      check:{q:"What matters most for sleep?",opts:["Bedtime","Consistent wake time","Pillows","Music"],correct:1},
+      keywords:["wake","light","routine","dark"] },
+    { id:"nutrition-basics", title:"Nutrition Basics", emoji:"🥗", level:1,
+      hook:"You don't need a diet. You need a default.",
+      d:["Eat fruits, vegetables, eggs, beans, and fish. Drink water. Eat slowly.",
+         "Whole foods most of the time. Protein at every meal. Vegetables at every meal. Water before you eat.",
+         "Have 5–10 meals you can cook from memory with whole ingredients. Protein at every meal, water throughout the day.",
+         "The evidence for whole-food, mostly-plant, adequate-protein diets is robust. Beyond that, individual variation dominates."],
+      check:{q:"What should every meal have?",opts:["Sugar","Protein and vegetables","Only carbs","Only fat"],correct:1},
+      keywords:["protein","vegetables","whole","water"] },
+    { id:"emotions", title:"Naming Emotions", emoji:"💭", level:1,
+      hook:"Feelings are information. Not problems.",
+      d:["Happy, sad, angry, scared — all feelings are okay. When you name a feeling, it gets smaller.",
+         "Emotions are signals telling you what you need. Naming the emotion reduces activity in your amygdala.",
+         "Most adults never learned to name their feelings. Learn affect labeling and distinguish emotion from story.",
+         "Emotional regulation is trainable. Affect labeling, cognitive reappraisal, somatic regulation, vagal tone research all support this."],
+      check:{q:"What's the first step in managing an emotion?",opts:["Suppress it","Name it","Ignore it","Exercise"],correct:1},
+      keywords:["name","feel","calm","signal"] },
+    { id:"breathing", title:"Breathing & Calm", emoji:"🫁", level:1,
+      hook:"You can calm your nervous system with a breath.",
+      d:["When you feel upset, breathe slowly. In for 4, hold for 4, out for 4.",
+         "Slow breathing activates the parasympathetic nervous system. Try box breathing or the physiological sigh.",
+         "Breath is the fastest lever on your nervous system. Box breathing, physiological sigh, extended exhale.",
+         "Breathwork is grounded in autonomic physiology: vagal tone, baroreflex sensitivity, CO2 tolerance."],
+      check:{q:"What does slow breathing do?",opts:["Increases stress","Calms the nervous system","Nothing","Causes dizziness"],correct:1},
+      keywords:["breath","calm","nervous","slow"] },
+    { id:"exercise", title:"Exercise Basics", emoji:"🏃", level:1,
+      hook:"Movement is the most reliable antidepressant we have.",
+      d:["Running, jumping, dancing, stretching — all of it helps. Moving makes your body feel happy.",
+         "Exercise raises BDNF, improves mood, sleep, and focus. You don't need a gym. Walk 30 minutes a day.",
+         "Minimum effective dose: 150 minutes moderate cardio + 2 strength sessions per week.",
+         "Exercise is a multi-system intervention. Consistency beats intensity."],
+      check:{q:"How much should you walk daily?",opts:["0 min","30 min","3 hours","All day"],correct:1},
+      keywords:["walk","move","mood","heart"] },
+    { id:"strength", title:"Strength Training", emoji:"💪", level:2,
+      hook:"You lose 3–8% of muscle per decade after 30 unless you train.",
+      d:["Lifting heavy things makes your body stronger. Start light and add slowly.",
+         "Strength training builds muscle, bone density, confidence. Two sessions a week is enough.",
+         "Adults lose muscle fast without training. Progressive overload, deload weeks, and recovery drive progress.",
+         "Strength adapts across the nervous system and muscle. Periodization and recovery are the highest-leverage anti-aging interventions."],
+      check:{q:"How often to strength train?",opts:["Never","Once a month","2 times a week","Every hour"],correct:2},
+      keywords:["strength","muscle","lift","weight"] },
+    { id:"morning-routine", title:"Morning Routine", emoji:"☀️", level:1,
+      hook:"How you start the morning shapes the whole day.",
+      d:["Wake up. Drink water. Move your body. Eat breakfast. Same order every day.",
+         "First 30 minutes set the next 8 hours. Wake same time, get light in your eyes, drink water, move 5 minutes.",
+         "A routine is a decision you make once. Pick 4–5 actions, same order, same time.",
+         "Design your morning around biology: light and movement at wake, protein within 90 minutes, focused work in your peak window."],
+      check:{q:"What's a key morning habit?",opts:["Checking phone","Drinking water","Skipping breakfast","Sleeping in"],correct:1},
+      keywords:["water","morning","light","routine"] },
+    { id:"evening-routine", title:"Evening Routine", emoji:"🌆", level:1,
+      hook:"Your sleep starts at sunset, not bedtime.",
+      d:["At night, dim the lights. Put screens away. Take a bath. Read a book. Same things every night.",
+         "Dim the lights after sunset. Stop screens 1 hour before bed. Wind-down ritual: shower, stretch, read.",
+         "Your wind-down is a habit. Pick 3 things and do them in the same order.",
+         "Evening routine is where circadian biology meets behavioral science. Dim light and reduced temperature signal melatonin release."],
+      check:{q:"When should you stop screens?",opts:["Never","1 hour before bed","At noon","After midnight"],correct:1},
+      keywords:["evening","screens","wind","sleep"] },
+    { id:"hygiene", title:"Hygiene & Dental", emoji:"🪥", level:1,
+      hook:"The boring habits save you decades of pain.",
+      d:["Brush your teeth twice a day. Wash your hands before eating. Take a bath. Wear clean clothes.",
+         "Brush twice, floss once. Shower regularly. Wash hands before eating and after the bathroom.",
+         "Dental pain is one of the most preventable forms of suffering. Get a checkup every 6–12 months.",
+         "Hygiene is public health at the individual level. Oral microbiome, skin barrier, gut flora all interact."],
+      check:{q:"How often should you brush your teeth?",opts:["Once a week","Twice a day","Once a month","Never"],correct:1},
+      keywords:["brush","clean","wash","teeth"] }
+  ]},
+  time: { topics: [
+    { id:"time-concept", title:"What Time Is", emoji:"⏳", level:1,
+      hook:"Time only goes forward. You can't get it back.",
+      d:["Yesterday is gone. Tomorrow isn't here. Today is what you have.",
+         "You can earn more money. You can't earn more time.",
+         "The average human gets about 4,000 weeks. What are you saying yes to that you should say no to?",
+         "Philosophers from Seneca to modern time-use researchers agree: the art of living is the art of spending time well."],
+      check:{q:"How many weeks does the average human live?",opts:["1,000","4,000","40,000","1 million"],correct:1},
+      keywords:["time","finite","spend","weeks"] },
+    { id:"focus", title:"Focus & Attention", emoji:"🎯", level:2,
+      hook:"The ability to focus is the scarcest resource of the 21st century.",
+      d:["Do one thing at a time. Put your phone away. Work 20 minutes. Then take a break.",
+         "Every task switch costs ~20 minutes of focus. Try 25 minutes of work, 5 minutes of rest.",
+         "Deep work is rare and valuable. Protect a 90-minute block. Do the hardest thing first.",
+         "Attention research and flow studies show deep focus emerges from clear goals and difficulty matched to skill."],
+      check:{q:"A good focused work block?",opts:["5 min","25 min","3 hours","All day"],correct:1},
+      keywords:["focus","distraction","one","block"] },
+    { id:"procrastination", title:"Procrastination", emoji:"🕰️", level:2,
+      hook:"Procrastination isn't laziness — it's emotion management.",
+      d:["When you don't want to do something, do the smallest part first. 'Just 2 minutes.'",
+         "You procrastinate because the task makes you feel bad. The fix isn't willpower.",
+         "Make the task so small it feels silly. Two minutes. One paragraph. Do it badly.",
+         "Procrastination is a map of your fears. Perfectionism or unclear goals."],
+      check:{q:"What helps beat procrastination?",opts:["Bigger goals","Smaller tasks","More coffee","Waiting"],correct:1},
+      keywords:["small","start","emotion","avoid"] },
+    { id:"planning-day", title:"Planning Your Day", emoji:"📅", level:1,
+      hook:"A day without a plan belongs to someone else.",
+      d:["Every morning, pick 3 things to do today. Do the hardest one first.",
+         "Each day, write 3 priorities. Not 30 — three.",
+         "3 priorities per day. Hardest one first.",
+         "Daily planning is the smallest loop of a larger system: weekly review, monthly goals, yearly vision."],
+      check:{q:"How many top priorities per day?",opts:["1","3","10","30"],correct:1},
+      keywords:["plan","three","priorities","first"] },
+    { id:"planning-week", title:"Planning Your Week", emoji:"🗓️", level:2,
+      hook:"The weekly review is the CEO of your time.",
+      d:["Once a week, look at your week. What went well? What do you want to do next week?",
+         "Once a week, spend 20 minutes reviewing. Block time for important things.",
+         "Weekly review is the single most powerful planning habit.",
+         "The weekly review is where strategy meets execution."],
+      check:{q:"How often should you do a weekly review?",opts:["Never","Once a week","Every hour","Once a year"],correct:1},
+      keywords:["week","review","plan","block"] },
+    { id:"long-term", title:"Long-Term Thinking", emoji:"🔭", level:3,
+      hook:"Most people overestimate what they can do in a year and underestimate a decade.",
+      d:["Small things you do every day add up. Practice a little every day and in a few years you'll be great.",
+         "Small actions compounded daily create massive change over years.",
+         "Think in decades, act in days. Write the 5-year vision. Work backward to today.",
+         "Compounding is a general law of growth. Start early, stay consistent."],
+      check:{q:"What builds long-term change?",opts:["One big leap","Small daily actions","Waiting for luck","Only motivation"],correct:1},
+      keywords:["long","daily","compound","future"] },
+    { id:"deep-work", title:"Deep Work", emoji:"🧘", level:3,
+      hook:"The most valuable skill is sustained, undistracted effort.",
+      d:["When you focus really hard on one thing for a while, you can do amazing work.",
+         "Deep work is long, focused effort on hard tasks. Protect 90-minute blocks.",
+         "Most people can only do 2–4 hours of true deep work per day.",
+         "Deep work is trainable. Its enemies are context switching and shallow busyness."],
+      check:{q:"How long is a good deep work block?",opts:["5 min","90 min","5 hours","All day"],correct:1},
+      keywords:["deep","focus","block","hard"] }
+  ]},
+  money: { topics: [
+    { id:"what-money", title:"What Money Is", emoji:"💵", level:1,
+      hook:"Money is a story we all agree to believe.",
+      d:["Long ago, people traded chickens for shoes. Money made trading easier.",
+         "Money isn't valuable by itself. It works because everyone believes it does.",
+         "The history of money is the history of trust. Shells, gold, paper, digital.",
+         "Money is the most widely used information system on Earth."],
+      check:{q:"Why does money work?",opts:["It's shiny","Everyone believes it has value","Governments force it","It's made of gold"],correct:1},
+      keywords:["trust","value","trade","believe"] },
+    { id:"needs-wants", title:"Needs vs Wants", emoji:"🧾", level:1,
+      hook:"You can have anything. You can't have everything.",
+      d:["Some things you need: food, water, shelter, love. Some things you want: candy, toys.",
+         "Needs are things you can't live without. Wants are things you'd like but could survive without.",
+         "Learn the difference and you spend less, save more, feel less deprived.",
+         "The needs/wants distinction is a practice of self-honesty."],
+      check:{q:"Which is a need?",opts:["New phone","Shelter","Video game","Fancy shoes"],correct:1},
+      keywords:["need","want","survive","spend"] },
+    { id:"budgeting", title:"Budgeting", emoji:"📊", level:2,
+      hook:"A budget is a permission slip, not a prison.",
+      d:["A budget is a plan for your money. Decide before you spend.",
+         "Track every dollar for one month. Then set a rule — like 50/30/20.",
+         "A budget makes sure your money goes where you actually want it to.",
+         "The best budget reflects your values, not just your bills."],
+      check:{q:"First step to budgeting?",opts:["Ignore it","Track spending","Spend freely","Borrow money"],correct:1},
+      keywords:["track","save","spend","plan"] },
+    { id:"saving", title:"Saving", emoji:"🏦", level:1,
+      hook:"Pay yourself first.",
+      d:["Every time you get money, save a little first. Then spend. Even $1 counts.",
+         "Before you spend anything, move some money to savings.",
+         "Savings is freedom you buy in advance.",
+         "Savings rate matters more than income."],
+      check:{q:"First rule of saving?",opts:["Spend first","Pay yourself first","Wait until you earn more","Borrow"],correct:1},
+      keywords:["save","first","future","safety"] },
+    { id:"interest", title:"Interest", emoji:"📈", level:2,
+      hook:"Interest is the rent money pays to exist.",
+      d:["If you borrow money, you pay back extra. That extra is called interest.",
+         "Interest is the price of time. Borrowing costs you interest. Saving earns you interest.",
+         "Learn to read rates like a language.",
+         "Interest rates are the price of time in a financial system."],
+      check:{q:"What is interest?",opts:["A fee to have a bank account","The cost or reward of time on money","A tax","A gift"],correct:1},
+      keywords:["interest","rate","borrow","lend"] },
+    { id:"compound", title:"Compound Interest", emoji:"🌱", level:3,
+      hook:"The most powerful force in finance.",
+      d:["If you save money and don't touch it, it grows. Then the growth grows.",
+         "Compound interest is interest on interest. Over 30 years, small amounts become huge.",
+         "Compound interest works for you or against you.",
+         "Compounding is a general law of growth. Time in the system is the key."],
+      check:{q:"What is compound interest?",opts:["Interest on interest","A bank fee","A tax","A loan"],correct:0},
+      keywords:["compound","interest","grow","time"] },
+    { id:"debt", title:"Debt", emoji:"⚠️", level:2,
+      hook:"Debt is a claim on your future self.",
+      d:["If you borrow money, you have to pay it back with extra.",
+         "Good debt can pay for itself. Bad debt compounds against you.",
+         "High-interest debt is financial fire.",
+         "Debt shapes the structure of a life."],
+      check:{q:"Which debt is worst?",opts:["Mortgage","Student loan","High-interest credit card","Car loan"],correct:2},
+      keywords:["debt","owe","interest","future"] },
+    { id:"investing", title:"Investing", emoji:"🌳", level:3,
+      hook:"The best investment strategy is boring.",
+      d:["Investing means using your money to make more money.",
+         "A stock is a tiny piece of a real company. Index funds let you own the whole market.",
+         "Buy low-cost index funds. Hold for decades. Don't check daily.",
+         "Investing is deferred consumption made productive."],
+      check:{q:"What's a stock?",opts:["A loan","A small ownership in a company","A type of bank","A tax"],correct:1},
+      keywords:["invest","stock","index","long"] },
+    { id:"scams", title:"Scams & Fraud", emoji:"🚨", level:1,
+      hook:"If it sounds too good to be true, it's a scam.",
+      d:["If a stranger promises you money for free, it's probably a trick.",
+         "Scammers use urgency, fear, greed, and trust.",
+         "Verify independently. Slow down. The strongest defense is patience.",
+         "Scams exploit cognitive biases."],
+      check:{q:"What's a red flag of a scam?",opts:["Guaranteed returns","Legitimate company","Slow and patient","Transparent fees"],correct:0},
+      keywords:["scam","too good","urgent","verify"] }
+  ]},
+  universe: { topics: [
+    { id:"counting", title:"Counting & Numbers", emoji:"🔢", level:1,
+      hook:"Numbers tell you how many.",
+      d:["1, 2, 3, 4, 5… Count everything.",
+         "Counting led to addition, multiplication, algebra.",
+         "Number sense is a lifelong skill.",
+         "What is a number, really? Counting leads to set theory and the foundations of mathematics."],
+      check:{q:"What does counting tell you?",opts:["How many","How heavy","How fast","How hot"],correct:0},
+      keywords:["count","how many","number"] },
+    { id:"algebra", title:"Algebra", emoji:"🔣", level:2,
+      hook:"Algebra is arithmetic with unknowns.",
+      d:["Sometimes we don't know a number yet. We call it 'x'.",
+         "Letters stand for unknown numbers. If 2x + 3 = 7, then x = 2.",
+         "Algebra is the language of science, engineering, and finance.",
+         "Algebra is the study of structure and symmetry."],
+      check:{q:"What does a letter in algebra stand for?",opts:["A shape","An unknown number","A type of food","A rule"],correct:1},
+      keywords:["algebra","variable","solve","unknown"] },
+    { id:"gravity", title:"Gravity", emoji:"🌍", level:2,
+      hook:"Gravity pulls everything together.",
+      d:["When you drop a ball, it falls. That's gravity.",
+         "Every object with mass pulls on every other.",
+         "Einstein showed mass bends spacetime itself.",
+         "The standard model doesn't yet include gravity."],
+      check:{q:"What does gravity do?",opts:["Pushes up","Pulls things together","Only works in space","Nothing"],correct:1},
+      keywords:["gravity","pull","mass","fall"] },
+    { id:"atoms", title:"Atoms & Elements", emoji:"⚛️", level:2,
+      hook:"Everything is made of atoms.",
+      d:["Everything — your body, water, air — is made of tiny pieces called atoms.",
+         "Atoms have a nucleus and electrons. The number of protons defines the element.",
+         "Everything you've ever touched is made of 118 ingredients.",
+         "Atoms are quantum systems."],
+      check:{q:"What defines an element?",opts:["Number of electrons","Number of protons","Number of neutrons","Size"],correct:1},
+      keywords:["atom","element","proton","periodic"] },
+    { id:"cells", title:"Cells", emoji:"🔬", level:2,
+      hook:"You are made of 37 trillion cells.",
+      d:["Your body is made of tiny living things called cells.",
+         "Cells are the smallest unit of life.",
+         "Different cells do different jobs.",
+         "Cell biology is the study of life's fundamental unit."],
+      check:{q:"What is a cell?",opts:["A type of atom","The smallest unit of life","A particle","A number"],correct:1},
+      keywords:["cell","life","nucleus","unit"] },
+    { id:"evolution", title:"Evolution", emoji:"🐒", level:3,
+      hook:"Evolution is not survival of the strongest — it's survival of the fit enough.",
+      d:["Long ago, animals changed slowly over millions of years.",
+         "Evolution is change over generations driven by natural selection.",
+         "Evolution isn't progress — it's adaptation to local conditions.",
+         "Evolution is the unifying theory of biology."],
+      check:{q:"What drives evolution?",opts:["Progress","Natural selection","Random chance alone","Strength"],correct:1},
+      keywords:["evolution","selection","adapt","traits"] },
+    { id:"astronomy", title:"Astronomy", emoji:"🌌", level:2,
+      hook:"You are made of starstuff.",
+      d:["Stars are giant balls of fire very, very far away.",
+         "Every atom in your body was forged inside a star.",
+         "The observable universe is 93 billion light-years across.",
+         "Cosmology, galaxy formation, dark matter, and dark energy describe the universe."],
+      check:{q:"Where were heavy elements like iron made?",opts:["On Earth","Inside stars","In oceans","In rocks"],correct:1},
+      keywords:["star","universe","big","matter"] },
+    { id:"neuroscience", title:"Neuroscience", emoji:"🧠", level:3,
+      hook:"Every thought is a physical process.",
+      d:["Your brain has billions of tiny cells called neurons.",
+         "Neurons fire, synapses connect, dopamine and serotonin flow.",
+         "Neuroplasticity means your brain rewires throughout life.",
+         "Consciousness, memory, emotion, and decision-making are the deep problems."],
+      check:{q:"How many neurons in the brain?",opts:["100","1 million","86 billion","100 trillion"],correct:2},
+      keywords:["brain","neuron","change","learn"] },
+    { id:"ancient-history", title:"Ancient History", emoji:"🏛️", level:2,
+      hook:"Ancient civilizations invented everything we still use.",
+      d:["Long ago, people built cities, wrote on stone, and made up stories.",
+         "Mesopotamia gave us writing. Greece gave us democracy. Rome gave us law.",
+         "Every modern crisis has an ancient parallel.",
+         "Archaeology reveals the deep patterns of human civilization."],
+      check:{q:"Which civilization gave us democracy?",opts:["Egypt","Greece","China","Rome"],correct:1},
+      keywords:["ancient","civilization","history","wrote"] },
+    { id:"philosophy", title:"Philosophy", emoji:"🤔", level:3,
+      hook:"Philosophy is thinking about thinking.",
+      d:["Philosophy is asking big questions. What is real? What is fair?",
+         "Philosophy asks: What is real? What can we know? How should we live?",
+         "Great philosophers weren't trying to win arguments. They were trying to understand.",
+         "Philosophy is the study of the deepest structures of reality."],
+      check:{q:"What does philosophy ask?",opts:["Only facts","Big questions about reality and meaning","Only science","Only math"],correct:1},
+      keywords:["philosophy","question","truth","meaning"] },
+    { id:"programming", title:"Programming", emoji:"💻", level:3,
+      hook:"Code is instructions in a language a computer understands.",
+      d:["A computer doesn't think on its own. You give it steps.",
+         "Every app is a set of logical steps. Learn one language — Python is easiest.",
+         "You don't need to become a software engineer. You need to automate boring parts.",
+         "Programming is applied thinking."],
+      check:{q:"What does programming do?",opts:["Give computers instructions","Only make games","Only science","Only math"],correct:0},
+      keywords:["code","instructions","computer","steps"] },
+    { id:"ai", title:"Artificial Intelligence", emoji:"🤖", level:3,
+      hook:"AI is not magic. It's math that learns patterns.",
+      d:["Some computers can learn from examples.",
+         "AI systems are trained on huge amounts of data to find patterns.",
+         "AI is powerful and flawed. Learn what it can and can't do.",
+         "Machine learning, deep learning, and reinforcement learning are the technical foundations."],
+      check:{q:"What does AI actually do?",opts:["Think like humans","Find patterns in data","Have feelings","Live in computers"],correct:1},
+      keywords:["ai","pattern","data","predict"] }
+  ]}
+};
+
+/* ============================================================
+   BOOKS
+   ============================================================ */
+const BOOKS = [
+  { id:"zero-to-one", title:"Zero to One", author:"Peter Thiel", cover:"https://m.media-amazon.com/images/I/51zGCdRQXOL.jpg", status:"will-read", rating:0, year:2014, pages:224, tags:["Business","Startups"],
+    summary:"Zero to One is Peter Thiel's blueprint for building companies that create entirely new things rather than copying what works. He argues that competition destroys profits and that the best businesses are monopolies built on proprietary technology.",
+    ideas:["Competition is for losers — build a monopoly instead","Go from 0 to 1 (create new) rather than 1 to n (copy)","Every great company is built on a secret the world doesn't know yet","Start small and monopolize a niche, then expand"] },
+  { id:"working-in-public", title:"Working in Public", author:"Nadia Eghbal", cover:"https://m.media-amazon.com/images/I/71BQ5MWd0bL._SL1500_.jpg", status:"read", rating:4.5, year:2020, pages:256, tags:["Technology","Society"],
+    summary:"Nadia Eghbal studies the world of open-source software creators — a new class of digital labor that works in public, often alone, and mostly without pay. She explores how the attention economy shapes their work.",
+    ideas:["Open-source developers are a new kind of public worker","Attention is the real currency, not just money","Small maintainers often bear enormous load alone","Sustainability requires rethinking how we fund digital commons"] },
+  { id:"warrior-of-light", title:"Warrior of the Light", author:"Paulo Coelho", cover:"https://m.media-amazon.com/images/I/81tn8YW-I+L.jpg", status:"read", rating:4, year:1997, pages:144, tags:["Philosophy","Spirituality"],
+    summary:"A collection of short philosophical stories and reflections on what it means to live authentically. Coelho presents the Warrior of the Light as someone who fights for their dreams, accepts failure, and finds meaning in everyday moments.",
+    ideas:["Every person is a warrior of light in their own life","Failure is a step, not a verdict","The journey itself is the destination","Faith in the unseen gives strength to the seen"] },
+  { id:"why-nations-fail", title:"Why Nations Fail", author:"Daron Acemoglu", cover:"https://i.ytimg.com/vi/MEXis6bjTBI/sddefault.jpg", status:"will-read", rating:4.5, year:2012, pages:544, tags:["History","Economics"],
+    summary:"Acemoglu and Robinson argue that the fate of nations is determined by their political and economic institutions — inclusive vs. extractive.",
+    ideas:["Inclusive institutions drive long-term prosperity","Extractive institutions enrich elites at the cost of everyone else","Critical junctures can flip institutions","Geography and culture matter — but institutions matter more"] },
+  { id:"white-nights", title:"White Nights", author:"Fyodor Dostoevsky", cover:"https://www.lpm.com.br/livros/imagens/noites_brancas_plus_nova_9788525417480_hd.jpg", status:"read", rating:4, year:1848, pages:128, tags:["Fiction","Classic"],
+    summary:"A short novella about a lonely dreamer in St. Petersburg who meets a young woman during the city's 'white nights' — when the sun barely sets. It's a bittersweet meditation on loneliness, hope, and the fantasy life of the isolated mind.",
+    ideas:["Loneliness can invent an entire world","Hope and illusion are sometimes indistinguishable","Dreamers often mistake fantasy for love","Sometimes a single moment of connection is enough"] },
+  { id:"when-genius-failed", title:"When Genius Failed", author:"Roger Lowenstein", cover:"https://m.media-amazon.com/images/I/71IuJdGPf4L.jpg", status:"buy", rating:4.5, year:2000, pages:288, tags:["Finance","History"],
+    summary:"The definitive account of Long-Term Capital Management, the hedge fund that nearly crashed the global financial system in 1998.",
+    ideas:["Brilliance is no substitute for risk management","Models fail at extremes — where losses are catastrophic","Leverage turns small errors into existential crises","Market panics can destroy even the best-positioned players"] },
+  { id:"we-were-liars", title:"We Were Liars", author:"E. Lockhart", cover:"https://m.media-amazon.com/images/I/71bJYZfcrKL.jpg", status:"read", rating:3.5, year:2014, pages:240, tags:["Fiction","Thriller"],
+    summary:"A twisty psychological thriller about a wealthy family on a private island. Cadence Sinclair spends every summer with her cousins, but something terrible happens — and she can't remember what.",
+    ideas:["Memory protects us from truths we can't bear","Wealth doesn't protect from grief","The stories families tell each other become reality","Sometimes the people you love the most hurt you the most"] },
+  { id:"war-and-peace", title:"War and Peace", author:"Leo Tolstoy", cover:"https://m.media-amazon.com/images/I/91uLwQ4Ry8L._AC_UF1000,1000_QL80_.jpg", status:"reading", rating:0, year:1869, pages:1225, tags:["Fiction","Classic"],
+    summary:"Tolstoy's monumental novel follows five aristocratic families through Napoleon's invasion of Russia. It's a sweeping examination of history, war, love, and free will.",
+    ideas:["History is shaped by millions of small choices, not great men","War reveals who people really are","Love, family, and meaning endure beyond politics","The ordinary life is the deepest life"] },
+  { id:"value-generation", title:"Value Generation", author:"Flávio Augusto", cover:"https://m.media-amazon.com/images/I/51D2KF-05oL._AC_UF1000,1000_QL80_.jpg", status:"read", rating:3.5, year:2015, pages:256, tags:["Business","Self-Help"],
+    summary:"Brazilian entrepreneur Flávio Augusto shares his journey from a lower-middle-class kid to the founder of a chain of English schools and a serial entrepreneur.",
+    ideas:["Wealth comes from creating value others want","Comfort is the enemy of growth","You must bet on yourself before anyone else will","Execution beats ideas every time"] },
+  { id:"unshakeable", title:"Unshakeable", author:"Tony Robbins", cover:"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRx1Ko7v-P4DyehHD7jW1ZF63LZSgyunRHCHA&s", status:"read", rating:4, year:2017, pages:256, tags:["Finance","Self-Help"],
+    summary:"Tony Robbins distills 50 years of financial wisdom from the world's greatest investors into a practical playbook for building and protecting wealth.",
+    ideas:["The biggest risk is you — your emotions and reactions","Fees are the silent thief of returns","Diversification is your best defense","Bear markets are buying opportunities in disguise"] },
+  { id:"twenty-thousand-leagues", title:"Twenty Thousand Leagues Under the Sea", author:"Jules Verne", cover:"https://m.media-amazon.com/images/I/71FAg0++U2L.jpg", status:"will-read", rating:4, year:1870, pages:320, tags:["Fiction","Sci-Fi"],
+    summary:"A classic science fiction adventure about Captain Nemo and his submarine, the Nautilus. Three men are taken captive and travel the world's oceans — encountering strange creatures, lost cities, and Nemo's dark secrets.",
+    ideas:["Technology can free us — or imprison us","Curiosity is both a virtue and a danger","The ocean is a world unto itself","Vengeance consumes the one who carries it"] },
+  { id:"sapiens", title:"Sapiens", author:"Yuval Noah Harari", cover:"https://m.media-amazon.com/images/I/81BTkpMrLYL.jpg", status:"read", rating:4.5, year:2011, pages:498, tags:["History","Anthropology"],
+    summary:"A sweeping history of Homo sapiens — from our origins in Africa to our modern civilization. Harari argues that our species' superpower is the ability to believe in shared fictions: money, religion, nations, corporations.",
+    ideas:["Shared fictions drive cooperation","The Cognitive Revolution gave us language and imagination","Agriculture was history's biggest trap","Progress is complicated"] },
+  { id:"1984", title:"1984", author:"George Orwell", cover:"https://m.media-amazon.com/images/I/91g5gcjTxsL._UF1000,1000_QL80_.jpg", status:"read", rating:4.5, year:1949, pages:328, tags:["Fiction","Politics"],
+    summary:"Winston Smith lives in a totalitarian state where Big Brother watches everything, the past is rewritten daily, and thought itself is a crime.",
+    ideas:["Who controls the past controls the future","Language shapes thought","Power is the only goal of power","Freedom is the freedom to say 2+2=4"] },
+  { id:"animal-farm", title:"Animal Farm", author:"George Orwell", cover:"https://m.media-amazon.com/images/I/91BsZhxCRjL.jpg", status:"read", rating:4.5, year:1945, pages:112, tags:["Fiction","Politics"],
+    summary:"A farm of animals revolts against its human owner and builds a new society based on equality — but the pigs slowly take over and become indistinguishable from the humans they overthrew.",
+    ideas:["All animals are equal — but some are more equal than others","Revolutions often recreate the tyranny they overthrow","Power corrupts regardless of ideology","Propaganda makes oppression acceptable"] },
+  { id:"brief-history-time", title:"A Brief History of Time", author:"Stephen Hawking", cover:"https://m.media-amazon.com/images/I/61AaXcdHXKS.jpg", status:"read", rating:4, year:1988, pages:212, tags:["Science","Physics"],
+    summary:"Hawking's accessible tour of cosmology — the Big Bang, black holes, time, and the search for a unified theory.",
+    ideas:["The universe has a beginning (the Big Bang)","Black holes aren't entirely black — they evaporate","Time may have had a starting point","Physics is still searching for a unified theory"] },
+  { id:"cosmos", title:"Cosmos", author:"Carl Sagan", cover:"https://m.media-amazon.com/images/I/71zVhbnKmfL._AC_UF1000,1000_QL80_.jpg", status:"will-read", rating:5, year:1980, pages:396, tags:["Science","Philosophy"],
+    summary:"A poetic journey through the universe and human history. Sagan shows how we came to understand the cosmos and what it means to be a tiny planet with cosmic awareness.",
+    ideas:["We are made of starstuff","Science is a way of thinking, not a body of facts","The universe is vast and our place in it is humbling","Wonder is the beginning of all knowledge"] },
+  { id:"mans-search", title:"Man's Search for Meaning", author:"Viktor Frankl", cover:"https://m.media-amazon.com/images/I/51c+CkGCk7L._AC_UF1000,1000_QL80_.jpg", status:"will-read", rating:5, year:1946, pages:192, tags:["Psychology","Philosophy"],
+    summary:"Frankl, a psychiatrist and Holocaust survivor, argues that the primary drive in human life isn't pleasure or power — it's meaning.",
+    ideas:["Meaning is the primary human drive","You choose your response to circumstances","Suffering can be transformed by meaning","Live as if you were living for the second time"] },
+  { id:"meditations", title:"Meditations", author:"Marcus Aurelius", cover:"https://m.media-amazon.com/images/I/612B0id4gNL._AC_UF1000,1000_QL80_.jpg", status:"read", rating:4.5, year:180, pages:254, tags:["Philosophy","Classic"],
+    summary:"The private journal of a Roman emperor. Aurelius wrote to himself about how to live with clarity, virtue, and equanimity.",
+    ideas:["You control your mind, not events","Virtue is the only true good","Focus on what you can control","Death is coming — live accordingly"] },
+  { id:"thinking-fast-slow", title:"Thinking, Fast and Slow", author:"Daniel Kahneman", cover:"https://covers.openlibrary.org/b/isbn/9780374533557-L.jpg", status:"dropped", rating:4.5, year:2011, pages:499, tags:["Psychology","Science"],
+    summary:"Kahneman explains the two systems that drive how we think: System 1 (fast, intuitive) and System 2 (slow, deliberate). Our biases live in System 1.",
+    ideas:["System 1 is fast; System 2 is slow","Most cognitive biases stem from System 1 shortcuts","You are predictably irrational","Knowing your biases helps a little"] },
+  { id:"atomic-habits", title:"Atomic Habits", author:"James Clear", cover:"https://m.media-amazon.com/images/I/81F90H7hnML._AC_UF1000,1000_QL80_.jpg", status:"read", rating:4.5, year:2018, pages:320, tags:["Self-Help","Psychology"],
+    summary:"Small habits, repeated consistently, create massive change. Clear explains the science of habit formation and shows how to design your environment so the right behaviors become automatic.",
+    ideas:["You don't rise to your goals — you fall to your systems","Make good habits obvious, attractive, easy, and satisfying","Environment design beats willpower every time","1% better every day compounds"] },
+  { id:"deep-work", title:"Deep Work", author:"Cal Newport", cover:"https://covers.openlibrary.org/b/isbn/9781455586691-L.jpg", status:"will-read", rating:4.5, year:2016, pages:296, tags:["Productivity","Self-Help"],
+    summary:"Newport argues that the ability to focus without distraction on cognitively demanding work is becoming rare and therefore more valuable.",
+    ideas:["Deep work is rare — which makes it valuable","Shallow work fills time and produces little","Rituals and schedules protect focus","Choose depth deliberately"] },
+  { id:"psychology-of-money", title:"The Psychology of Money", author:"Morgan Housel", cover:"https://covers.openlibrary.org/b/isbn/9780857197689-L.jpg", status:"read", rating:4.5, year:2020, pages:256, tags:["Finance","Psychology"],
+    summary:"Money isn't about math — it's about behavior. Housel uses stories to show that how you behave with money matters more than what you know.",
+    ideas:["Doing well with money is about behavior, not intelligence","Enough — knowing when you have it is the hardest skill","Freedom is the highest dividend money pays","Compounding works when you don't interrupt it"] },
+  { id:"little-prince", title:"The Little Prince", author:"Antoine de Saint-Exupéry", cover:"https://m.media-amazon.com/images/I/81SVIwe5L9L._UF1000,1000_QL80_.jpg", status:"read", rating:5, year:1943, pages:96, tags:["Fiction","Philosophy"],
+    summary:"A pilot stranded in the desert meets a little prince from another planet. The prince recounts his travels and the strange adults he's met — each representing a different absurdity of grown-up life.",
+    ideas:["What is essential is invisible to the eye","You become responsible for what you tame","Adults have forgotten what matters","It is the time you wasted for your rose that makes your rose so important"] }
+];
+
+/* Order and presentation of the five shelf statuses, matching the reference. */
+const BOOK_STATUSES = [
+  { id:"reading",   label:"Reading",   tint:"#ffedd5" },
+  { id:"will-read", label:"Will Read", tint:"#fef3c7" },
+  { id:"read",      label:"Read",      tint:"#d1fae5" },
+  { id:"dropped",   label:"Dropped",   tint:"#fee2e2" },
+  { id:"buy",       label:"Buy",       tint:"#e0f2fe" }
+];
+const BOOK_STATUS_ORDER = BOOK_STATUSES.map(s => s.id);
+const BOOKMARK_PATH = "m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z";
+const BOOK_STATUS_EXTRA = {
+  reading: "",
+  "will-read": "",
+  read: '<path d="m9 10 2 2 4-4" fill="none"/>',
+  dropped: '<path d="m14.5 10.5-5 5" fill="none"/><path d="m9.5 10.5 5 5" fill="none"/>',
+  buy: '<path d="M12 7v6" fill="none"/><path d="M9 10h6" fill="none"/>'
+};
+
+function bookStatusMeta(id){
+  return BOOK_STATUSES.find(s => s.id === id) || BOOK_STATUSES[1];
+}
+function statusIcon(id){
+  const meta = bookStatusMeta(id);
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="${BOOKMARK_PATH}" fill="${meta.tint}"/>${BOOK_STATUS_EXTRA[id] || ""}</svg>`;
+}
+function escHtml(value){
+  return String(value).replace(/[&<>"']/g, c => (
+    { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]
+  ));
+}
+
+/* ============================================================
+   STATE
+   ============================================================ */
+let state = {
+  coins:0, xp:0, streak:1,
+  mastered:[], readBooks:[], claimedBooks:[],
+  bookStatuses:{}, bookRatings:{},
+  activeTab:"home", depth:1, bookFilter:"all", bookView:"shelf"
+};
+
+function loadState(){
+  try {
+    const s = localStorage.getItem("celeste-v9");
+    if (s) { const p = JSON.parse(s); state = { ...state, ...p }; }
+  } catch(e) {}
+  // Init book defaults
+  BOOKS.forEach(b => {
+    if (!BOOK_STATUS_ORDER.includes(state.bookStatuses[b.id])) {
+      state.bookStatuses[b.id] = b.status || "will-read";
+    }
+    if (state.bookRatings[b.id] === undefined) state.bookRatings[b.id] = b.rating || 0;
+  });
+  if (state.bookFilter !== "all" && !BOOK_STATUS_ORDER.includes(state.bookFilter)) {
+    state.bookFilter = "all";
+  }
+  if (state.bookView !== "rack") state.bookView = "shelf";
+}
+function saveState(){ try { localStorage.setItem("celeste-v9", JSON.stringify(state)); } catch(e) {} }
+
+function getLevel(){ return Math.floor(state.xp/100)+1; }
+function updateHUD(){
+  document.getElementById("coins").textContent = state.coins;
+  document.getElementById("streak").textContent = state.streak;
+  document.getElementById("level").textContent = getLevel();
+  const p = state.xp % 100;
+  document.getElementById("xp-fill").style.width = p+"%";
+  document.getElementById("xp-text").textContent = p+"/100";
+  document.getElementById("edge-tab-value").textContent = DEPTHS[state.depth].name.toUpperCase();
+}
+
+function giveReward(xp, coins, x, y){
+  state.xp += xp; state.coins += coins;
+  if (xp > 0 && x !== undefined) floatReward("+"+xp+" XP", "xp", x, y);
+  if (coins > 0 && x !== undefined) setTimeout(() => floatReward("+"+coins+" 💰", "coin", x+30, y+10), 150);
+  document.getElementById("stat-coin").classList.add("pulse");
+  setTimeout(() => document.getElementById("stat-coin").classList.remove("pulse"), 300);
+  updateHUD(); saveState();
+}
+function floatReward(text, type, x, y){
+  const el = document.createElement("div");
+  el.className = "reward-pop " + type;
+  el.textContent = text;
+  el.style.left = x + "px";
+  el.style.top = y + "px";
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1600);
+}
+function showToast(msg){
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(window._toastT);
+  window._toastT = setTimeout(() => t.classList.remove("show"), 2200);
+}
+
+/* ============================================================
+   HELPERS
+   ============================================================ */
+function getLessonProgress(lessonId){
+  const topics = CURRICULUM[lessonId].topics;
+  const mastered = topics.filter(t => state.mastered.includes(t.id)).length;
+  return { mastered, total: topics.length, pct: Math.round(mastered/topics.length*100) };
+}
+function getNextRecommended(){
+  for (const lesson of LESSONS) {
+    const p = getLessonProgress(lesson.id);
+    if (p.mastered < p.total) return lesson;
+  }
+  return null;
+}
+function getNextLesson(lessonId){
+  const idx = LESSONS.findIndex(l => l.id === lessonId);
+  return idx >= 0 && idx < LESSONS.length - 1 ? LESSONS[idx + 1] : null;
+}
+
+/* ============================================================
+   RENDER
+   ============================================================ */
+function renderContent(){
+  const content = document.getElementById("content");
+  if (window.disposeCoinRack) window.disposeCoinRack();
+  content.innerHTML = "";
+  content.scrollTop = 0;
+  if (state.activeTab === "home") renderHome(content);
+  else if (state.activeTab === "books") renderBooks(content);
+  else renderLesson(content, state.activeTab);
+}
+
+function getArgonAccount(){
+  try{
+    const raw = localStorage.getItem("argon:account:v1");
+    const value = raw ? JSON.parse(raw) : null;
+    return value && value.id ? value : null;
+  }catch(_){ return null; }
+}
+
+function escapeHtml(value){
+  return String(value == null ? "" : value)
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+    .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+
+window.addEventListener("message", (event) => {
+  const data = event.data;
+  if (!data || data.type !== "argon-account") return;
+  if (state.activeTab === "home") renderContent();
+});
+
+function renderHome(container){
+  const nextRec = getNextRecommended();
+  const wrap = document.createElement("div");
+  wrap.className = "home-wrap";
+  const account = getArgonAccount();
+  wrap.innerHTML = `
+    <div class="home-hero">
+      ${account && account.name ? `<div class="argon-signed"><i></i>Signed in as <b>${escapeHtml(account.name)}</b></div>` : ''}
+      <h1>Your <span>5 Lessons</span></h1>
+      <p>Follow the path in order — Language first, then Health, Time, Money, and Universe. Each is one complete lesson.</p>
+    </div>
+    <div class="path-label">Suggested path</div>
+  `;
+  LESSONS.forEach((lesson, idx) => {
+    const p = getLessonProgress(lesson.id);
+    const isRecommended = nextRec && nextRec.id === lesson.id;
+    const isCompleted = p.mastered === p.total;
+    const card = document.createElement("div");
+    card.className = "lesson-card" + (isRecommended ? " recommended" : "") + (isCompleted ? " completed" : "");
+    card.innerHTML = `
+      ${isRecommended && !isCompleted ? '<span class="recommended-badge">Start here</span>' : ''}
+      ${isCompleted ? '<span class="complete-badge">✓ Complete</span>' : ''}
+      <div class="lesson-num-badge" style="background:${lesson.color};">${lesson.num}</div>
+      <div class="lesson-card-body">
+        <div class="lesson-card-title">${lesson.emoji} ${lesson.title}</div>
+        <div class="lesson-card-subtitle">${lesson.desc}</div>
+        <div class="lesson-card-progress">
+          <div class="lesson-card-bar">
+            <div class="lesson-card-fill" style="width:${p.pct}%;background:${lesson.color};"></div>
+          </div>
+          <span class="lesson-card-pct">${p.mastered}/${p.total}</span>
+        </div>
+      </div>
+      <span class="lesson-card-arrow">›</span>
+    `;
+    card.onclick = () => switchTab(lesson.id);
+    wrap.appendChild(card);
+    if (idx < LESSONS.length - 1) {
+      const conn = document.createElement("div");
+      conn.className = "path-connector";
+      conn.textContent = "↓";
+      wrap.appendChild(conn);
+    }
+  });
+  container.appendChild(wrap);
+}
+
+function renderLesson(container, lessonId){
+  const lesson = LESSONS.find(l => l.id === lessonId);
+  if (!lesson) return;
+  const pillar = CURRICULUM[lessonId];
+  const progress = getLessonProgress(lessonId);
+  const nextLesson = getNextLesson(lessonId);
+
+  // Hero
+  const hero = document.createElement("div");
+  hero.className = "lesson-hero";
+  hero.innerHTML = `
+    <div class="lesson-hero-badge" style="background:${lesson.color};">
+      Lesson ${lesson.num} of ${LESSONS.length}
+    </div>
+    <div class="lesson-hero-emoji">${lesson.emoji}</div>
+    <h1>${lesson.title}</h1>
+    <p>${lesson.desc}</p>
+    <div class="lesson-hero-progress">
+      <div class="lesson-hero-progress-top">
+        <span>Progress</span>
+        <span>${progress.mastered} / ${progress.total} parts</span>
+      </div>
+      <div class="lesson-hero-bar">
+        <div class="lesson-hero-fill" style="width:${progress.pct}%;background:${lesson.color};"></div>
+      </div>
+    </div>
+  `;
+  container.appendChild(hero);
+
+  // Parts
+  const parts = document.createElement("div");
+  parts.className = "parts-wrap";
+  pillar.topics.forEach((topic, idx) => {
+    parts.appendChild(buildPartBlock(lessonId, lesson, topic, idx + 1));
+  });
+  container.appendChild(parts);
+
+  // Next lesson CTA
+  if (nextLesson) {
+    const nw = document.createElement("div");
+    nw.className = "next-lesson";
+    nw.innerHTML = `
+      <div class="next-lesson-card" onclick="switchTab('${nextLesson.id}')">
+        <div class="next-lesson-emoji">${nextLesson.emoji}</div>
+        <div class="next-lesson-text">
+          <div class="next-lesson-label">Next lesson · ${nextLesson.num} of 5</div>
+          <div class="next-lesson-title">${nextLesson.title}</div>
+        </div>
+        <div class="next-lesson-arrow">→</div>
+      </div>
+    `;
+    container.appendChild(nw);
+  } else {
+    const nw = document.createElement("div");
+    nw.className = "next-lesson";
+    nw.innerHTML = `
+      <div class="next-lesson-card" style="cursor:default;background:linear-gradient(135deg,rgba(212,160,23,0.1),rgba(212,160,23,0.05));border-color:rgba(212,160,23,0.3);">
+        <div class="next-lesson-emoji">🎓</div>
+        <div class="next-lesson-text">
+          <div class="next-lesson-label">Final lesson</div>
+          <div class="next-lesson-title">You've reached the end of the path</div>
+        </div>
+      </div>
+    `;
+    container.appendChild(nw);
+  }
+}
+
+function buildPartBlock(lessonId, lesson, topic, num){
+  const mastered = state.mastered.includes(topic.id);
+  const block = document.createElement("div");
+  block.className = "part-block" + (mastered ? " mastered" : "");
+  block.dataset.id = topic.id;
+  block.dataset.lesson = lessonId;
+  block.innerHTML = `
+    <div class="part-header" onclick="togglePart('${topic.id}')">
+      <span class="part-num">PART ${String(num).padStart(2,'0')}</span>
+      <span class="part-emoji">${topic.emoji}</span>
+      <div class="part-header-text">
+        <div class="part-title">${topic.title}</div>
+        <div class="part-hook">${topic.hook}</div>
+      </div>
+      <span class="part-status">${mastered ? '✓' : ''}</span>
+      <span class="part-arrow">▸</span>
+    </div>
+    <div class="part-body">
+      <div class="part-content">${topic.d[state.depth] || topic.d[1]}</div>
+      <div class="content-check">
+        <h4>Quick Check</h4>
+        <div class="q">${topic.check.q}</div>
+        <div class="check-options"></div>
+      </div>
+      <div class="feynman-toggle" onclick="toggleFeynman('${topic.id}')">
+        <span>✍️ Explain this back to me</span>
+        <span class="feynman-arrow">▸</span>
+      </div>
+      <div class="feynman-box">
+        <textarea placeholder="Explain this in your own words..." rows="2"></textarea>
+        <button onclick="submitFeynman('${topic.id}')">Submit · +${LEVEL_XP[topic.level]} XP +${LEVEL_COINS[topic.level]} 💰</button>
+        <div class="feynman-feedback"></div>
+      </div>
+    </div>
+  `;
+  const checkOpts = block.querySelector(".check-options");
+  topic.check.opts.forEach((opt, i) => {
+    const b = document.createElement("button");
+    b.className = "check-opt";
+    b.textContent = opt;
+    b.onclick = () => {
+      if (b.disabled) return;
+      checkOpts.querySelectorAll(".check-opt").forEach(o => o.disabled = true);
+      const r = b.getBoundingClientRect();
+      if (i === topic.check.correct) {
+        b.classList.add("correct");
+        if (!state.mastered.includes(topic.id)) giveReward(5, 3, r.left+r.width/2, r.top);
+      } else {
+        b.classList.add("wrong");
+        checkOpts.querySelectorAll(".check-opt")[topic.check.correct].classList.add("correct");
+      }
+    };
+    checkOpts.appendChild(b);
+  });
+  return block;
+}
+
+function togglePart(id){
+  const el = document.querySelector(`.part-block[data-id="${id}"]`);
+  if (!el) return;
+  const wasExpanded = el.classList.contains("expanded");
+  el.classList.toggle("expanded");
+  if (!wasExpanded) {
+    setTimeout(() => {
+      const rect = el.getBoundingClientRect();
+      if (rect.top < 60 || rect.bottom > window.innerHeight) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }, 350);
+  }
+}
+function toggleFeynman(id){
+  const block = document.querySelector(`.part-block[data-id="${id}"]`);
+  if (!block) return;
+  block.querySelector(".feynman-toggle").classList.toggle("open");
+  block.querySelector(".feynman-box").classList.toggle("open");
+}
+function submitFeynman(id){
+  const block = document.querySelector(`.part-block[data-id="${id}"]`);
+  if (!block) return;
+  const lessonId = block.dataset.lesson;
+  const topic = CURRICULUM[lessonId].topics.find(t => t.id === id);
+  if (!topic) return;
+  const textarea = block.querySelector(".feynman-box textarea");
+  const text = textarea.value.trim();
+  if (!text) return;
+  const fb = block.querySelector(".feynman-feedback");
+  fb.classList.add("show");
+  fb.classList.remove("mastered");
+  if (text.length < 25) {
+    fb.textContent = "Tell me more — explain it like I'm a friend who's never heard of it.";
+    return;
+  }
+  const kws = topic.keywords || [];
+  const low = text.toLowerCase();
+  let hits = 0;
+  kws.forEach(k => { if (low.includes(k.toLowerCase())) hits++; });
+  const threshold = Math.max(1, Math.ceil(kws.length * 0.5));
+  if (hits >= threshold) {
+    fb.classList.add("mastered");
+    fb.textContent = `✓ Mastered! You mentioned ${hits} key ideas. Real understanding.`;
+    if (!state.mastered.includes(topic.id)) {
+      const btn = block.querySelector(".feynman-box button");
+      const r = btn.getBoundingClientRect();
+      giveReward(LEVEL_XP[topic.level], LEVEL_COINS[topic.level], r.left+r.width/2, r.top);
+      state.mastered.push(topic.id);
+      saveState();
+      setTimeout(() => {
+        block.classList.add("mastered");
+        block.querySelector(".part-status").textContent = "✓";
+        const progress = getLessonProgress(lessonId);
+        const hero = document.querySelector(".lesson-hero");
+        if (hero) {
+          const lesson = LESSONS.find(l => l.id === lessonId);
+          hero.querySelector(".lesson-hero-progress-top span:last-child").textContent = `${progress.mastered} / ${progress.total} parts`;
+          hero.querySelector(".lesson-hero-fill").style.width = progress.pct + "%";
+          if (progress.mastered === progress.total) showToast(`🎉 Lesson ${lesson.num} complete!`);
+        }
+        setTimeout(() => block.classList.remove("expanded"), 1800);
+      }, 400);
+    }
+    textarea.value = "";
+  } else {
+    const missing = kws.filter(k => !low.includes(k.toLowerCase())).slice(0, 3);
+    fb.textContent = `Almost there — try weaving in: ${missing.map(m => `"${m}"`).join(", ")}.`;
+  }
+}
+
+/* ============================================================
+   BOOKS VIEW
+   ============================================================ */
+function renderBooks(container){
+  const readCount = Object.values(state.bookStatuses).filter(s => s === "read").length;
+
+  const wrap = document.createElement("div");
+  wrap.className = "books-wrap";
+
+  const header = document.createElement("div");
+  header.className = "books-head";
+  header.innerHTML = `
+    <div>
+      <h1>Books</h1>
+      <p>${BOOKS.length} titles · summaries, key ideas and ratings</p>
+    </div>
+    <div class="books-head-right">
+      <span class="books-count">${readCount} read</span>
+      <div class="books-view-toggle" role="group" aria-label="Books layout">
+        <button type="button" data-book-view="shelf" class="${state.bookView === "shelf" ? "active" : ""}" aria-pressed="${state.bookView === "shelf"}">Shelf</button>
+        <button type="button" data-book-view="rack" class="${state.bookView === "rack" ? "active" : ""}" aria-pressed="${state.bookView === "rack"}">Coin rack</button>
+        <button type="button" data-book-view="bookshelf" class="${state.bookView === "bookshelf" ? "active" : ""}" aria-pressed="${state.bookView === "bookshelf"}">Bookshelf</button>
+      </div>
+    </div>
+  `;
+  header.querySelectorAll("[data-book-view]").forEach(btn => {
+    btn.onclick = () => {
+      if (state.bookView === btn.dataset.bookView) return;
+      state.bookView = btn.dataset.bookView;
+      saveState();
+      renderContent();
+    };
+  });
+  wrap.appendChild(header);
+
+  const filters = [{ id: "all", label: "All" }].concat(BOOK_STATUSES);
+  const filterRow = document.createElement("div");
+  filterRow.className = "shelf-filter-row";
+  filters.forEach(f => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "shelf-filter" + (state.bookFilter === f.id ? " active" : "");
+    btn.dataset.filter = f.id;
+    btn.textContent = f.label;
+    btn.onclick = () => {
+      state.bookFilter = f.id;
+      saveState();
+      renderContent();
+    };
+    filterRow.appendChild(btn);
+  });
+  wrap.appendChild(filterRow);
+
+  let filtered = BOOKS;
+  if (state.bookFilter !== "all") {
+    filtered = BOOKS.filter(b => (state.bookStatuses[b.id] || "none") === state.bookFilter);
+  }
+
+  if (filtered.length === 0) {
+    const empty = document.createElement("div");
+    empty.style.cssText = "padding: 60px 20px; text-align: center; color: #a3a3a3; font-size: 0.85rem;";
+    empty.textContent = "No books in this category yet.";
+    wrap.appendChild(empty);
+  } else if (state.bookView === "rack" && typeof window.buildCoinRack === "function") {
+    const rack = document.createElement("div");
+    rack.className = "coin-rack";
+    wrap.appendChild(rack);
+    container.appendChild(wrap);
+    window.buildCoinRack(rack, filtered);
+    return;
+  } else if (state.bookView === "bookshelf") {
+    const stage = document.createElement("div");
+    stage.className = "bs-stage";
+    const scroll = document.createElement("div");
+    scroll.className = "bs-scroll";
+    const row = document.createElement("div");
+    row.className = "bs-row";
+    filtered.forEach(book => row.appendChild(buildBookshelfBook(book)));
+    scroll.appendChild(row);
+    stage.appendChild(scroll);
+    const ledge = document.createElement("div");
+    ledge.className = "bs-ledge";
+    stage.appendChild(ledge);
+    const hint = document.createElement("div");
+    hint.className = "bs-hint";
+    hint.textContent = "Click a spine to open its cover · arrow keys browse · Escape puts it back";
+    stage.appendChild(hint);
+    wrap.appendChild(stage);
+    setupBookshelfRow(stage, filtered);
+  } else {
+    const shelf = document.createElement("div");
+    shelf.className = "book-grid";
+    filtered.forEach(book => shelf.appendChild(buildBookItem(book)));
+    wrap.appendChild(shelf);
+  }
+
+  container.appendChild(wrap);
+}
+
+
+function buildBookshelfBook(book) {
+  const status = state.bookStatuses[book.id] || "will-read";
+  const meta = bookStatusMeta(status);
+  const cloth = book.color || "#5b6248";
+  const ink = "#ffffff";
+  const title = escHtml(book.title);
+  const author = escHtml(book.author || "");
+  const coverHTML = book.cover ? '<img class="bs-cover-img" src="' + book.cover + '" alt="" />' : "";
+  const btn = document.createElement("button");
+  btn.type = "button"; btn.className = "bs-book";
+  btn.style.setProperty("--c", cloth); btn.style.setProperty("--tc", ink);
+  btn.onclick = () => {
+    if (btn.classList.contains("open")) openBookModal(book);
+    else {
+      document.querySelectorAll(".bs-book").forEach(b => b.classList.remove("open"));
+      btn.classList.add("open");
+    }
+  };
+  btn.innerHTML = `
+    <span class="bs-3d">
+      <span class="bs-body">
+        <span class="bs-cover">${coverHTML}<span class="bs-cover-inner"><span class="bs-cover-title">${title}</span><span class="bs-cover-rule"></span><span class="bs-cover-author">${author}</span></span></span>
+      </span>
+      <span class="bs-spine"><span class="bs-spine-text">${title}</span><span class="bs-spine-author">${author}</span></span>
+    </span>`;
+  return btn;
+}
+
+function setupBookshelfRow(stage, books) {
+  const row = stage.querySelector(".bs-row");
+  const buttons = Array.from(row.querySelectorAll(".bs-book"));
+  row.addEventListener("keydown", (event) => {
+    const index = buttons.indexOf(document.activeElement);
+    if (index < 0) return;
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+      event.preventDefault();
+      const next = Math.max(0, Math.min(buttons.length - 1, index + (event.key === "ArrowRight" ? 1 : -1)));
+      buttons[next].focus();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      buttons.forEach(b => b.classList.remove("open"));
+    }
+  });
+}
+
+function buildBookItem(book){
+  const status = state.bookStatuses[book.id] || "will-read";
+  const meta = bookStatusMeta(status);
+  const rating = state.bookRatings[book.id] || 0;
+  const title = escHtml(book.title);
+  const author = escHtml(book.author);
+
+  const item = document.createElement("div");
+  item.className = "book-item";
+  item.onclick = () => openBookModal(book);
+
+  const coverHTML = book.cover
+    ? `<img src="${book.cover}" alt="${title}" loading="lazy" onerror="this.parentElement.classList.add('no-img');this.remove();" />`
+    : "";
+  const spineStyle = book.cover
+    ? `background-image:url('${book.cover}')`
+    : `background:linear-gradient(90deg,#737373,#a3a3a3)`;
+
+  const starsHTML = buildStarsHTML(rating);
+
+  item.innerHTML = `
+    <div class="book-scene" style="--bw:58px;--bh:90px">
+      <div class="book">
+        <div class="book-front${book.cover ? "" : " no-img"}" data-title="${title}">${coverHTML}</div>
+        <div class="book-spine" style="${spineStyle}"></div>
+        <div class="book-pages"></div>
+      </div>
+      <div class="book-ground"></div>
+    </div>
+    <div class="book-info">
+      <button type="button" class="book-status-btn status-${status}"
+        title="Change status" aria-label="${meta.label}. Change status"
+        onclick="event.stopPropagation(); cycleBookStatus('${book.id}', this)">
+        ${statusIcon(status)}<span>${meta.label}</span>
+      </button>
+      <p class="book-title-txt">${title}</p>
+      <p class="book-author-txt">${author}</p>
+      ${starsHTML}
+    </div>
+  `;
+  return item;
+}
+
+function buildStarsHTML(rating){
+  if (!rating) return "";
+  const star = '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>';
+  let stars = "";
+  for (let i = 0; i < 5; i++) {
+    const fill = Math.max(0, Math.min(1, rating - i)) * 100;
+    stars += `<span class="book-star" aria-hidden="true">
+      <svg viewBox="0 0 24 24" class="book-star-bg">${star}</svg>
+      <span class="book-star-fill" style="width:${fill}%">
+        <svg viewBox="0 0 24 24">${star}</svg>
+      </span>
+    </span>`;
+  }
+  return `<div class="book-rating" role="img" aria-label="${rating} out of 5">${stars}</div>`;
+}
+
+function cycleBookStatus(bookId, btn){
+  const current = state.bookStatuses[bookId] || "will-read";
+  const idx = BOOK_STATUS_ORDER.indexOf(current);
+  const next = BOOK_STATUS_ORDER[(idx + 1) % BOOK_STATUS_ORDER.length];
+  state.bookStatuses[bookId] = next;
+  saveState();
+
+  const countEl = document.querySelector(".books-count");
+  if (countEl) {
+    const readCount = Object.values(state.bookStatuses).filter(s => s === "read").length;
+    countEl.textContent = `${readCount} read`;
+  }
+
+  if (state.bookFilter !== "all" && state.bookFilter !== next) {
+    renderContent();
+    return;
+  }
+  const meta = bookStatusMeta(next);
+  btn.className = `book-status-btn status-${next}`;
+  btn.setAttribute("aria-label", `${meta.label}. Change status`);
+  btn.innerHTML = `${statusIcon(next)}<span>${meta.label}</span>`;
+  showToast("Status updated: " + meta.label);
+}
+
+function openBookModal(book){
+  const status = state.bookStatuses[book.id] || "will-read";
+  const rating = state.bookRatings[book.id] || 0;
+  const claimed = state.claimedBooks.includes(book.id);
+  const title = escHtml(book.title);
+  const author = escHtml(book.author);
+
+  const card = document.getElementById("bookModalCard");
+  const coverHTML = book.cover
+    ? `<img src="${book.cover}" alt="${title}" />`
+    : `<div style="display:flex;align-items:center;justify-content:center;height:100%;font-size:0.7rem;font-weight:700;color:#666;text-align:center;padding:8px;">${title}</div>`;
+
+  card.innerHTML = `
+    <button class="book-modal-close" onclick="closeBookModal()">✕</button>
+    <div class="book-modal-hero">
+      <div class="book-modal-cover" style="${!book.cover ? 'background: linear-gradient(135deg, #ddd, #bbb);' : ''}">${coverHTML}</div>
+      <div class="book-modal-info">
+        <h2 class="book-modal-title">${title}</h2>
+        <div class="book-modal-author">${author}</div>
+        <div class="book-modal-meta">
+          <span>📅 ${book.year}</span>
+          <span>📄 ${book.pages} pages</span>
+          ${book.tags.map(t => `<span>${escHtml(t)}</span>`).join('')}
+        </div>
+        <div class="status-picker">
+          ${BOOK_STATUSES.map(s => `
+            <button type="button" class="status-pick-btn ${status === s.id ? 'active' : ''}" data-status="${s.id}" onclick="setBookStatus('${book.id}', '${s.id}')">
+              ${statusIcon(s.id)} ${s.label}
+            </button>
+          `).join('')}
+        </div>
+        <div class="rating-picker" id="ratingPicker">
+          ${[1,2,3,4,5].map(n => `
+            <button class="rating-pick-btn ${n <= Math.floor(rating) ? 'active' : ''}" onclick="setBookRating('${book.id}', ${n})">★</button>
+          `).join('')}
+        </div>
+      </div>
+    </div>
+    <div class="book-modal-body">
+      <div class="book-modal-section">
+        <h4>Summary</h4>
+        <p class="book-modal-summary">${book.summary}</p>
+      </div>
+      <div class="book-modal-section">
+        <h4>Key Ideas</h4>
+        <ul class="book-ideas-list">
+          ${book.ideas.map(i => `<li>${i}</li>`).join('')}
+        </ul>
+      </div>
+      <div class="book-reward-box">
+        <p>${claimed ? "You've already claimed this book's reward." : "Mark as read and claim <strong>+30 XP · +15 💰</strong>"}</p>
+        <button class="claim-btn" id="claimBtn" ${claimed ? "disabled" : ""} onclick="claimBookReward('${book.id}')">
+          ${claimed ? "✓ Claimed" : "Claim Reward"}
+        </button>
+      </div>
+    </div>
+  `;
+
+  document.getElementById("bookModal").classList.add("show");
+}
+function closeBookModal(){
+  document.getElementById("bookModal").classList.remove("show");
+  renderContent();
+}
+function setBookStatus(bookId, newStatus){
+  state.bookStatuses[bookId] = newStatus;
+  saveState();
+  document.querySelectorAll(".status-pick-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.status === newStatus);
+  });
+  showToast("Status updated: " + bookStatusMeta(newStatus).label);
+}
+function setBookRating(bookId, rating){
+  state.bookRatings[bookId] = rating;
+  saveState();
+  document.querySelectorAll("#ratingPicker .rating-pick-btn").forEach((btn, idx) => {
+    btn.classList.toggle("active", idx < rating);
+  });
+}
+function claimBookReward(bookId){
+  if (state.claimedBooks.includes(bookId)) return;
+  state.claimedBooks.push(bookId);
+  state.bookStatuses[bookId] = "read";
+  saveState();
+  const btn = document.getElementById("claimBtn");
+  if (btn) {
+    const r = btn.getBoundingClientRect();
+    floatReward("+30 XP", "xp", r.left + r.width/2 - 30, r.top);
+    setTimeout(() => floatReward("+15 💰", "coin", r.left + r.width/2 + 20, r.top + 10), 200);
+    btn.disabled = true;
+    btn.textContent = "✓ Claimed";
+    btn.closest(".book-reward-box").querySelector("p").innerHTML = "You've already claimed this book's reward.";
+  }
+  giveReward(30, 15);
+  showToast("Reward claimed!");
+}
+
+/* ============================================================
+   TABS + DEPTH
+   ============================================================ */
+function switchTab(tab){
+  state.activeTab = tab;
+  saveState();
+  document.querySelectorAll(".tab").forEach(t => {
+    t.classList.toggle("active", t.dataset.tab === tab);
+  });
+  renderContent();
+}
+document.querySelectorAll(".tab").forEach(tab => {
+  tab.addEventListener("click", () => switchTab(tab.dataset.tab));
+});
+
+function buildDepthOptions(){
+  const wrap = document.getElementById("depth-options");
+  wrap.innerHTML = "";
+  DEPTHS.forEach((d, i) => {
+    const btn = document.createElement("button");
+    btn.className = "depth-opt" + (i === state.depth ? " active" : "");
+    btn.style.setProperty("--opt-color", d.color);
+    btn.innerHTML = `
+      <div class="depth-opt-dot"></div>
+      <div class="depth-opt-body">
+        <div class="depth-opt-name">${d.name}</div>
+        <div class="depth-opt-hint">${d.hint}</div>
+      </div>
+      <div class="depth-opt-check">✓</div>
+    `;
+    btn.onclick = () => setDepth(i);
+    wrap.appendChild(btn);
+  });
+}
+function setDepth(i){
+  if (i < 0 || i > 3) return;
+  state.depth = i;
+  saveState();
+  buildDepthOptions();
+  updateHUD();
+  document.querySelectorAll(".part-block").forEach(block => {
+    const id = block.dataset.id;
+    const lessonId = block.dataset.lesson;
+    const topic = CURRICULUM[lessonId]?.topics.find(t => t.id === id);
+    if (topic) {
+      const contentEl = block.querySelector(".part-content");
+      if (contentEl) contentEl.textContent = topic.d[state.depth] || topic.d[1];
+    }
+  });
+}
+function openDepthDrawer(){
+  document.getElementById("depth-drawer").classList.add("open");
+  document.getElementById("depth-backdrop").classList.add("show");
+  document.getElementById("depth-edge-tab").classList.add("hidden-tab");
+}
+function closeDepthDrawer(){
+  document.getElementById("depth-drawer").classList.remove("open");
+  document.getElementById("depth-backdrop").classList.remove("show");
+  document.getElementById("depth-edge-tab").classList.remove("hidden-tab");
+}
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") {
+    closeDepthDrawer();
+    closeBookModal();
+  }
+});
+
+/* ============================================================
+   BOOT
+   ============================================================ */
+loadState();
+document.querySelectorAll(".tab").forEach(t => {
+  t.classList.toggle("active", t.dataset.tab === state.activeTab);
+});
+buildDepthOptions();
+updateHUD();
+renderContent();
+</script>
+
+<script type="module">
+import * as THREE from "three";
+
+/* ============================================================
+   BOOKS: 3D COIN RACK VIEW
+   The shelf's second view. Each book becomes a medallion on a
+   metal rack; drag, arrow keys or the side buttons turn it, and
+   a coin opens the book's card.
+   ============================================================ */
+const RACK_STATUS = {
+  read: "#10b981",
+  reading: "#f97316",
+  "will-read": "#f59e0b",
+  dropped: "#ef4444",
+  buy: "#0ea5e9",
+};
+
+let rackDispose = null;
+window.disposeCoinRack = () => {
+  if (rackDispose) { rackDispose(); rackDispose = null; }
+};
+
+function wrapTitle(ctx, text, maxWidth, maxLines) {
+  const words = String(text).split(/\s+/).filter(Boolean);
+  const lines = [];
+  let line = "";
+  for (let i = 0; i < words.length; i += 1) {
+    const next = line ? line + " " + words[i] : words[i];
+    if (ctx.measureText(next).width > maxWidth && line) {
+      lines.push(line);
+      line = words[i];
+      if (lines.length === maxLines - 1) {
+        const rest = words.slice(i).join(" ");
+        let last = rest;
+        while (ctx.measureText(last + "…").width > maxWidth && last.length > 0) {
+          last = last.slice(0, -1);
+        }
+        lines.push(last === rest ? rest : last.trimEnd() + "…");
+        return lines;
+      }
+    } else {
+      line = next;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function coinTexture(book, status) {
+  const size = 512;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  const accent = RACK_STATUS[status] || "#d4a017";
+
+  const ground = ctx.createRadialGradient(250, 180, 30, 256, 256, 310);
+  ground.addColorStop(0, "#fffdf6");
+  ground.addColorStop(0.52, "#f8efd4");
+  ground.addColorStop(0.82, "#ead8a6");
+  ground.addColorStop(1, "#d8bd7c");
+  ctx.fillStyle = ground;
+  ctx.fillRect(0, 0, size, size);
+
+  ctx.strokeStyle = "rgba(110, 80, 18, 0.3)";
+  ctx.lineWidth = 14;
+  ctx.beginPath();
+  ctx.arc(256, 256, 236, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(256, 256, 218, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = accent;
+  ctx.lineCap = "round";
+  ctx.lineWidth = 11;
+  ctx.beginPath();
+  ctx.arc(256, 256, 198, Math.PI * 1.08, Math.PI * 1.92);
+  ctx.stroke();
+
+  // Small tick marks around the rim, like a milled coin edge.
+  ctx.strokeStyle = "rgba(120, 90, 25, 0.22)";
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 48; i += 1) {
+    const a = (i / 48) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(256 + Math.cos(a) * 206, 256 + Math.sin(a) * 206);
+    ctx.lineTo(256 + Math.cos(a) * 214, 256 + Math.sin(a) * 214);
+    ctx.stroke();
+  }
+
+  const initials = String(book.title)
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase();
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = "rgba(26, 22, 10, 0.9)";
+  ctx.font = '800 78px -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, sans-serif';
+  ctx.fillText(initials, 256, 236);
+
+  ctx.font = '700 32px -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif';
+  const lines = wrapTitle(ctx, book.title, 322, 3);
+  ctx.fillStyle = "rgba(35, 28, 12, 0.92)";
+  lines.forEach((text, i) => {
+    ctx.fillText(text, 256, 306 + i * 38);
+  });
+
+  ctx.font = '600 22px -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif';
+  ctx.fillStyle = "rgba(90, 68, 22, 0.72)";
+  const author = String(book.author || "");
+  ctx.fillText(author.length > 30 ? author.slice(0, 29).trimEnd() + "…" : author, 256, 456);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}
+
+window.buildCoinRack = (root, books) => {
+  window.disposeCoinRack();
+  if (!root || !books || !books.length) return;
+
+  const canvas = document.createElement("canvas");
+  canvas.tabIndex = 0;
+  canvas.setAttribute("aria-label", "3D coin rack of books. Use left and right arrow keys, drag, or click a coin to open a book.");
+  root.appendChild(canvas);
+
+  const prev = document.createElement("button");
+  prev.type = "button";
+  prev.className = "coin-rack-nav prev";
+  prev.setAttribute("aria-label", "Previous book");
+  prev.textContent = "‹";
+  const next = document.createElement("button");
+  next.type = "button";
+  next.className = "coin-rack-nav next";
+  next.setAttribute("aria-label", "Next book");
+  next.textContent = "›";
+  root.appendChild(prev);
+  root.appendChild(next);
+
+  const caption = document.createElement("div");
+  caption.className = "coin-rack-caption";
+  caption.innerHTML =
+    '<div class="coin-rack-meta">' +
+      '<div class="coin-rack-title"></div>' +
+      '<div class="coin-rack-author"></div>' +
+      '<span class="coin-rack-status"></span>' +
+    '</div>' +
+    '<div class="coin-rack-hint">Drag · click a coin</div>';
+  root.appendChild(caption);
+
+  const titleEl = caption.querySelector(".coin-rack-title");
+  const authorEl = caption.querySelector(".coin-rack-author");
+  const statusEl = caption.querySelector(".coin-rack-status");
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setClearColor(0x000000, 0);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(31, 1, 0.1, 100);
+  camera.position.set(0, 1.95, 7.4);
+  camera.lookAt(0, -0.08, 0);
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xb9a978, 1.25));
+  const key = new THREE.DirectionalLight(0xfff5dc, 2.1);
+  key.position.set(-3.5, 6, 5);
+  scene.add(key);
+  const rim = new THREE.DirectionalLight(0xffffff, 1.35);
+  rim.position.set(4, 2.5, -4);
+  scene.add(rim);
+  const warm = new THREE.PointLight(0xffcf70, 12, 16, 2);
+  warm.position.set(0, 2.2, 2.6);
+  scene.add(warm);
+
+  const group = new THREE.Group();
+  scene.add(group);
+
+  const spacing = 1.32;
+  const baseWidth = books.length * spacing + 1.4;
+
+  const base = new THREE.Mesh(
+    new THREE.BoxGeometry(baseWidth, 0.34, 1.9),
+    new THREE.MeshStandardMaterial({ color: 0x23232b, metalness: 0.72, roughness: 0.34 })
+  );
+  base.position.set(0, -1.06, -0.1);
+  scene.add(base);
+
+  const trim = new THREE.Mesh(
+    new THREE.BoxGeometry(baseWidth, 0.055, 0.075),
+    new THREE.MeshStandardMaterial({ color: 0xd4a017, metalness: 0.95, roughness: 0.22 })
+  );
+  trim.position.set(0, -0.86, 0.82);
+  scene.add(trim);
+
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(baseWidth, 2.5),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.07 })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.set(0, -1.24, -0.05);
+  scene.add(shadow);
+
+  const faceGeometry = new THREE.CylinderGeometry(0.62, 0.62, 0.155, 64, 1, false);
+  const sideMaterial = new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 0.92, roughness: 0.28 });
+  const pivots = [];
+  const meshes = [];
+  const textures = [];
+
+  books.forEach((book, index) => {
+    const status = state.bookStatuses[book.id] || "will-read";
+    const texture = coinTexture(book, status);
+    textures.push(texture);
+    const faceMaterial = new THREE.MeshStandardMaterial({
+      map: texture,
+      metalness: 0.32,
+      roughness: 0.46,
+    });
+    const pivot = new THREE.Group();
+    pivot.position.set(index * spacing, 0, 0);
+    const mesh = new THREE.Mesh(faceGeometry, [sideMaterial, faceMaterial, faceMaterial]);
+    mesh.rotation.x = Math.PI / 2;
+    mesh.userData.book = book;
+    mesh.userData.index = index;
+    pivot.add(mesh);
+    group.add(pivot);
+    pivots.push(pivot);
+    meshes.push(mesh);
+  });
+
+  let index = Math.max(0, Math.min(books.length - 1, Number(state.rackIndex) || 0));
+
+  function paintCaption() {
+    const book = books[index];
+    if (!book) return;
+    const status = state.bookStatuses[book.id] || "will-read";
+    const meta = bookStatusMeta(status);
+    titleEl.textContent = book.title;
+    authorEl.textContent = book.author;
+    statusEl.innerHTML = statusIcon(status) + "<span>" + escHtml(meta.label) + "</span>";
+    statusEl.style.color = RACK_STATUS[status] || "#666";
+    prev.disabled = index === 0;
+    next.disabled = index === books.length - 1;
+    prev.style.opacity = prev.disabled ? "0.35" : "";
+    next.style.opacity = next.disabled ? "0.35" : "";
+  }
+
+  function select(i) {
+    index = Math.max(0, Math.min(books.length - 1, i));
+    state.rackIndex = index;
+    saveState();
+    paintCaption();
+  }
+
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  let dragging = false;
+  let dragStartX = 0;
+  let dragStartIndex = 0;
+  let moved = false;
+
+  function coinAt(event) {
+    const rect = canvas.getBoundingClientRect();
+    pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(meshes, false);
+    return hits.length ? hits[0].object : null;
+  }
+
+  canvas.addEventListener("pointerdown", (event) => {
+    dragging = true;
+    moved = false;
+    dragStartX = event.clientX;
+    dragStartIndex = index;
+    root.classList.add("dragging");
+    canvas.setPointerCapture(event.pointerId);
+  });
+
+  canvas.addEventListener("pointermove", (event) => {
+    if (dragging) {
+      const delta = event.clientX - dragStartX;
+      if (Math.abs(delta) > 4) moved = true;
+      select(dragStartIndex - Math.round(delta / 88));
+      return;
+    }
+    canvas.style.cursor = coinAt(event) ? "pointer" : "grab";
+  });
+
+  const endDrag = (event) => {
+    if (!dragging) return;
+    dragging = false;
+    root.classList.remove("dragging");
+    try { canvas.releasePointerCapture(event.pointerId); } catch (_) {}
+    if (!moved) {
+      const coin = coinAt(event);
+      if (coin && coin.userData.book) openBookModal(coin.userData.book);
+    }
+  };
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+
+  canvas.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      select(index - 1);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      select(index + 1);
+    } else if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      openBookModal(books[index]);
+    }
+  });
+
+  prev.onclick = () => select(index - 1);
+  next.onclick = () => select(index + 1);
+
+  function resize() {
+    const width = Math.max(1, root.clientWidth);
+    const height = 380;
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+  }
+  const observer = new ResizeObserver(resize);
+  observer.observe(root);
+  resize();
+
+  paintCaption();
+
+  const clock = new THREE.Clock();
+  let frame = 0;
+  function animate() {
+    frame = requestAnimationFrame(animate);
+    const t = clock.getElapsedTime();
+    const target = -index * spacing;
+    group.position.x += (target - group.position.x) * 0.14;
+    pivots.forEach((pivot, i) => {
+      const active = i === index;
+      const lift = active ? 0.16 : 0;
+      pivot.position.y += (lift + Math.sin(t * 1.5 + i * 0.62) * 0.018 - pivot.position.y) * 0.12;
+      const turn = active ? Math.sin(t * 0.85) * 0.1 : 0;
+      pivot.rotation.y += (turn - pivot.rotation.y) * 0.08;
+      const z = active ? 0.24 : 0;
+      pivot.position.z += (z - pivot.position.z) * 0.1;
+      const scale = active ? 1.07 : 1;
+      pivot.scale.x += (scale - pivot.scale.x) * 0.12;
+      pivot.scale.y += (scale - pivot.scale.y) * 0.12;
+      pivot.scale.z += (scale - pivot.scale.z) * 0.12;
+    });
+    renderer.render(scene, camera);
+  }
+  animate();
+
+  rackDispose = () => {
+    cancelAnimationFrame(frame);
+    observer.disconnect();
+    textures.forEach((texture) => texture.dispose());
+    faceGeometry.dispose();
+    sideMaterial.dispose();
+    meshes.forEach((mesh) => {
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      materials.forEach((material) => {
+        if (material !== sideMaterial) material.dispose();
+      });
+    });
+    base.geometry.dispose();
+    base.material.dispose();
+    trim.geometry.dispose();
+    trim.material.dispose();
+    shadow.geometry.dispose();
+    shadow.material.dispose();
+    renderer.dispose();
+  };
+};
+
+// The first render happens before this module is parsed. If the saved view is
+// the rack, paint it now.
+if (state.activeTab === "books" && state.bookView === "rack") renderContent();
+</script>
+
+</body>
+</html>

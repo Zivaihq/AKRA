@@ -1,0 +1,2108 @@
+/* Orbit bridge for the prebuilt Spotlight typing bar.
+ *
+ * Two jobs:
+ *  1. Forward Enter to the canvas (the compiled bar never told its host that a
+ *     prompt was submitted).
+ *  2. Put the board controls that used to float on the right side (view map,
+ *     zoom, view/move locks) inside the drawer, and hide the bar's own drawer
+ *     header/settings so the drawer is Board controls only.
+ *
+ * The bar runs on its own origin, so everything crosses via postMessage.
+ */
+(() => {
+  if (window.__orbitBridge) return;
+  window.__orbitBridge = true;
+
+  // Apply the full-window / bottom-anchored layout before React mounts so the
+  // prompt row never flashes at the top of the tall iframe.
+  (() => {
+    if (document.getElementById('orbitAnchorStyle')) return;
+    const style = document.createElement('style');
+    style.id = 'orbitAnchorStyle';
+    style.textContent = `
+      html, body, #root { height: 100% !important; }
+      #root { display: flex !important; flex-direction: column !important; justify-content: flex-end !important; }
+      #root > div { padding-bottom: 26px !important; }
+    `;
+    (document.head || document.documentElement).appendChild(style);
+  })();
+
+  const post = (message) => {
+    try {
+      window.parent.postMessage(message, '*');
+    } catch (_) {}
+  };
+
+  function currentInput() {
+    // The prompt field is a textarea so pasted code keeps its newlines; older
+    // builds used a single-line input.
+    const fields = document.querySelectorAll('#root textarea, #root input[type="text"]');
+    return fields.length ? fields[fields.length - 1] : null;
+  }
+
+  let attachments = [];
+
+  function submit(text) {
+    const value = String(text || '').trim();
+    if (!value && attachments.length === 0) return;
+    post({ type: 'tb-submit', text: value, files: attachments });
+    attachments = [];
+    renderAttachments();
+  }
+
+  function clearInput(input) {
+    if (!input) return;
+    const proto = Object.getPrototypeOf(input);
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value') && Object.getOwnPropertyDescriptor(proto, 'value').set;
+    if (setter) setter.call(input, '');
+    else input.value = '';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  /* ---------------- prompt submission ---------------- */
+  window.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.shiftKey) return;
+    // Do not preventDefault: the bar should still clear itself and play its sound.
+    const input = currentInput();
+    if (!input) return;
+    submit(input.value);
+  }, true);
+
+  /* ---------------- drawer controls ---------------- */
+  const STATE = {
+    zoom: 100,
+    zoomLocked: false,
+    layoutLocked: false,
+    hidden: 0,
+    limit: 0,
+    rakazo: false,
+    running: false,
+    account: null,
+    authForm: false,
+    authBusy: false,
+    authError: '',
+    authEntries: [],
+    authSeq: 0,
+    access: null,
+    accessOpen: false,
+    accessLoading: false,
+    accessError: '',
+    devicesOpen: false,
+    update: null,
+    updateBusy: false,
+  };
+  let mapSrc = '';
+  let injecting = false;
+  let lastOpen = null;
+  let lastHeight = 0;
+  let mapDragging = false;
+
+  const ICONS = {
+    view: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>',
+    move: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg>',
+  };
+
+  const DRAWER_CSS = `
+    .orbit-drawer {
+      width: 100%;
+      max-height: calc(100vh - 150px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 12px 14px 10px;
+      margin-top: 0;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 22px;
+      background: rgba(18, 18, 22, 0.72);
+      -webkit-backdrop-filter: blur(22px) saturate(150%);
+      backdrop-filter: blur(22px) saturate(150%);
+      color: rgba(255, 255, 255, 0.9);
+      text-align: left;
+    }
+    /* The prebuilt drawer ships its own header (Settings / voice / upload) and a
+       Settings panel. Hide both: the drawer only carries Board controls. */
+    .orbit-drawer-host > *:not(.orbit-drawer) { display: none !important; }
+    .orbit-account[hidden],
+    .orbit-auth[hidden],
+    .orbit-signout[hidden],
+    .orbit-auth-x[hidden] { display: none !important; }
+    .orbit-account {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      margin-bottom: 10px;
+      padding: 8px 9px;
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.055);
+    }
+    .orbit-avatar {
+      width: 30px;
+      height: 30px;
+      flex: 0 0 auto;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: #d9ff6a;
+      color: #16180f;
+      font-size: 12.5px;
+      font-weight: 800;
+      letter-spacing: 0;
+    }
+    .orbit-account-text {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      flex: 1;
+    }
+    .orbit-account-text strong {
+      font-size: 11.5px;
+      font-weight: 650;
+      color: rgba(255, 255, 255, 0.94);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .orbit-account-text span {
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.42);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .orbit-account-btn {
+      flex: 0 0 auto;
+      height: 26px;
+      padding: 0 10px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.08);
+      color: rgba(255, 255, 255, 0.82);
+      font: inherit;
+      font-size: 10.5px;
+      font-weight: 650;
+      cursor: pointer;
+      transition: background var(--duration-quick, 150ms) ease;
+    }
+    .orbit-account-btn:hover { background: rgba(255, 255, 255, 0.17); }
+    .orbit-signout {
+      width: 26px;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      color: rgba(255, 255, 255, 0.6);
+    }
+    .orbit-signout svg { width: 13px; height: 13px; }
+    .orbit-signout:hover { color: #f4f2ea; }
+    .orbit-auth {
+      position: relative;
+      margin: 2px 0 10px;
+      padding: 0 0 34px;
+      border: 0;
+      background: transparent;
+    }
+    .orbit-auth[hidden] { display: none !important; }
+    .orbit-auth-wrap { position: relative; width: 100%; }
+    .orbit-auth-card {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      padding: 8px 10px 7px;
+      border: 1px solid rgba(0, 0, 0, 0.15);
+      border-radius: 17px;
+      background: #ffffff;
+      color: #171717;
+      box-shadow: 0 20px 44px -26px rgba(0, 0, 0, 0.75);
+      text-align: left;
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+    .orbit-auth-card.has-error {
+      border-color: #f43f5e;
+      box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.18), 0 20px 44px -26px rgba(0, 0, 0, 0.75);
+    }
+    .orbit-auth-card:focus-within {
+      border-color: rgba(0, 0, 0, 0.3);
+      box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.06), 0 20px 44px -26px rgba(0, 0, 0, 0.75);
+    }
+    .orbit-auth-card.has-error:focus-within { border-color: #f43f5e; box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.22); }
+    .orbit-auth-rows { display: flex; flex-direction: column; }
+    .orbit-auth-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      padding: 6px 0;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.07);
+    }
+    .orbit-auth-row:first-child { padding-top: 2px; }
+    .orbit-auth-row:last-child { padding-bottom: 2px; border-bottom: 0; }
+    .orbit-auth-channel,
+    .orbit-auth-cc {
+      flex: 0 0 auto;
+      height: 22px;
+      padding: 0 16px 0 7px;
+      border: 1px solid rgba(0, 0, 0, 0.1);
+      border-radius: 999px;
+      background-color: rgba(0, 0, 0, 0.05);
+      color: #171717;
+      font: inherit;
+      font-size: 10.5px;
+      font-weight: 600;
+      appearance: none;
+      cursor: pointer;
+      outline: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23000000'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 5px center;
+      background-size: 8px;
+    }
+    .orbit-auth-channel:hover, .orbit-auth-cc:hover { background-color: rgba(0, 0, 0, 0.09); }
+    .orbit-auth-cc { padding-right: 15px; background-position: right 4px center; background-size: 7px; }
+    .orbit-auth-social {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 1px;
+      padding: 1px;
+      border: 1px solid rgba(0, 0, 0, 0.1);
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.05);
+    }
+    .orbit-auth-social button {
+      display: grid;
+      place-items: center;
+      width: 17px;
+      height: 17px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: rgba(0, 0, 0, 0.4);
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease;
+    }
+    .orbit-auth-social button:hover { color: rgba(0, 0, 0, 0.7); }
+    .orbit-auth-social button.on { background: rgba(0, 0, 0, 0.2); color: #000; }
+    .orbit-auth-social svg { width: 10px; height: 10px; }
+    .orbit-auth-input {
+      flex: 1;
+      min-width: 0;
+      padding: 2px 3px;
+      border: 0;
+      background: transparent;
+      color: #171717;
+      font: inherit;
+      font-size: 12px;
+      outline: none;
+    }
+    .orbit-auth-input::placeholder { color: rgba(0, 0, 0, 0.4); }
+    .orbit-auth-add {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      height: 21px;
+      padding: 0 7px;
+      border: 1px solid rgba(0, 0, 0, 0.1);
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.04);
+      color: #525252;
+      font: inherit;
+      font-size: 10px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .orbit-auth-add:hover { background: rgba(0, 0, 0, 0.09); color: #0a0a0a; }
+    .orbit-auth-add svg { width: 9px; height: 9px; }
+    .orbit-auth-remove {
+      flex: 0 0 auto;
+      display: grid;
+      place-items: center;
+      width: 19px;
+      height: 19px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: #a3a3a3;
+      cursor: pointer;
+    }
+    .orbit-auth-remove:hover { background: rgba(0, 0, 0, 0.05); color: #171717; }
+    .orbit-auth-remove svg { width: 10px; height: 10px; }
+    .orbit-auth-error {
+      display: none;
+      margin: 2px 3px 0;
+      padding: 0 0 2px;
+      font-size: 10.5px;
+      line-height: 1.35;
+      color: #e11d48;
+    }
+    .orbit-auth-error.on { display: block; }
+    .orbit-auth-notch {
+      position: absolute;
+      top: 100%;
+      right: 26px;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3px 7px 8px;
+      border: 1px solid rgba(0, 0, 0, 0.15);
+      border-top: 0;
+      border-radius: 0 0 18px 18px;
+      background: #ffffff;
+      transform: translateY(-1px);
+    }
+    .orbit-auth-notch.has-error { border-color: #f43f5e; }
+    .orbit-auth-notch::before {
+      content: "";
+      position: absolute;
+      top: -2px;
+      left: 5px;
+      right: 5px;
+      height: 3px;
+      background: #ffffff;
+      pointer-events: none;
+    }
+    .orbit-auth-notch-curve {
+      position: absolute;
+      top: 0;
+      width: 13px;
+      height: 13px;
+      overflow: visible;
+      pointer-events: none;
+    }
+    .orbit-auth-notch-curve.left { right: 100%; }
+    .orbit-auth-notch-curve.right { left: 100%; }
+    .orbit-auth-notch-curve path.fill { fill: #ffffff; }
+    .orbit-auth-notch-curve path.line { fill: none; stroke: rgba(0, 0, 0, 0.15); stroke-width: 1; }
+    .orbit-auth-notch.has-error .orbit-auth-notch-curve path.line { stroke: #f43f5e; }
+    .orbit-auth-continue {
+      position: relative;
+      z-index: 1;
+      height: 24px;
+      padding: 0 15px;
+      border: 0;
+      border-radius: 999px;
+      background: #0a0a0a;
+      color: #ffffff;
+      font: inherit;
+      font-size: 10.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background 140ms ease, transform 140ms ease;
+    }
+    .orbit-auth-continue:hover { background: #262626; }
+    .orbit-auth-continue:active { transform: scale(0.98); }
+    .orbit-auth-continue:disabled { opacity: 0.55; cursor: default; }
+    .orbit-auth-cancel {
+      display: block;
+      margin: 4px auto 0;
+      padding: 2px 8px;
+      border: 0;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.55);
+      font: inherit;
+      font-size: 10px;
+      cursor: pointer;
+    }
+    .orbit-auth-cancel:hover { color: rgba(255, 255, 255, 0.85); }
+    .orbit-auth-cancel[hidden] { display: none !important; }
+    .orbit-access { margin-bottom: 10px; }
+    .orbit-access[hidden], .orbit-access-body[hidden] { display: none !important; }
+    .orbit-access-toggle {
+      width: 100%;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 10px;
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.05);
+      color: rgba(255, 255, 255, 0.86);
+      font: inherit;
+      font-size: 11px;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    .orbit-access-toggle:hover { background: rgba(255, 255, 255, 0.09); }
+    .orbit-access-glyph { display: grid; place-items: center; color: rgba(217, 255, 106, 0.8); }
+    .orbit-access-glyph svg { width: 14px; height: 14px; }
+    .orbit-access-count[hidden] { display: none !important; }
+    .orbit-access-count {
+      min-width: 17px;
+      height: 16px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: rgba(217, 255, 106, 0.16);
+      color: #d9ff6a;
+      font-size: 9.5px;
+      line-height: 16px;
+      text-align: center;
+    }
+    .orbit-access-chev { width: 13px; height: 13px; margin-left: auto; opacity: 0.5; transition: transform 150ms ease; }
+    .orbit-access.open .orbit-access-chev { transform: rotate(180deg); }
+    .orbit-access-body {
+      margin-top: 6px;
+      padding: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      background: rgba(0, 0, 0, 0.22);
+    }
+    .orbit-access-meta { font-size: 9.5px; color: rgba(255, 255, 255, 0.46); margin-bottom: 6px; }
+    .orbit-access-list { max-height: 178px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 5px; }
+    .orbit-person {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 7px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.045);
+    }
+    .orbit-person-dot { width: 6px; height: 6px; border-radius: 50%; background: #7ee787; flex: 0 0 auto; }
+    .orbit-person.revoked .orbit-person-dot { background: #ff8d85; }
+    .orbit-person-text { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+    .orbit-person-text strong { font-size: 10.5px; font-weight: 650; color: rgba(255, 255, 255, 0.92); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .orbit-person-text span { font-size: 9px; color: rgba(255, 255, 255, 0.42); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .orbit-person-role { font-size: 8.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #d9ff6a; }
+    .orbit-person button {
+      flex: 0 0 auto;
+      height: 22px;
+      padding: 0 8px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 6px;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.78);
+      font: inherit;
+      font-size: 9px;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    .orbit-person button:hover { background: rgba(255, 255, 255, 0.12); }
+    .orbit-person button.danger { border-color: rgba(255, 120, 110, 0.4); color: #ffa39a; }
+    .orbit-person button.danger:hover { background: rgba(255, 120, 110, 0.14); }
+    .orbit-access-foot {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 7px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .orbit-access-foot span { flex: 1; font-size: 9px; color: rgba(255, 255, 255, 0.46); }
+    .orbit-access-foot button {
+      height: 22px;
+      padding: 0 9px;
+      border: 1px solid rgba(217, 255, 106, 0.34);
+      border-radius: 6px;
+      background: rgba(217, 255, 106, 0.1);
+      color: #d9ff6a;
+      font: inherit;
+      font-size: 9px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .orbit-access-error { min-height: 11px; margin: 5px 0 0; font-size: 9px; color: #ffa39a; }
+    .orbit-update {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      width: 100%;
+      margin-top: 10px;
+      padding: 9px 11px;
+      border: 1px solid rgba(190, 242, 100, 0.4);
+      border-radius: 13px;
+      background: linear-gradient(100deg, rgba(190, 242, 100, 0.2), rgba(190, 242, 100, 0.07));
+      color: #f4ffe0;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition: background var(--duration-quick, 150ms) ease, transform var(--duration-quick, 150ms) ease;
+    }
+    .orbit-update[hidden] { display: none; }
+    .orbit-update:hover { background: linear-gradient(100deg, rgba(190, 242, 100, 0.3), rgba(190, 242, 100, 0.12)); }
+    .orbit-update:active { transform: scale(0.99); }
+    .orbit-update.busy { pointer-events: none; opacity: 0.7; }
+    .orbit-update-dot {
+      width: 7px;
+      height: 7px;
+      flex: 0 0 auto;
+      border-radius: 50%;
+      background: #bef264;
+      box-shadow: 0 0 0 4px rgba(190, 242, 100, 0.16);
+      animation: orbitPulse 1.8s ease-in-out infinite;
+    }
+    @keyframes orbitPulse {
+      0%, 100% { box-shadow: 0 0 0 3px rgba(190, 242, 100, 0.14); }
+      50% { box-shadow: 0 0 0 7px rgba(190, 242, 100, 0.04); }
+    }
+    .orbit-update-text {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      flex: 1;
+      min-width: 0;
+    }
+    .orbit-update-text strong { font-size: 11.5px; font-weight: 700; letter-spacing: 0.01em; }
+    .orbit-update-text > span { font-size: 10px; color: rgba(244, 255, 224, 0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .orbit-update-cta {
+      flex: 0 0 auto;
+      padding: 5px 9px;
+      border-radius: 7px;
+      background: #d9ff6a;
+      color: #16180f;
+      font-size: 10px;
+      font-weight: 750;
+      letter-spacing: 0.01em;
+    }
+    .orbit-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.42);
+    }
+    .orbit-head strong {
+      color: rgba(255, 255, 255, 0.82);
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      text-transform: none;
+      font-size: 11px;
+    }
+    .orbit-grid { display: flex; gap: 10px; align-items: stretch; }
+    .orbit-viewer {
+      flex: 0 0 208px;
+      width: 208px;
+      display: flex;
+      flex-direction: column;
+      border-radius: 13px;
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      background: rgba(16, 16, 20, 0.4);
+      overflow: hidden;
+    }
+    .orbit-mapwrap {
+      position: relative;
+      flex: 1;
+      min-height: 96px;
+      background: #2c2c31;
+      overflow: hidden;
+    }
+    .orbit-mapwrap img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+    .orbit-mapwrap img.dragging { cursor: grabbing; }
+    .orbit-mapempty {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.35);
+      pointer-events: none;
+    }
+    .orbit-nav {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      padding: 5px 6px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .orbit-nav button {
+      height: 25px;
+      min-width: 25px;
+      padding: 0 7px;
+      border: 0;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.09);
+      color: rgba(255, 255, 255, 0.8);
+      font: inherit;
+      font-size: 11px;
+      font-weight: 650;
+      cursor: pointer;
+      transition: background var(--duration-quick, 150ms) ease;
+    }
+    .orbit-nav button:hover { background: rgba(255, 255, 255, 0.18); }
+    .orbit-nav button:active { transform: scale(0.96); }
+    .orbit-nav #orbitZoom { min-width: 46px; font-variant-numeric: tabular-nums; }
+    .orbit-nav .grow { flex: 1; }
+    .orbit-side { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 7px; }
+    .orbit-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .orbit-devices { position: relative; }
+    .orbit-devices-toggle { width: 100%; }
+    .orbit-devices-chev { width: 13px; height: 13px; margin-left: auto; opacity: 0.55; transition: transform 150ms ease; }
+    .orbit-devices-toggle.open .orbit-devices-chev { transform: rotate(180deg); }
+    .orbit-devices-menu {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: calc(100% + 6px);
+      z-index: 8;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 5px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 11px;
+      background: #141418;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+    }
+    .orbit-devices-menu[hidden] { display: none !important; }
+    .orbit-devices-menu button {
+      width: 100%;
+      height: 30px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 8px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.84);
+      font: inherit;
+      font-size: 10.5px;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+    }
+    .orbit-devices-menu button:hover { background: rgba(255, 255, 255, 0.1); }
+    .orbit-act {
+      height: 34px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.075);
+      color: rgba(255, 255, 255, 0.82);
+      font: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background var(--duration-quick, 150ms) ease, color var(--duration-quick, 150ms) ease, border-color var(--duration-quick, 150ms) ease;
+    }
+    .orbit-act.wide { grid-column: 1 / -1; }
+    .orbit-act svg { width: 13px; height: 13px; flex: 0 0 auto; }
+    .orbit-act:hover { background: rgba(255, 255, 255, 0.15); color: #fff; }
+    .orbit-act:active { transform: scale(0.98); }
+    .orbit-act.on {
+      background: #fff;
+      border-color: #fff;
+      color: #18181b;
+    }
+    .orbit-drawer {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+    }
+    .orbit-drawer::-webkit-scrollbar { width: 6px; }
+    .orbit-drawer::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.22);
+      border-radius: 999px;
+    }
+    .orbit-drawer::-webkit-scrollbar-track { background: transparent; }
+    /* The host drawer's own height/scale transition is neutralised by
+       normalizeDrawer(). The motion below is the whole opening: the panel
+       lifts out from behind the input bar (clip reveal) while its blocks
+       cascade in. */
+    .orbit-drawer {
+      transform-origin: 50% 100%;
+      will-change: opacity, transform, clip-path;
+    }
+    .orbit-drawer.orbit-drawer-in {
+      animation: orbitDrawerIn var(--duration-slow, 400ms) var(--ease-smooth-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+    }
+    .orbit-drawer.orbit-drawer-out {
+      animation: orbitDrawerOut var(--duration-medium, 350ms) var(--ease-smooth-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+    }
+    @keyframes orbitDrawerIn {
+      0% {
+        opacity: 0;
+        transform: translateY(16px) scale(0.98);
+        clip-path: inset(100% 0 0 0 round 22px);
+      }
+      55% { opacity: 1; }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+        clip-path: inset(0 0 0 0 round 22px);
+      }
+    }
+    @keyframes orbitDrawerOut {
+      0% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+        clip-path: inset(0 0 0 0 round 22px);
+      }
+      100% {
+        opacity: 0;
+        transform: translateY(14px) scale(0.98);
+        clip-path: inset(100% 0 0 0 round 22px);
+      }
+    }
+    /* Blocks follow the panel a beat later so the reveal reads as a cascade. */
+    .orbit-drawer.orbit-drawer-in .orbit-head,
+    .orbit-drawer.orbit-drawer-in .orbit-viewer,
+    .orbit-drawer.orbit-drawer-in .orbit-side {
+      animation: orbitContentIn var(--duration-fast, 250ms) var(--ease-smooth-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+    }
+    .orbit-drawer.orbit-drawer-in .orbit-head { animation-delay: var(--duration-stagger, 40ms); }
+    .orbit-drawer.orbit-drawer-in .orbit-viewer { animation-delay: calc(var(--duration-stagger, 40ms) * 2.75); }
+    .orbit-drawer.orbit-drawer-in .orbit-side { animation-delay: calc(var(--duration-stagger, 40ms) * 3.75); }
+    @keyframes orbitContentIn {
+      from { opacity: 0; transform: translateY(9px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .orbit-drawer.orbit-drawer-in,
+      .orbit-drawer.orbit-drawer-out,
+      .orbit-drawer.orbit-drawer-in .orbit-head,
+      .orbit-drawer.orbit-drawer-in .orbit-viewer,
+      .orbit-drawer.orbit-drawer-in .orbit-side {
+        animation-duration: 1ms !important;
+        animation-delay: 0ms !important;
+      }
+    }
+
+    @media (max-width: 620px) {
+      .orbit-grid { flex-direction: column; }
+      .orbit-viewer { width: 100%; flex: 0 0 auto; }
+      .orbit-mapwrap { height: 80px; }
+      .orbit-actions { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
+    }
+  `;
+
+  function findDrawer() {
+    // Only the animated drawer, never the input row (which also uses overflow-hidden).
+    return document.querySelector('#root .origin-bottom.overflow-hidden');
+  }
+
+  function drawerIsOpen() {
+    return !!document.querySelector('[title="Close drawer"]');
+  }
+
+  // The canvas asks for the drawer (first run, a covered widget, or a sign-in
+  // prompt) but only the bar can press its own toggle.
+  function openDrawer() {
+    if (drawerIsOpen()) return true;
+    const toggle = document.querySelector('[title="Open drawer"], [aria-label="Open drawer"]');
+    if (!toggle) return false;
+    toggle.click();
+    return true;
+  }
+
+  // The prebuilt drawer animates its own height, but our controls are added
+  // after that measurement. While it is open, let it size to its content.
+  function normalizeDrawer() {
+    if (!drawerIsOpen() || !document.getElementById('orbitDrawer')) return;
+    const drawer = findDrawer();
+    if (!drawer) return;
+    if (drawer.style.opacity !== '1') drawer.style.opacity = '1';
+    if (drawer.style.transform !== 'none') drawer.style.transform = 'none';
+
+    // Measure at natural height first, then cap it when the host window is
+    // too short. The input row must always stay visible, so only the controls
+    // scroll inside the drawer.
+    if (drawer.style.height !== 'auto') drawer.style.height = 'auto';
+    const natural = drawer.scrollHeight;
+    const maxDrawer = STATE.limit ? Math.max(120, STATE.limit - 104) : 0;
+    if (maxDrawer && natural > maxDrawer) {
+      drawer.style.height = maxDrawer + 'px';
+      drawer.style.overflowY = 'auto';
+      drawer.style.overscrollBehavior = 'contain';
+    } else {
+      drawer.style.height = 'auto';
+      if (drawer.style.overflowY) drawer.style.overflowY = '';
+      if (drawer.style.overscrollBehavior) drawer.style.overscrollBehavior = '';
+    }
+  }
+
+  const ACTIONS_CSS = `
+    .tb-action {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      flex: 0 0 auto;
+      border: 0;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      color: rgba(255, 255, 255, 0.92);
+      cursor: pointer;
+      transition: background 160ms ease, transform 160ms ease, opacity 160ms ease;
+    }
+    .tb-action:hover { background: rgba(255, 255, 255, 0.22); }
+    .tb-action:active { transform: scale(0.94); }
+    .tb-action svg { width: 17px; height: 17px; display: block; }
+    .tb-attach { margin-right: 10px; }
+    .tb-send {
+      background: #f5f5f5;
+      color: #111;
+      margin-right: 2px;
+      position: relative;
+    }
+    .tb-send:hover { background: #fff; }
+    .tb-attach { position: relative; }
+    .tb-count {
+      position: absolute;
+      top: -3px;
+      right: -3px;
+      min-width: 15px;
+      height: 15px;
+      padding: 0 3px;
+      border-radius: 999px;
+      background: #205bff;
+      color: #fff;
+      font: 700 9px/15px -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif;
+      text-align: center;
+      display: none;
+    }
+    .tb-count.on { display: block; }
+    .tb-stop {
+      display: none;
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+    }
+    .tb-stop.on { display: inline-flex; }
+    .tb-stop:hover { background: rgba(255, 255, 255, 0.26); }
+  `;
+
+  function barInput() {
+    return currentInput();
+  }
+
+  function barPill() {
+    const input = barInput();
+    if (!input) return null;
+    const wrap = input.parentElement;
+    return wrap ? wrap.parentElement : null;
+  }
+
+  function renderAttachments() {
+    const attach = document.getElementById('tbAttachBtn');
+    if (!attach) return;
+    let badge = attach.querySelector('.tb-count');
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.className = 'tb-count';
+      attach.appendChild(badge);
+    }
+    badge.textContent = String(attachments.length);
+    badge.classList.toggle('on', attachments.length > 0);
+    updateSendState();
+  }
+
+  function updateStopState() {
+    const stop = document.getElementById('tbStopBtn');
+    if (!stop) return;
+    stop.classList.toggle('on', STATE.rakazo && STATE.running);
+  }
+
+  function updateSendState() {
+    const input = barInput();
+    const send = document.getElementById('tbSendBtn');
+    if (!send) return;
+    const ready = !!((input && input.value.trim()) || attachments.length);
+    send.style.opacity = ready ? '1' : '0.55';
+  }
+
+  const ATTACH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+  const SEND_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="6 11 12 5 18 11"/></svg>';
+  const STOP_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>';
+
+  function ensureBarActions() {
+    if (!document.getElementById('tbActionsStyle')) {
+      const style = document.createElement('style');
+      style.id = 'tbActionsStyle';
+      style.textContent = ACTIONS_CSS;
+      (document.head || document.documentElement).appendChild(style);
+    }
+    const input = barInput();
+    const pill = barPill();
+    if (!input || !pill) return;
+
+    let attach = document.getElementById('tbAttachBtn');
+    if (!attach || !attach.isConnected) {
+      attach = document.createElement('button');
+      attach.type = 'button';
+      attach.id = 'tbAttachBtn';
+      attach.className = 'tb-action tb-attach';
+      attach.title = 'Attach a file';
+      attach.setAttribute('aria-label', 'Attach a file');
+      attach.innerHTML = ATTACH_ICON;
+      attach.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        post({ type: 'tb-attach-request' });
+      });
+      pill.insertBefore(attach, input.parentElement);
+    }
+
+    let stop = document.getElementById('tbStopBtn');
+    if (!stop || !stop.isConnected) {
+      stop = document.createElement('button');
+      stop.type = 'button';
+      stop.id = 'tbStopBtn';
+      stop.className = 'tb-action tb-stop';
+      stop.title = 'Stop response';
+      stop.setAttribute('aria-label', 'Stop response');
+      stop.innerHTML = STOP_ICON;
+      stop.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        post({ type: 'tb-stop' });
+      });
+      const cluster = pill.lastElementChild;
+      if (cluster) cluster.insertBefore(stop, cluster.firstElementChild);
+      else pill.appendChild(stop);
+    }
+
+    let send = document.getElementById('tbSendBtn');
+    if (!send || !send.isConnected) {
+      send = document.createElement('button');
+      send.type = 'button';
+      send.id = 'tbSendBtn';
+      send.className = 'tb-action tb-send';
+      send.title = 'Send';
+      send.setAttribute('aria-label', 'Send');
+      send.innerHTML = SEND_ICON;
+      send.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const field = barInput();
+        if (!field) return;
+        submit(field.value);
+        clearInput(field);
+        updateSendState();
+      });
+      const cluster = pill.lastElementChild;
+      if (cluster) cluster.insertBefore(send, cluster.firstElementChild);
+      else pill.appendChild(send);
+    }
+    renderAttachments();
+    updateStopState();
+  }
+
+  /* ---------------- virtual device starters ---------------- */
+  const SIMS = [
+    { provider: 'duorex', label: 'Virtual devices simulators', icon: '📱' },
+    { provider: 'terminal-phone', label: 'iPhone', icon: '📲' },
+    { provider: 'terminal-mac', label: 'macOS VM', icon: '🖥' },
+    { provider: 'openmausbot', label: 'OpenMausBot widget', icon: '🤖' },
+  ];
+
+  const SIMS_CSS = `
+    .tb-sims {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+      margin: 0 0 8px;
+      padding: 0 6px;
+    }
+    .tb-sims-label {
+      font: 600 9.5px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.38);
+      margin-right: 2px;
+      white-space: nowrap;
+    }
+    .tb-sim {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 26px;
+      padding: 0 10px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      color: rgba(255, 255, 255, 0.86);
+      font: 600 11px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 150ms ease, border-color 150ms ease, opacity 150ms ease;
+    }
+    .tb-sim span.ico { font-size: 11px; }
+    .tb-sim:hover { background: rgba(255, 255, 255, 0.18); border-color: rgba(255, 255, 255, 0.28); }
+    .tb-sim:active { transform: scale(0.96); }
+    .tb-sim.busy { opacity: 0.62; cursor: default; }
+    .tb-sim.done { border-color: rgba(52, 211, 153, 0.5); }
+  `;
+
+  function ensureSimButtons() {
+    const pill = barPill();
+    if (!pill || !pill.parentElement) return;
+    if (!document.getElementById('tbSimsStyle')) {
+      const style = document.createElement('style');
+      style.id = 'tbSimsStyle';
+      style.textContent = SIMS_CSS;
+      (document.head || document.documentElement).appendChild(style);
+    }
+    let row = document.getElementById('tbSims');
+    if (!row || !row.isConnected) {
+      row = document.createElement('div');
+      row.id = 'tbSims';
+      row.className = 'tb-sims';
+      row.innerHTML = '<span class="tb-sims-label">Virtual devices simulators</span>' + SIMS.map((sim) =>
+        '<button type="button" class="tb-sim" data-sim="' + sim.provider + '" title="Start ' + sim.label + ' with one press">' +
+        '<span class="ico">' + sim.icon + '</span><span class="txt">' + sim.label + '</span></button>').join('');
+      pill.parentElement.insertBefore(row, pill);
+      row.addEventListener('click', (event) => {
+        const btn = event.target.closest('[data-sim]');
+        if (!btn) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (btn.classList.contains('busy')) return;
+        const provider = btn.getAttribute('data-sim');
+        markSim(provider, 'starting');
+        post({ type: 'tb-start-sim', provider });
+        setTimeout(() => {
+          if (btn.classList.contains('busy')) markSim(provider, 'idle');
+        }, 12000);
+      });
+    }
+  }
+
+  function markSim(provider, state) {
+    const btn = document.querySelector('[data-sim="' + provider + '"]');
+    if (!btn) return;
+    const sim = SIMS.find((item) => item.provider === provider) || { label: 'simulator' };
+    const txt = btn.querySelector('.txt');
+    btn.classList.toggle('busy', state === 'starting');
+    btn.classList.toggle('done', state === 'running');
+    if (txt) txt.textContent = state === 'starting' ? 'Starting…' : state === 'running' ? sim.label + ' · on' : sim.label;
+  }
+
+  function updateBarPlaceholder() {
+    const input = barInput();
+    if (!input) return;
+    const fake = input.parentElement && input.parentElement.firstElementChild;
+    const label = fake && fake.lastElementChild;
+    if (!label || !label.textContent) return;
+    const next = STATE.rakazo ? 'Message AKRA' : 'Search or Ask';
+    if (label.textContent !== next) label.textContent = next;
+  }
+
+  function ensureControls() {
+    if (injecting) return;
+    const drawer = findDrawer();
+    if (!drawer) return;
+    const mount = drawer.firstElementChild || drawer;
+    mount.classList.add('orbit-drawer-host');
+    const existing = document.getElementById('orbitDrawer');
+    if (existing) {
+      if (existing.parentElement !== mount) mount.appendChild(existing);
+      return;
+    }
+    injecting = true;
+    try {
+      if (!document.getElementById('orbitDrawerStyle')) {
+        const style = document.createElement('style');
+        style.id = 'orbitDrawerStyle';
+        style.textContent = DRAWER_CSS;
+        document.head.appendChild(style);
+      }
+
+      const wrap = document.createElement('div');
+      wrap.id = 'orbitDrawer';
+      wrap.className = 'orbit-drawer';
+      wrap.innerHTML = `
+        <div class="orbit-account" id="orbitAccount">
+          <div class="orbit-avatar" id="orbitAvatar">A</div>
+          <div class="orbit-account-text">
+            <strong id="orbitAccountName">Sign in to AKRA</strong>
+            <span id="orbitAccountId">One account for every widget</span>
+          </div>
+          <button type="button" class="orbit-account-btn orbit-signout" id="orbitSignOut" data-o="sign-out" title="Sign out" aria-label="Sign out" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3"/><path d="M16 8l4 4-4 4"/><path d="M20 12H9"/></svg>
+          </button>
+          <button type="button" class="orbit-account-btn" id="orbitAccountBtn">Sign in</button>
+        </div>
+        <form class="orbit-auth" id="orbitAuthForm" novalidate hidden aria-label="Sign in to AKRA">
+          <div class="orbit-auth-wrap">
+            <div class="orbit-auth-card" id="orbitAuthCard">
+              <div class="orbit-auth-rows" id="orbitAuthRows"></div>
+              <p class="orbit-auth-error" id="orbitAuthError" role="alert"></p>
+            </div>
+            <div class="orbit-auth-notch" id="orbitAuthNotch">
+              <svg class="orbit-auth-notch-curve left" viewBox="0 0 16 16" aria-hidden="true">
+                <path class="fill" d="M 0 0 C 8.837 0 16 7.163 16 16 V 0 H 0 Z" />
+                <path class="line" d="M 0 0 C 8.837 0 16 7.163 16 16" />
+              </svg>
+              <svg class="orbit-auth-notch-curve right" viewBox="0 0 16 16" aria-hidden="true">
+                <path class="fill" d="M 0 16 C 0 7.163 7.163 0 16 0 H 0 V 16 Z" />
+                <path class="line" d="M 0 16 C 0 7.163 7.163 0 16 0" />
+              </svg>
+              <button type="submit" class="orbit-auth-continue" id="orbitAuthGo">Continue</button>
+            </div>
+          </div>
+          <button type="button" class="orbit-auth-cancel" id="orbitAuthCancel" hidden>Cancel</button>
+        </form>
+        <div class="orbit-access" id="orbitAccess" hidden>
+          <button type="button" class="orbit-access-toggle" id="orbitAccessToggle">
+            <span class="orbit-access-glyph" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M16 5.2a3 3 0 0 1 0 5.6"/><path d="M17.5 14.2a5 5 0 0 1 3 4.8"/></svg>
+            </span>
+            <span>People</span>
+            <span class="orbit-access-count" id="orbitAccessCount">0</span>
+            <svg class="orbit-access-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="orbit-access-body" id="orbitAccessBody" hidden>
+            <div class="orbit-access-meta" id="orbitAccessMeta">Loading people…</div>
+            <div class="orbit-access-list" id="orbitAccessList"></div>
+            <div class="orbit-access-foot">
+              <span id="orbitAccessSheet">Sheet: not connected</span>
+              <button type="button" id="orbitAccessSync">Sync now</button>
+            </div>
+            <p class="orbit-access-error" id="orbitAccessError"></p>
+          </div>
+        </div>
+        <div class="orbit-head"><strong>Board</strong><span id="orbitHeadMeta">100% view</span></div>
+        <div class="orbit-grid">
+          <div class="orbit-viewer">
+            <div class="orbit-mapwrap" id="orbitMapWrap">
+              <img id="orbitMap" alt="Board map" draggable="false" />
+              <div class="orbit-mapempty" id="orbitMapEmpty">No objects yet</div>
+            </div>
+            <div class="orbit-nav">
+              <button type="button" data-o="zoom-out" title="Zoom out">−</button>
+              <button type="button" data-o="zoom-reset" id="orbitZoom" title="Reset to 100%">100%</button>
+              <button type="button" data-o="zoom-in" title="Zoom in">+</button>
+              <span class="grow"></span>
+              <button type="button" data-o="fit" title="Fit everything">Fit</button>
+            </div>
+          </div>
+          <div class="orbit-side">
+            <div class="orbit-actions">
+              <button type="button" class="orbit-act" data-o="view-lock" id="orbitViewLock" title="Lock the view">${ICONS.view}<span>View lock</span></button>
+              <button type="button" class="orbit-act" data-o="move-lock" id="orbitMoveLock" title="Lock widget movement">${ICONS.move}<span>Move lock</span></button>
+              <button type="button" class="orbit-act wide" data-o="new-widget" title="Create a widget">${ICONS.plus}<span>New widget</span></button>
+            </div>
+            <div class="orbit-devices" id="orbitDevices">
+              <button type="button" class="orbit-act wide orbit-devices-toggle" id="orbitDevicesToggle" aria-expanded="false" aria-controls="orbitDevicesMenu" title="Open device options">
+                📱<span>Virtual devices</span>
+                <svg class="orbit-devices-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div class="orbit-devices-menu" id="orbitDevicesMenu" hidden role="menu">
+                <button type="button" role="menuitem" data-o="virtual-devices" title="Open Virtual devices simulators">🖥<span>Virtual devices</span></button>
+                <button type="button" role="menuitem" data-o="live-screen" title="Start the live screen and grant screen access">👁<span>Live screen</span></button>
+                <button type="button" role="menuitem" data-sim="duorex" title="Start the iPhone Duo simulator">📱<span>iPhone Duo</span></button>
+                <button type="button" role="menuitem" data-sim="terminal-phone" title="Start the iPhone simulator">📲<span>iPhone</span></button>
+                <button type="button" role="menuitem" data-sim="terminal-mac" title="Start the macOS VM">🖥<span>macOS VM</span></button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <button type="button" class="orbit-update" id="updateBtn" hidden>
+          <span class="orbit-update-dot"></span>
+          <span class="orbit-update-text"><strong>Update ready</strong><span id="updateNote">A newer AKRA build is available</span></span>
+          <span class="orbit-update-cta" id="updateCta">Restart &amp; update</span>
+        </button>`;
+      mount.appendChild(wrap);
+      mapSrc = '';
+
+      wrap.addEventListener('click', (event) => {
+        const devToggle = event.target.closest('#orbitDevicesToggle');
+        if (devToggle) {
+          event.preventDefault();
+          event.stopPropagation();
+          setDevicesOpen(!STATE.devicesOpen);
+          return;
+        }
+        if (STATE.devicesOpen && !event.target.closest('#orbitDevices')) {
+          setDevicesOpen(false);
+        }
+        if (event.target.closest('#orbitDevicesMenu')) {
+          setDevicesOpen(false);
+        }
+        const updateBtn = event.target.closest('#updateBtn');
+        if (updateBtn) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (STATE.updateBusy) return;
+          STATE.updateBusy = true;
+          renderUpdate();
+          post({ type: 'tb-update-apply' });
+          return;
+        }
+        const simBtn = event.target.closest('[data-sim]');
+        if (simBtn) {
+          event.preventDefault();
+          event.stopPropagation();
+          const provider = simBtn.getAttribute('data-sim');
+          simBtn.classList.add('busy');
+          const txt = simBtn.querySelector('span');
+          if (txt) txt.textContent = 'Starting…';
+          post({ type: 'tb-start-sim', provider });
+          setTimeout(() => {
+            if (simBtn.classList.contains('busy')) {
+              simBtn.classList.remove('busy');
+              const s = SIMS.find((x) => x.provider === provider);
+              const t = simBtn.querySelector('span');
+              if (t && s) t.textContent = s.label;
+            }
+          }, 12000);
+          return;
+        }
+        const accessBtn = event.target.closest('[data-access]');
+        if (accessBtn) {
+          event.preventDefault();
+          event.stopPropagation();
+          const status = accessBtn.dataset.access === 'restore' ? 'active' : 'revoked';
+          accessBtn.disabled = true;
+          accessBtn.textContent = status === 'revoked' ? 'Revoking…' : 'Restoring…';
+          STATE.accessLoading = true;
+          STATE.accessError = '';
+          renderAccess();
+          post({ type: 'tb-access-status', key: accessBtn.dataset.key, status });
+          return;
+        }
+        const btn = event.target.closest('[data-o]');
+        if (!btn) return;
+        event.preventDefault();
+        event.stopPropagation();
+        post({ type: 'tb-control', action: btn.dataset.o });
+      });
+
+      const accountBtn = wrap.querySelector('#orbitAccountBtn');
+      if (accountBtn) {
+        accountBtn.addEventListener('click', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          openAuthForm();
+        });
+      }
+      const authCancel = wrap.querySelector('#orbitAuthCancel');
+      if (authCancel) {
+        authCancel.addEventListener('click', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          closeAuthForm();
+        });
+      }
+      const authForm = wrap.querySelector('#orbitAuthForm');
+      if (authForm) {
+        authForm.addEventListener('submit', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          submitAuth();
+        });
+      }
+
+      const accessToggle = wrap.querySelector('#orbitAccessToggle');
+      if (accessToggle) {
+        accessToggle.addEventListener('click', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          STATE.accessOpen = !STATE.accessOpen;
+          if (STATE.accessOpen) {
+            STATE.accessLoading = true;
+            post({ type: 'tb-access-list' });
+          }
+          renderAccess();
+          normalizeDrawer();
+        });
+      }
+      const accessSync = wrap.querySelector('#orbitAccessSync');
+      if (accessSync) {
+        accessSync.addEventListener('click', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          STATE.accessLoading = true;
+          STATE.accessError = '';
+          renderAccess();
+          post({ type: 'tb-access-sync' });
+        });
+      }
+
+      const img = wrap.querySelector('#orbitMap');
+      if (img) {
+        const sendMap = (event) => {
+          const rect = img.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          post({
+            type: 'tb-map',
+            nx: Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)),
+            ny: Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height)),
+          });
+        };
+        img.addEventListener('pointerdown', (event) => {
+          if (event.button !== 0) return;
+          mapDragging = true;
+          img.classList.add('dragging');
+          try { img.setPointerCapture(event.pointerId); } catch (_) {}
+          sendMap(event);
+          event.preventDefault();
+          event.stopPropagation();
+        });
+        img.addEventListener('pointermove', (event) => {
+          if (!mapDragging) return;
+          sendMap(event);
+          event.preventDefault();
+        });
+        const endMap = (event) => {
+          mapDragging = false;
+          img.classList.remove('dragging');
+          try { img.releasePointerCapture(event.pointerId); } catch (_) {}
+        };
+        img.addEventListener('pointerup', endMap);
+        img.addEventListener('pointercancel', endMap);
+        img.addEventListener('error', () => {
+          img.style.display = 'none';
+          img.removeAttribute('src');
+          mapSrc = STATE.map;
+          const empty = document.getElementById('orbitMapEmpty');
+          if (empty) empty.style.display = '';
+        });
+      }
+      wireAuthRows();
+      renderAuthRows();
+      normalizeDrawer();
+      renderAccount();
+      [40, 140, 320].forEach((delay) => setTimeout(normalizeDrawer, delay));
+    } finally {
+      injecting = false;
+    }
+  }
+
+  /* ---------------- multi-contact sign-in (notched bar) ---------------- */
+  const AUTH_COUNTRY_CODES = [
+    '+1', '+7', '+20', '+27', '+31', '+32', '+33', '+34', '+39', '+41', '+43', '+44',
+    '+45', '+46', '+47', '+48', '+49', '+52', '+54', '+55', '+60', '+61', '+62', '+63',
+    '+64', '+65', '+66', '+81', '+82', '+84', '+86', '+90', '+91', '+92', '+94', '+98',
+    '+212', '+213', '+216', '+218', '+220', '+221', '+234', '+254', '+255', '+256',
+    '+260', '+263', '+264', '+265', '+266', '+267', '+268', '+269', '+351', '+352',
+    '+353', '+354', '+355', '+356', '+357', '+358', '+359', '+370', '+371', '+372',
+    '+373', '+374', '+375', '+376', '+377', '+378', '+380', '+381', '+382', '+385',
+    '+386', '+387', '+389', '+420', '+421', '+423', '+852', '+853', '+855', '+856',
+    '+880', '+886', '+960', '+961', '+962', '+963', '+964', '+965', '+966', '+967',
+    '+968', '+970', '+971', '+972', '+973', '+974', '+975', '+976', '+977', '+992',
+    '+993', '+994', '+995', '+996', '+998',
+  ];
+  const AUTH_SOCIAL = [
+    {
+      id: 'Insta', label: 'Instagram',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="0.6" fill="currentColor" stroke="none"/></svg>',
+    },
+    {
+      id: 'X', label: 'X',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l16 16"/><path d="M20 4L4 20"/></svg>',
+    },
+    {
+      id: 'Telegram', label: 'Telegram',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 3.5 2.8 10.6l5.2 1.9 1.9 5.4 2.9-3.6 4.3 3.1 4.4-13.9z"/><path d="m8 12.5 9.5-6.4"/></svg>',
+    },
+    {
+      id: 'Other', label: 'Other social',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg>',
+    },
+  ];
+  const AUTH_ICON_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+  const AUTH_ICON_X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+
+  function authEsc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, (char) => (
+      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]
+    ));
+  }
+
+  function newAuthEntry(channel, socialPlatform) {
+    STATE.authSeq += 1;
+    return {
+      id: 'entry-' + Date.now().toString(36) + '-' + STATE.authSeq,
+      channel: channel || 'Email',
+      value: '',
+      countryCode: '+1',
+      socialPlatform: socialPlatform || 'Insta',
+    };
+  }
+
+  function resetAuthEntries() {
+    STATE.authEntries = [newAuthEntry('Email')];
+    STATE.authError = '';
+  }
+
+  function authEntryById(id) {
+    return STATE.authEntries.find((entry) => entry.id === id) || null;
+  }
+
+  function authUpdateEntry(id, patch) {
+    const entry = authEntryById(id);
+    if (!entry) return;
+    Object.assign(entry, patch);
+  }
+
+  function authEntryIdentifier(entry) {
+    const value = String(entry.value || '').trim();
+    if (!value) return '';
+    if (entry.channel === 'Email') return value;
+    if (entry.channel === 'WhatsApp' || entry.channel === 'Phone') {
+      return entry.countryCode + value.replace(/\D/g, '');
+    }
+    if (entry.channel === 'Social') {
+      const handle = value.replace(/^@+/, '');
+      if (entry.socialPlatform === 'Insta') return 'instagram:' + handle;
+      if (entry.socialPlatform === 'X') return 'x:' + handle;
+      return '@' + handle;
+    }
+    return '';
+  }
+
+  function validateAuthEntry(entry) {
+    const value = String(entry.value || '').trim();
+    if (!value) {
+      return 'Enter ' + (entry.channel === 'Social' ? 'social username' : entry.channel.toLowerCase()) + '.';
+    }
+    if (entry.channel === 'Email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+      return 'Enter a valid email address.';
+    }
+    if ((entry.channel === 'WhatsApp' || entry.channel === 'Phone') && value.replace(/\D/g, '').length < 5) {
+      return 'Enter a valid ' + entry.channel.toLowerCase() + ' number.';
+    }
+    if (entry.channel === 'Social' && value.replace(/^@/, '').length < 2) {
+      return 'Enter a valid social handle.';
+    }
+    if (entry.channel === 'Name' && value.length < 2) {
+      return 'Enter a full name.';
+    }
+    return null;
+  }
+
+  function renderAuthRows(focusId) {
+    const host = document.getElementById('orbitAuthRows');
+    if (!host) return;
+    if (!STATE.authEntries.length) resetAuthEntries();
+    host.innerHTML = STATE.authEntries.map((entry, index) => {
+      const phone = entry.channel === 'WhatsApp' || entry.channel === 'Phone';
+      const social = entry.channel === 'Social';
+      const placeholder = entry.channel === 'Email' ? 'you@domain.com'
+        : entry.channel === 'WhatsApp' ? 'WhatsApp number...'
+        : entry.channel === 'Phone' ? 'Phone number...'
+        : entry.channel === 'Name' ? 'Full name...'
+        : entry.socialPlatform + ' @handle...';
+      return '<div class="orbit-auth-row" data-entry="' + authEsc(entry.id) + '">' +
+        '<select class="orbit-auth-channel" data-role="channel" aria-label="Contact channel">' +
+          '<option value="Email"' + (entry.channel === 'Email' ? ' selected' : '') + '>Email</option>' +
+          '<option value="WhatsApp"' + (entry.channel === 'WhatsApp' ? ' selected' : '') + '>WA</option>' +
+          '<option value="Phone"' + (entry.channel === 'Phone' ? ' selected' : '') + '>Tel</option>' +
+          '<option value="Social"' + (entry.channel === 'Social' ? ' selected' : '') + '>Social</option>' +
+          '<option value="Name"' + (entry.channel === 'Name' ? ' selected' : '') + '>Name</option>' +
+        '</select>' +
+        (phone
+          ? '<select class="orbit-auth-cc" data-role="cc" aria-label="Country code">' +
+              AUTH_COUNTRY_CODES.map((code) => '<option value="' + code + '"' + (entry.countryCode === code ? ' selected' : '') + '>' + code + '</option>').join('') +
+            '</select>'
+          : '') +
+        (social
+          ? '<div class="orbit-auth-social" role="group" aria-label="Social platform">' +
+              AUTH_SOCIAL.map((platform) => '<button type="button" data-role="platform" data-platform="' + platform.id + '" title="' + platform.label + '" aria-label="' + platform.label + '" aria-pressed="' + (entry.socialPlatform === platform.id) + '" class="' + (entry.socialPlatform === platform.id ? 'on' : '') + '">' + platform.icon + '</button>').join('') +
+            '</div>'
+          : '') +
+        '<input class="orbit-auth-input" data-role="value" type="' + (entry.channel === 'Email' ? 'email' : 'text') + '" value="' + authEsc(entry.value) + '" placeholder="' + authEsc(placeholder) + '" autocomplete="' + (index === 0 ? 'username' : 'off') + '" spellcheck="false" />' +
+        (STATE.authEntries.length > 1
+          ? '<button type="button" class="orbit-auth-remove" data-role="remove" aria-label="Remove ' + authEsc(entry.channel) + ' entry" title="Remove">' + AUTH_ICON_X + '</button>'
+          : '') +
+        (index === 0
+          ? '<button type="button" class="orbit-auth-add" data-role="add" title="Add another email, phone, WhatsApp, or social">' + AUTH_ICON_PLUS + '<span>Add</span></button>'
+          : '') +
+      '</div>';
+    }).join('');
+    if (focusId) {
+      requestAnimationFrame(() => {
+        const input = host.querySelector('[data-entry="' + focusId + '"] [data-role="value"]');
+        if (!input) return;
+        input.focus();
+        const length = input.value.length;
+        try { input.setSelectionRange(length, length); } catch (_) {}
+      });
+    }
+  }
+
+  function renderAuthDisplay() {
+    const error = document.getElementById('orbitAuthError');
+    const card = document.getElementById('orbitAuthCard');
+    const notch = document.getElementById('orbitAuthNotch');
+    const go = document.getElementById('orbitAuthGo');
+    const cancel = document.getElementById('orbitAuthCancel');
+    if (error) {
+      error.textContent = STATE.authError || '';
+      error.classList.toggle('on', !!STATE.authError);
+    }
+    if (card) card.classList.toggle('has-error', !!STATE.authError);
+    if (notch) notch.classList.toggle('has-error', !!STATE.authError);
+    if (go) {
+      go.disabled = STATE.authBusy;
+      go.textContent = STATE.authBusy ? 'Signing in…' : 'Continue';
+    }
+    if (cancel) cancel.hidden = !STATE.account;
+  }
+
+  function wireAuthRows() {
+    const host = document.getElementById('orbitAuthRows');
+    if (!host || host.dataset.wired === '1') return;
+    host.dataset.wired = '1';
+
+    host.addEventListener('change', (event) => {
+      const row = event.target.closest('[data-entry]');
+      if (!row) return;
+      const id = row.getAttribute('data-entry');
+      const entry = authEntryById(id);
+      if (!entry) return;
+      if (event.target.matches('[data-role="channel"]')) {
+        authUpdateEntry(id, { channel: event.target.value, value: '' });
+        STATE.authError = '';
+        renderAuthRows(id);
+        renderAuthDisplay();
+        normalizeDrawer();
+        return;
+      }
+      if (event.target.matches('[data-role="cc"]')) {
+        authUpdateEntry(id, { countryCode: event.target.value });
+        STATE.authError = '';
+        renderAuthDisplay();
+      }
+    });
+
+    host.addEventListener('input', (event) => {
+      if (!event.target.matches('[data-role="value"]')) return;
+      const row = event.target.closest('[data-entry]');
+      if (!row) return;
+      const entry = authEntryById(row.getAttribute('data-entry'));
+      if (!entry) return;
+      const value = event.target.value;
+      entry.value = (entry.channel === 'WhatsApp' || entry.channel === 'Phone')
+        ? (/^[0-9\s+-]*$/.test(value) ? value : entry.value)
+        : value;
+      if (event.target.value !== entry.value) event.target.value = entry.value;
+      if (STATE.authError) {
+        STATE.authError = '';
+        renderAuthDisplay();
+      }
+    });
+
+    host.addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-role]');
+      if (!button) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const row = button.closest('[data-entry]');
+      if (!row) return;
+      const id = row.getAttribute('data-entry');
+      const entry = authEntryById(id);
+      if (!entry) return;
+      const role = button.getAttribute('data-role');
+
+      if (role === 'platform') {
+        authUpdateEntry(id, { socialPlatform: button.getAttribute('data-platform') || 'Insta' });
+        STATE.authError = '';
+        renderAuthRows(id);
+        renderAuthDisplay();
+        normalizeDrawer();
+        return;
+      }
+      if (role === 'remove') {
+        if (STATE.authEntries.length <= 1) return;
+        STATE.authEntries = STATE.authEntries.filter((item) => item.id !== id);
+        STATE.authError = '';
+        renderAuthRows(STATE.authEntries[0] && STATE.authEntries[0].id);
+        renderAuthDisplay();
+        normalizeDrawer();
+        return;
+      }
+      if (role === 'add') {
+        const targetChannel = STATE.authEntries[STATE.authEntries.length - 1]
+          ? STATE.authEntries[STATE.authEntries.length - 1].channel
+          : 'Email';
+        const nextSocial = targetChannel === 'Social' &&
+          STATE.authEntries.some((item) => item.channel === 'Social' && item.socialPlatform === 'Insta')
+          ? 'X' : 'Insta';
+        const created = newAuthEntry(targetChannel, nextSocial);
+        STATE.authEntries.push(created);
+        STATE.authError = '';
+        renderAuthRows(created.id);
+        renderAuthDisplay();
+        normalizeDrawer();
+      }
+    });
+  }
+
+  function renderAccount() {
+    const account = STATE.account;
+    const row = document.getElementById('orbitAccount');
+    const form = document.getElementById('orbitAuthForm');
+    const showForm = STATE.authForm || !account;
+    if (row) row.hidden = showForm;
+    if (form) form.hidden = !showForm;
+
+    if (showForm) {
+      if (!STATE.authEntries.length) resetAuthEntries();
+      renderAuthDisplay();
+      renderAccess();
+      return;
+    }
+
+    const name = document.getElementById('orbitAccountName');
+    const identifier = document.getElementById('orbitAccountId');
+    const avatar = document.getElementById('orbitAvatar');
+    const button = document.getElementById('orbitAccountBtn');
+    if (name) name.textContent = account && account.name ? account.name : 'Sign in to AKRA';
+    if (identifier) identifier.textContent = account && account.identifier ? account.identifier : 'One account for every widget';
+    if (avatar) {
+      const label = account && account.name ? String(account.name).trim() : 'A';
+      avatar.textContent = (label[0] || 'A').toUpperCase();
+      avatar.style.background = account ? '#d9ff6a' : 'rgba(255,255,255,0.16)';
+      avatar.style.color = account ? '#16180f' : 'rgba(255,255,255,0.72)';
+    }
+    if (button) button.textContent = account ? 'Switch' : 'Sign in';
+    const signOut = document.getElementById('orbitSignOut');
+    if (signOut) signOut.hidden = !account;
+    renderAccess();
+  }
+
+  function setDevicesOpen(open) {
+    STATE.devicesOpen = !!open;
+    const menu = document.getElementById('orbitDevicesMenu');
+    const toggle = document.getElementById('orbitDevicesToggle');
+    if (menu) menu.hidden = !STATE.devicesOpen;
+    if (toggle) {
+      toggle.classList.toggle('open', STATE.devicesOpen);
+      toggle.setAttribute('aria-expanded', STATE.devicesOpen ? 'true' : 'false');
+    }
+    if (typeof normalizeDrawer === 'function') normalizeDrawer();
+  }
+
+  function renderAccess() {
+    const account = STATE.account;
+    const host = document.getElementById('orbitAccess');
+    if (!host) return;
+    const isOwner = !!(account && account.role === 'owner');
+    host.hidden = !isOwner;
+    if (!isOwner) {
+      STATE.accessOpen = false;
+      return;
+    }
+    host.classList.toggle('open', STATE.accessOpen);
+    const body = document.getElementById('orbitAccessBody');
+    if (body) body.hidden = !STATE.accessOpen;
+
+    const data = STATE.access;
+    const users = data && Array.isArray(data.users) ? data.users : [];
+    const active = users.filter((u) => u.status !== 'revoked').length;
+    const count = document.getElementById('orbitAccessCount');
+    if (count) {
+      count.textContent = data ? String(users.length) : '';
+      count.hidden = !data;
+    }
+    const meta = document.getElementById('orbitAccessMeta');
+    if (meta) {
+      meta.textContent = !data
+        ? (STATE.accessLoading ? 'Loading people…' : 'Open to load people')
+        : `${users.length} account${users.length === 1 ? '' : 's'} · ${active} active`;
+    }
+
+    const list = document.getElementById('orbitAccessList');
+    if (list && data) {
+      list.innerHTML = '';
+      users.forEach((user) => {
+        const row = document.createElement('div');
+        row.className = 'orbit-person' + (user.status === 'revoked' ? ' revoked' : '');
+        const dot = document.createElement('span');
+        dot.className = 'orbit-person-dot';
+        const text = document.createElement('div');
+        text.className = 'orbit-person-text';
+        const name = document.createElement('strong');
+        name.textContent = user.name || 'AKRA User';
+        const detail = document.createElement('span');
+        detail.textContent = (user.identifier || '') +
+          (user.signIns ? ' · ' + user.signIns + ' sign-in' + (user.signIns === 1 ? '' : 's') : '') +
+          (user.status === 'revoked' ? ' · revoked' : '');
+        text.appendChild(name);
+        text.appendChild(detail);
+        row.appendChild(dot);
+        row.appendChild(text);
+        if (user.role === 'owner') {
+          const role = document.createElement('span');
+          role.className = 'orbit-person-role';
+          role.textContent = 'Owner';
+          row.appendChild(role);
+        } else {
+          const action = document.createElement('button');
+          action.type = 'button';
+          action.dataset.access = user.status === 'revoked' ? 'restore' : 'revoke';
+          action.dataset.key = user.key;
+          action.textContent = user.status === 'revoked' ? 'Restore' : 'Revoke';
+          if (user.status !== 'revoked') action.className = 'danger';
+          row.appendChild(action);
+        }
+        list.appendChild(row);
+      });
+      if (!users.length) {
+        const empty = document.createElement('div');
+        empty.className = 'orbit-access-meta';
+        empty.textContent = 'No accounts recorded yet.';
+        list.appendChild(empty);
+      }
+    }
+
+    const sheet = data && data.sheet;
+    const sheetEl = document.getElementById('orbitAccessSheet');
+    if (sheetEl) {
+      if (!sheet) {
+        sheetEl.textContent = 'Sheet: checking…';
+      } else if (!sheet.configured) {
+        sheetEl.textContent = 'Sheet: not connected · ' + (sheet.pending || 0) + ' queued';
+      } else {
+        const when = sheet.lastAt ? new Date(sheet.lastAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'not yet';
+        sheetEl.textContent = 'Sheet: connected · ' + (sheet.pending || 0) + ' queued · ' + when;
+      }
+    }
+    const sync = document.getElementById('orbitAccessSync');
+    if (sync) {
+      sync.disabled = !!STATE.accessLoading;
+      sync.textContent = STATE.accessLoading ? 'Syncing…' : 'Sync now';
+    }
+    const error = document.getElementById('orbitAccessError');
+    if (error) error.textContent = STATE.accessError || '';
+  }
+
+  function openAuthForm() {
+    STATE.authForm = true;
+    STATE.authBusy = false;
+    resetAuthEntries();
+    renderAuthRows(STATE.authEntries[0].id);
+    renderAccount();
+    normalizeDrawer();
+    setTimeout(() => {
+      const field = document.querySelector('#orbitAuthRows [data-role="value"]');
+      if (field) field.focus();
+    }, 80);
+  }
+
+  function closeAuthForm() {
+    if (!STATE.account) return;
+    STATE.authForm = false;
+    STATE.authError = '';
+    renderAccount();
+    normalizeDrawer();
+  }
+
+  function submitAuth() {
+    if (!STATE.authEntries.length) resetAuthEntries();
+    for (const entry of STATE.authEntries) {
+      const error = validateAuthEntry(entry);
+      if (error) {
+        STATE.authError = error;
+        renderAuthDisplay();
+        normalizeDrawer();
+        return;
+      }
+    }
+    // The first non-name entry becomes the account identity. Name entries
+    // contribute the display name but cannot identify an account on their own.
+    const primary = STATE.authEntries.find((entry) => entry.channel !== 'Name');
+    if (!primary) {
+      STATE.authError = 'Add an email, phone number, or social handle.';
+      renderAuthDisplay();
+      normalizeDrawer();
+      return;
+    }
+    const identifier = authEntryIdentifier(primary);
+    if (!identifier) {
+      STATE.authError = 'Add a valid contact to continue.';
+      renderAuthDisplay();
+      normalizeDrawer();
+      return;
+    }
+    const nameEntry = STATE.authEntries.find((entry) => entry.channel === 'Name' && entry.value.trim());
+    STATE.authBusy = true;
+    STATE.authError = '';
+    renderAuthDisplay();
+    normalizeDrawer();
+    post({
+      type: 'tb-auth-submit',
+      identifier,
+      name: nameEntry ? nameEntry.value.trim() : '',
+      primaryChannel: primary.channel,
+      contacts: STATE.authEntries.map((entry) => ({
+        channel: entry.channel,
+        value: entry.value.trim(),
+        countryCode: entry.countryCode,
+        socialPlatform: entry.socialPlatform,
+      })),
+    });
+  }
+
+  function renderUpdate() {
+    const button = document.getElementById('updateBtn');
+    if (!button) return;
+    const update = STATE.update;
+    const pending = !!(update && update.pending);
+    button.hidden = !pending;
+    button.classList.toggle('busy', STATE.updateBusy);
+    const note = document.getElementById('updateNote');
+    const cta = document.getElementById('updateCta');
+    if (pending && note) note.textContent = 'Version ' + (update.nextVersion || 'new') + ' · one click to restart';
+    if (cta) cta.textContent = STATE.updateBusy ? 'Updating…' : 'Restart & update';
+  }
+
+  function renderState() {
+    const zoom = document.getElementById('orbitZoom');
+    const headMeta = document.getElementById('orbitHeadMeta');
+    const viewLock = document.getElementById('orbitViewLock');
+    const moveLock = document.getElementById('orbitMoveLock');
+    const map = document.getElementById('orbitMap');
+    const empty = document.getElementById('orbitMapEmpty');
+
+    if (zoom) zoom.textContent = Math.round(STATE.zoom) + '%';
+    if (headMeta) {
+      headMeta.textContent = Math.round(STATE.zoom) + '% view' +
+        (STATE.layoutLocked ? ' · locked' : '') +
+        (STATE.hidden ? ' · ' + STATE.hidden + ' hidden' : '');
+    }
+    if (viewLock) {
+      viewLock.classList.toggle('on', STATE.zoomLocked);
+      const label = viewLock.querySelector('span');
+      if (label) label.textContent = STATE.zoomLocked ? 'View locked' : 'View lock';
+    }
+    if (moveLock) {
+      moveLock.classList.toggle('on', STATE.layoutLocked);
+      const label = moveLock.querySelector('span');
+      if (label) label.textContent = STATE.layoutLocked ? 'Move locked' : 'Move lock';
+    }
+    if (map) {
+      const validMap = typeof STATE.map === 'string' && STATE.map.indexOf('data:image') === 0 && STATE.map.length > 64;
+      if (validMap) {
+        if (STATE.map !== mapSrc || !map.getAttribute('src')) {
+          mapSrc = STATE.map;
+          map.src = STATE.map;
+        }
+        map.style.display = '';
+        if (empty) empty.style.display = 'none';
+      } else {
+        map.style.display = 'none';
+        if (empty) empty.style.display = '';
+      }
+    }
+    renderAccount();
+    renderUpdate();
+  }
+
+  window.addEventListener('message', (event) => {
+    const d = event.data;
+    if (d && d.type === 'tb-limit') {
+      STATE.limit = Number(d.max) || 0;
+      normalizeDrawer();
+      return;
+    }
+    if (d && d.type === 'tb-running') {
+      STATE.running = !!d.running;
+      updateStopState();
+      return;
+    }
+    if (d && d.type === 'tb-sim-state') {
+      markSim(String(d.provider || ''), String(d.state || 'idle'));
+      return;
+    }
+    if (d && d.type === 'tb-attachment') {
+      const incoming = Array.isArray(d.files) ? d.files : [];
+      if (incoming.length) {
+        attachments = attachments.concat(incoming);
+        renderAttachments();
+      }
+      return;
+    }
+    if (d && d.type === 'update-status') {
+      STATE.update = d.update || null;
+      STATE.updateBusy = !!d.busy;
+      renderUpdate();
+      return;
+    }
+    if (d && d.type === 'tb-open-drawer') {
+      if (d.auth) STATE.authForm = true;
+      const opened = openDrawer();
+      renderAccount();
+      if (!opened) setTimeout(() => { openDrawer(); renderAccount(); normalizeDrawer(); }, 180);
+      if (d.auth) setTimeout(() => { renderAccount(); normalizeDrawer(); }, 260);
+      return;
+    }
+    if (d && d.type === 'access-list') {
+      STATE.accessLoading = false;
+      STATE.accessError = d.ok === false ? String(d.error || 'Could not load people.') : '';
+      if (d.ok !== false) {
+        STATE.access = {
+          owner: d.owner || null,
+          users: Array.isArray(d.users) ? d.users : [],
+          sheet: d.sheet || null,
+        };
+      }
+      renderAccess();
+      normalizeDrawer();
+      return;
+    }
+    if (d && d.type === 'access-error') {
+      STATE.accessLoading = false;
+      STATE.accessError = String(d.error || 'Could not update access.');
+      renderAccess();
+      return;
+    }
+    if (d && d.type === 'auth-result') {
+      STATE.authBusy = false;
+      if (d.ok) {
+        STATE.authForm = false;
+        STATE.authError = '';
+        resetAuthEntries();
+        renderAuthRows();
+      } else {
+        STATE.authError = String(d.error || 'Could not sign in. Try again.');
+      }
+      renderAccount();
+      normalizeDrawer();
+      return;
+    }
+    if (!d || d.type !== 'orbit-state') return;
+    if (typeof d.rakazo === 'boolean') STATE.rakazo = d.rakazo;
+    if (typeof d.zoom === 'number') STATE.zoom = d.zoom;
+    STATE.zoomLocked = !!d.zoomLocked;
+    STATE.layoutLocked = !!d.layoutLocked;
+    STATE.hidden = Number(d.hidden) || 0;
+    STATE.map = typeof d.map === 'string' ? d.map : '';
+    if (d.account !== undefined) {
+      const previousKey = STATE.account && STATE.account.key;
+      const nextKey = d.account && d.account.key;
+      STATE.account = d.account || null;
+      STATE.authBusy = false;
+      if (STATE.account) {
+        // A routine orbit-state broadcast must not close the "Switch account"
+        // form. Only reset it when the signed-in identity actually changes.
+        if (!previousKey || previousKey !== nextKey) {
+          STATE.authForm = false;
+          STATE.authError = '';
+        }
+      } else {
+        STATE.authForm = true;
+        STATE.access = null;
+        STATE.accessOpen = false;
+      }
+    }
+    renderState();
+  });
+
+  /* The column (drawer + prompt row) is the content the host window must
+     reveal. #root itself is full-height, so it can't be used for reporting. */
+  function barHeightNode() {
+    const root = document.getElementById('root');
+    return root ? root.firstElementChild : null;
+  }
+
+  const sizeObserver = typeof ResizeObserver === 'function'
+    ? new ResizeObserver(() => {
+        const node = barHeightNode();
+        if (!node) return;
+        const height = Math.ceil(node.getBoundingClientRect().height);
+        if (height > 0 && Math.abs(height - lastHeight) > 1) {
+          lastHeight = height;
+          post({ type: 'tb-height', height });
+        }
+      })
+    : null;
+
+  function reportHeight() {
+    const node = barHeightNode();
+    if (!node) return;
+    const height = Math.ceil(node.getBoundingClientRect().height);
+    if (height > 0 && Math.abs(height - lastHeight) > 1) {
+      lastHeight = height;
+      post({ type: 'tb-height', height });
+    }
+  }
+
+  let tickCount = 0;
+  function playDrawerAnimation(open) {
+    const wrap = document.getElementById('orbitDrawer');
+    if (!wrap) return;
+    // Restart the animation on every open/close transition.
+    wrap.classList.remove('orbit-drawer-in', 'orbit-drawer-out');
+    void wrap.offsetWidth;
+    wrap.classList.add(open ? 'orbit-drawer-in' : 'orbit-drawer-out');
+  }
+  function tick() {
+    ensureControls();
+    ensureBarActions();
+    updateStopState();
+    updateBarPlaceholder();
+    updateSendState();
+    normalizeDrawer();
+    reportHeight();
+    const open = drawerIsOpen();
+    if (open !== lastOpen) {
+      lastOpen = open;
+      playDrawerAnimation(open);
+      post({ type: 'tb-drawer', open });
+      if (open) post({ type: 'tb-update-check' });
+      if (!open) {
+        // If the exit animation is interrupted (or the window is not visible),
+        // make sure the host iframe can shrink back to the bare bar.
+        setTimeout(() => {
+          if (drawerIsOpen()) return;
+          const drawer = findDrawer();
+          if (!drawer) return;
+          drawer.style.height = '0px';
+          drawer.style.opacity = '0';
+          drawer.style.transform = 'translateY(20px) scale(0.85)';
+        }, 320);
+      }
+    }
+    // Ask the canvas for zoom, lock and minimap state a few times
+    // per second, but not on every layout tick.
+    if (open && (tickCount += 1) % 2 === 0) post({ type: 'tb-state-request' });
+  }
+
+  function start() {
+    ensureControls();
+    if (sizeObserver) {
+      const node = barHeightNode();
+      if (node) sizeObserver.observe(node);
+    }
+    reportHeight();
+    if (document.body && typeof MutationObserver === 'function') {
+      new MutationObserver(() => ensureControls()).observe(document.body, { childList: true, subtree: true });
+    }
+    setInterval(tick, 400);
+    tick();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start);
+  } else {
+    start();
+  }
+
+  // Update checker: the board owns the Electron IPC, so this side only asks
+  // and renders whatever status comes back. A newer build on disk shows the
+  // one-press button; otherwise it stays out of the drawer entirely.
+  function checkUpdate() {
+    post({ type: 'tb-update-check' });
+  }
+  setInterval(checkUpdate, 60000);
+  checkUpdate();
+})();
