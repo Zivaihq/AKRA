@@ -90,6 +90,15 @@
     devicesOpen: false,
     update: null,
     updateBusy: false,
+    settingsOpen: false,
+    app: {
+      sound: true,
+      amber: true,
+      model: 'flash',
+      theme: 'system',
+      canvasBg: 'dots',
+      voice: {},
+    },
   };
   let mapSrc = '';
   let injecting = false;
@@ -782,6 +791,154 @@
       }
     }
 
+    /* Settings: every app preference lives here, so the drawer is the one
+       place to configure the app. The bar's own Settings button/panel is a
+       duplicate of this section and is hidden. */
+    #root button[aria-label="Open settings"],
+    #root button[aria-label="Close settings"] { display: none !important; }
+    .orbit-settings {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .orbit-settings-toggle {
+      width: 100%;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 10px;
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.05);
+      color: rgba(255, 255, 255, 0.86);
+      font: inherit;
+      font-size: 11px;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    .orbit-settings-toggle:hover { background: rgba(255, 255, 255, 0.09); }
+    .orbit-settings-glyph { display: grid; place-items: center; color: rgba(217, 255, 106, 0.8); }
+    .orbit-settings-glyph svg { width: 14px; height: 14px; }
+    .orbit-settings-chev { width: 13px; height: 13px; margin-left: auto; opacity: 0.5; transition: transform 150ms ease; }
+    .orbit-settings.open .orbit-settings-chev { transform: rotate(180deg); }
+    .orbit-settings-body {
+      margin-top: 7px;
+      padding: 2px 2px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .orbit-settings-body[hidden] { display: none !important; }
+    .orbit-set-group {
+      margin: 7px 2px 3px;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.38);
+    }
+    .orbit-set-group:first-child { margin-top: 2px; }
+    .orbit-set-row { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 2px; }
+    .orbit-set-label {
+      flex: 1;
+      min-width: 0;
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.84);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .orbit-seg {
+      display: flex;
+      gap: 1px;
+      padding: 1px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.05);
+    }
+    .orbit-seg button {
+      height: 24px;
+      padding: 0 8px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.62);
+      font: inherit;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .orbit-seg button:hover { color: rgba(255, 255, 255, 0.9); }
+    .orbit-seg button.on { background: #fff; color: #18181b; }
+    .orbit-set-select {
+      max-width: 150px;
+      height: 28px;
+      padding: 0 22px 0 8px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 8px;
+      background-color: rgba(255, 255, 255, 0.06);
+      color: rgba(255, 255, 255, 0.86);
+      font: inherit;
+      font-size: 10.5px;
+      font-weight: 600;
+      appearance: none;
+      cursor: pointer;
+      outline: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23ffffff'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 6px center;
+      background-size: 8px;
+    }
+    .orbit-set-select option { background: #141418; color: #fff; }
+    .orbit-switch {
+      position: relative;
+      flex: 0 0 auto;
+      width: 34px;
+      height: 20px;
+      display: inline-block;
+      cursor: pointer;
+    }
+    .orbit-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+    .orbit-switch span {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      transition: background 150ms ease, border-color 150ms ease;
+    }
+    .orbit-switch span::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.65);
+      transition: transform 150ms ease, background 150ms ease;
+    }
+    .orbit-switch input:checked + span {
+      background: rgba(217, 255, 106, 0.32);
+      border-color: rgba(217, 255, 106, 0.5);
+    }
+    .orbit-switch input:checked + span::after { transform: translateX(14px); background: #d9ff6a; }
+    .orbit-set-actions { display: flex; gap: 6px; margin-top: 6px; }
+    .orbit-set-actions button {
+      flex: 1;
+      height: 30px;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.07);
+      color: rgba(255, 255, 255, 0.8);
+      font: inherit;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .orbit-set-actions button:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+
     @media (max-width: 620px) {
       .orbit-grid { flex-direction: column; }
       .orbit-viewer { width: 100%; flex: 0 0 auto; }
@@ -1217,7 +1374,94 @@
           <span class="orbit-update-dot"></span>
           <span class="orbit-update-text"><strong>Update ready</strong><span id="updateNote">A newer AKRA build is available</span></span>
           <span class="orbit-update-cta" id="updateCta">Restart &amp; update</span>
-        </button>`;
+        </button>
+        <div class="orbit-settings" id="orbitSettings">
+          <button type="button" class="orbit-settings-toggle" id="orbitSettingsToggle" aria-expanded="false" aria-controls="orbitSettingsBody" title="Open app settings">
+            <span class="orbit-settings-glyph" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6h.09A1.7 1.7 0 0 0 10 3.05V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg>
+            </span>
+            <span>App settings</span>
+            <svg class="orbit-settings-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="orbit-settings-body" id="orbitSettingsBody" hidden>
+            <div class="orbit-set-group">Appearance</div>
+            <div class="orbit-set-row">
+              <span class="orbit-set-label">Theme</span>
+              <div class="orbit-seg" data-seg="theme" role="group" aria-label="Theme">
+                <button type="button" data-pref="theme" data-value="light">Light</button>
+                <button type="button" data-pref="theme" data-value="dark">Dark</button>
+                <button type="button" data-pref="theme" data-value="system">Auto</button>
+              </div>
+            </div>
+            <div class="orbit-set-row">
+              <span class="orbit-set-label">Canvas</span>
+              <select class="orbit-set-select" id="orbitPrefCanvas" data-pref="canvasBg" aria-label="Canvas background">
+                <option value="dots">Dots</option>
+                <option value="lines">Lines</option>
+                <option value="plain">Plain</option>
+                <option value="gradient-1">Gradient 1</option>
+                <option value="gradient-2">Gradient 2</option>
+                <option value="gradient-3">Gradient 3</option>
+              </select>
+            </div>
+            <div class="orbit-set-group">Prompt bar</div>
+            <div class="orbit-set-row">
+              <span class="orbit-set-label">Sound feedback</span>
+              <label class="orbit-switch"><input type="checkbox" id="orbitPrefSound" data-pref="sound" aria-label="Sound feedback"><span></span></label>
+            </div>
+            <div class="orbit-set-row">
+              <span class="orbit-set-label">Caret glow</span>
+              <label class="orbit-switch"><input type="checkbox" id="orbitPrefAmber" data-pref="amber" aria-label="Caret glow"><span></span></label>
+            </div>
+            <div class="orbit-set-row">
+              <span class="orbit-set-label">Model engine</span>
+              <div class="orbit-seg" data-seg="model" role="group" aria-label="Model engine">
+                <button type="button" data-pref="model" data-value="flash">Flash</button>
+                <button type="button" data-pref="model" data-value="pro">Pro</button>
+                <button type="button" data-pref="model" data-value="claude">Claude</button>
+              </div>
+            </div>
+            <div class="orbit-set-group">Voice</div>
+            <div class="orbit-set-row">
+              <span class="orbit-set-label">Push to talk</span>
+              <label class="orbit-switch"><input type="checkbox" id="orbitPrefPTT" data-pref="voice.pushToTalk" aria-label="Push to talk"><span></span></label>
+            </div>
+            <div class="orbit-set-row">
+              <span class="orbit-set-label">Auto-send dictation</span>
+              <label class="orbit-switch"><input type="checkbox" id="orbitPrefAutoSend" data-pref="voice.autoSend" aria-label="Auto-send dictation"><span></span></label>
+            </div>
+            <div class="orbit-set-row">
+              <span class="orbit-set-label">Language</span>
+              <select class="orbit-set-select" id="orbitPrefLang" data-pref="voice.language" aria-label="Dictation language">
+                <option value="en-US">English (US)</option>
+                <option value="en-GB">English (UK)</option>
+                <option value="es-ES">Spanish</option>
+                <option value="fr-FR">French</option>
+                <option value="de-DE">German</option>
+                <option value="pt-BR">Portuguese</option>
+                <option value="hi-IN">Hindi</option>
+                <option value="ar-SA">Arabic</option>
+                <option value="zh-CN">Chinese</option>
+                <option value="ja-JP">Japanese</option>
+                <option value="ko-KR">Korean</option>
+                <option value="ru-RU">Russian</option>
+              </select>
+            </div>
+            <div class="orbit-set-row">
+              <span class="orbit-set-label">Transcription</span>
+              <select class="orbit-set-select" id="orbitPrefService" data-pref="voice.transcriptionService" aria-label="Transcription service">
+                <option value="web-speech">Browser</option>
+                <option value="whisper-api">Whisper API</option>
+                <option value="whisper-cpp">Whisper local</option>
+              </select>
+            </div>
+            <div class="orbit-set-group">Workspace</div>
+            <div class="orbit-set-actions">
+              <button type="button" data-pref-action="replay-tour">Replay welcome tour</button>
+              <button type="button" data-pref-action="shortcuts">Keyboard shortcuts</button>
+            </div>
+          </div>
+        </div>`;
       mount.appendChild(wrap);
       mapSrc = '';
 
@@ -1283,6 +1527,37 @@
         event.stopPropagation();
         post({ type: 'tb-control', action: btn.dataset.o });
       });
+
+      const settingsEl = wrap.querySelector('#orbitSettings');
+      if (settingsEl) {
+        settingsEl.addEventListener('click', (event) => {
+          const toggle = event.target.closest('#orbitSettingsToggle');
+          if (toggle) {
+            event.preventDefault();
+            event.stopPropagation();
+            setSettingsOpen(!STATE.settingsOpen);
+            return;
+          }
+          const prefBtn = event.target.closest('button[data-pref]');
+          if (prefBtn) {
+            event.preventDefault();
+            event.stopPropagation();
+            setPref(prefBtn.getAttribute('data-pref'), prefBtn.getAttribute('data-value'));
+            return;
+          }
+          const action = event.target.closest('[data-pref-action]');
+          if (action) {
+            event.preventDefault();
+            event.stopPropagation();
+            post({ type: 'tb-pref', key: action.getAttribute('data-pref-action'), value: true });
+          }
+        });
+        settingsEl.addEventListener('change', (event) => {
+          const field = event.target.closest('[data-pref]');
+          if (!field) return;
+          setPref(field.getAttribute('data-pref'), field.type === 'checkbox' ? field.checked : field.value);
+        });
+      }
 
       const accountBtn = wrap.querySelector('#orbitAccountBtn');
       if (accountBtn) {
@@ -1379,6 +1654,7 @@
       renderAuthRows();
       normalizeDrawer();
       renderAccount();
+      renderSettings();
       [40, 140, 320].forEach((delay) => setTimeout(normalizeDrawer, delay));
     } finally {
       injecting = false;
@@ -1677,6 +1953,72 @@
     const signOut = document.getElementById('orbitSignOut');
     if (signOut) signOut.hidden = !account;
     renderAccess();
+  }
+
+  function setSettingsOpen(open) {
+    STATE.settingsOpen = !!open;
+    const wrap = document.getElementById('orbitSettings');
+    const body = document.getElementById('orbitSettingsBody');
+    const toggle = document.getElementById('orbitSettingsToggle');
+    if (wrap) wrap.classList.toggle('open', STATE.settingsOpen);
+    if (body) body.hidden = !STATE.settingsOpen;
+    if (toggle) toggle.setAttribute('aria-expanded', STATE.settingsOpen ? 'true' : 'false');
+    normalizeDrawer();
+    setTimeout(normalizeDrawer, 60);
+  }
+
+  // Every control reports its new value to the canvas, which owns persistence
+  // and applies it to the real modules; state is mirrored here for instant UI.
+  function setPref(key, value) {
+    const name = String(key || '');
+    if (!name) return;
+    if (name.indexOf('voice.') === 0) {
+      const field = name.slice(6);
+      STATE.app.voice = Object.assign({}, STATE.app.voice, { [field]: value });
+      post({ type: 'tb-pref', key: 'voice', value: Object.assign({}, STATE.app.voice) });
+    } else {
+      STATE.app[name] = value;
+      post({ type: 'tb-pref', key: name, value });
+    }
+    // Sound, caret glow and the model live inside the bar itself.
+    if (['sound', 'amber', 'model'].indexOf(name) !== -1) {
+      try {
+        window.postMessage({
+          type: 'tb-config',
+          sound: !!STATE.app.sound,
+          amberCaret: !!STATE.app.amber,
+          model: STATE.app.model,
+        }, '*');
+      } catch (_) {}
+    }
+    renderSettings();
+  }
+
+  function renderSettings() {
+    const app = STATE.app || {};
+    const seg = (name, value) => {
+      const buttons = document.querySelectorAll('[data-seg="' + name + '"] [data-value]');
+      for (let i = 0; i < buttons.length; i += 1) {
+        buttons[i].classList.toggle('on', buttons[i].getAttribute('data-value') === value);
+      }
+    };
+    seg('theme', app.theme || 'system');
+    seg('model', app.model || 'flash');
+    const canvas = document.getElementById('orbitPrefCanvas');
+    if (canvas) canvas.value = app.canvasBg || 'dots';
+    const sound = document.getElementById('orbitPrefSound');
+    if (sound) sound.checked = !!app.sound;
+    const amber = document.getElementById('orbitPrefAmber');
+    if (amber) amber.checked = !!app.amber;
+    const voice = app.voice || {};
+    const ptt = document.getElementById('orbitPrefPTT');
+    if (ptt) ptt.checked = !!voice.pushToTalk;
+    const autoSend = document.getElementById('orbitPrefAutoSend');
+    if (autoSend) autoSend.checked = !!voice.autoSend;
+    const lang = document.getElementById('orbitPrefLang');
+    if (lang && voice.language) lang.value = voice.language;
+    const service = document.getElementById('orbitPrefService');
+    if (service && voice.transcriptionService) service.value = voice.transcriptionService;
   }
 
   function setDevicesOpen(open) {
@@ -1986,6 +2328,13 @@
     STATE.layoutLocked = !!d.layoutLocked;
     STATE.hidden = Number(d.hidden) || 0;
     STATE.map = typeof d.map === 'string' ? d.map : '';
+    if (d.settings && typeof d.settings === 'object') {
+      const next = d.settings;
+      STATE.app = Object.assign({}, STATE.app, next, {
+        voice: Object.assign({}, STATE.app.voice, next.voice || {}),
+      });
+      renderSettings();
+    }
     if (d.account !== undefined) {
       const previousKey = STATE.account && STATE.account.key;
       const nextKey = d.account && d.account.key;

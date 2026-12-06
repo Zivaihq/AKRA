@@ -3740,12 +3740,12 @@
   import { initTaskManager } from './modules/task-manager.js';
   import { initWalletInstaller } from './modules/wallet-installer.js';
   import { initStartupPerf, optimizeCriticalPath } from './modules/startup-perf.js';
-  import { setTheme, getTheme as getThemeState } from './modules/theme.js';
+  import { setTheme, setCanvasBg, getTheme as getThemeState } from './modules/theme.js';
   import { showOnboardingTour } from './modules/polish.js';
   
   // Board internals live in the classic script's closure; it exposes them on window.AKRA.
   const core = window.AKRA || {};
-  window.themeModule = { setTheme, getTheme: getThemeState };
+  window.themeModule = { setTheme, setCanvasBg, getTheme: getThemeState };
   window.showOnboardingTour = showOnboardingTour;
   // Make modules globally accessible
   window.actionsModule = { actionStack, dispatch, ActionType };
@@ -4120,7 +4120,7 @@
      SETTINGS (UI lives in the typing bar drawer, state kept here)
      ============================================================ */
   const SETTINGS_KEY = 'wb:v1:settings';
-  const DEFAULT_SETTINGS = { sound: true, amber: true };
+  const DEFAULT_SETTINGS = { sound: true, amber: true, model: 'flash' };
 
   let settings = { ...DEFAULT_SETTINGS };
   try {
@@ -4138,6 +4138,7 @@
         type: 'tb-config',
         sound: !!settings.sound,
         amberCaret: !!settings.amber,
+        model: settings.model || 'flash',
       }, '*');
     } catch (_) {}
   }
@@ -4148,6 +4149,7 @@
     if (!d || d.type !== 'tb-settings') return;
     if (typeof d.sound === 'boolean') settings.sound = d.sound;
     if (typeof d.amberCaret === 'boolean') settings.amber = d.amberCaret;
+    if (typeof d.model === 'string' && ['flash', 'pro', 'claude'].includes(d.model)) settings.model = d.model;
     persistSettings();
   });
 
@@ -9113,6 +9115,20 @@
         map,
         rakazo: rakazoStatus.state === 'ready',
         account,
+        settings: (() => {
+          let theme = { mode: 'system', canvasBg: 'dots' };
+          try { theme = window.themeModule?.getTheme?.() || theme; } catch (_) {}
+          let voice = {};
+          try { voice = window.voiceInput?.getSettings?.() || {}; } catch (_) {}
+          return {
+            sound: !!settings.sound,
+            amber: !!settings.amber,
+            model: settings.model || 'flash',
+            theme: theme.mode || 'system',
+            canvasBg: theme.canvasBg || 'dots',
+            voice,
+          };
+        })(),
       }, '*');
     } catch (_) {}
   }
@@ -9179,6 +9195,27 @@
     } else if (action === 'sync-account') {
       if (window.__argonAuth) window.__argonAuth.syncWidgets();
     }
+    postOrbitState();
+  }
+
+  // The typing bar drawer is the single home for app preferences. Every control
+  // it posts lands here so the canvas, prompt engine and voice module stay in
+  // agreement with what the drawer shows.
+  function applyBarPref(key, value) {
+    if (key === 'sound') settings.sound = !!value;
+    else if (key === 'amber') settings.amber = !!value;
+    else if (key === 'model') settings.model = ['flash', 'pro', 'claude'].includes(String(value)) ? String(value) : 'flash';
+    else if (key === 'theme') window.themeModule?.setTheme(String(value));
+    else if (key === 'canvasBg') window.themeModule?.setCanvasBg(String(value));
+    else if (key === 'voice' && value && typeof value === 'object') window.voiceInputModule?.updateVoiceSettings(value);
+    else if (key === 'replay-tour') startTour();
+    else if (key === 'shortcuts') {
+      window.shortcutsSheetModule?.renderShortcutsSheet(true, () => {
+        window.shortcutsSheetModule.renderShortcutsSheet(false, () => {});
+      });
+    }
+    persistSettings();
+    sendConfig();
     postOrbitState();
   }
 
@@ -9276,6 +9313,8 @@
       refreshUpdateStatus();
     } else if (d.type === 'tb-update-apply') {
       applyUpdate();
+    } else if (d.type === 'tb-pref') {
+      applyBarPref(String(d.key || ''), d.value);
     } else if (d.type === 'tb-control') {
       handleOrbitControl(String(d.action || ''));
     } else if (d.type === 'tb-start-sim') {
