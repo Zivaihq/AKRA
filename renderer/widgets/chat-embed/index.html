@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chat Embed</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#fafafa;color:#1a1a2e;overflow:hidden}
+  .widget{height:100%;display:flex;flex-direction:column}
+  .toolbar{display:flex;align-items:center;gap:6px;padding:9px 11px;border-bottom:1px solid #e5e5e5;background:#fff;flex-shrink:0}
+  .prov{display:flex;gap:4px}
+  .prov button{border:none;background:#f5f5f5;border-radius:6px;padding:6px 9px;font-size:11px;cursor:pointer;color:#555}
+  .prov button.on{background:#111;color:#fff}
+  input{flex:1;min-width:0;border:1px solid #e5e5e5;border-radius:6px;padding:7px 9px;font-size:12px;background:#fafafa}
+  input:focus{outline:none;border-color:#3b82f6;background:#fff}
+  .btn{border:none;border-radius:6px;padding:7px 10px;font-size:11px;cursor:pointer;background:#3b82f6;color:#fff}
+  .btn:hover{background:#2563eb}
+  .btn.ghost{background:#f0f0f0;color:#444}
+  .btn.ghost:hover{background:#e6e6e6}
+  .stage{flex:1;position:relative;display:flex}
+  iframe{flex:1;border:0;background:#fff;width:100%;height:100%}
+  .empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:28px;color:#888;font-size:12px;line-height:1.6}
+  .empty b{color:#444;font-size:15px}
+  .presets{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  .preset{border:1px solid #e5e5e5;background:#fff;border-radius:8px;padding:8px 12px;font-size:12px;cursor:pointer;color:#333}
+  .preset:hover{border-color:#3b82f6;color:#2563eb}
+  .note{font-size:10px;color:#aaa;max-width:320px}
+  .blocked{padding:24px;text-align:center;color:#888;font-size:12px;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="widget">
+  <div class="toolbar">
+    <div class="prov" id="prov">
+      <button data-p="slack" class="on">Slack</button>
+      <button data-p="discord">Discord</button>
+      <button data-p="custom">Custom</button>
+    </div>
+    <input id="url" placeholder="Workspace URL" autocomplete="off" spellcheck="false">
+    <button class="btn" id="load">Open</button>
+    <button class="btn ghost" id="external" title="Open in browser">↗</button>
+  </div>
+  <div class="stage" id="stage">
+    <div class="empty" id="empty">
+      <div>
+        <b>Embed your team chat</b>
+        Slack and Discord block embedding on some plans. If the frame stays blank, open it externally.<br><br>
+        <div class="presets">
+          <button class="preset" data-url="https://app.slack.com/client">Slack workspace</button>
+          <button class="preset" data-url="https://discord.com/app">Discord</button>
+        </div>
+      </div>
+      <div class="note">Chat runs in a persistent sandboxed session. AKRA never reads your messages.</div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  'use strict';
+  const KEY = 'akra:chat-embed:v1';
+  const $ = (id) => document.getElementById(id);
+  let provider = 'slack';
+  let url = '';
+
+  function post(type, payload) { try { parent.postMessage(Object.assign({ type }, payload || {}), '*'); } catch (_) {} }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify({ provider, url })); } catch (_) {}
+    post('argon-widget:set-state', { state: { workspace: provider, channel: url } });
+  }
+  function load() {
+    try { const d = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; provider = d.provider || 'slack'; url = d.url || ''; } catch (_) {}
+    setProvider(provider, false);
+    if (url) { $('url').value = url; open(url); }
+  }
+  function setProvider(p, persist) {
+    provider = p;
+    $('prov').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.p === p));
+    const placeholder = p === 'slack' ? 'https://app.slack.com/client/…'
+      : p === 'discord' ? 'https://discord.com/channels/…'
+      : 'https://…';
+    $('url').placeholder = placeholder;
+    if (persist) save();
+  }
+  function open(target) {
+    let value = String(target || '').trim();
+    if (!value) return;
+    if (!/^https?:\/\//i.test(value)) value = 'https://' + value;
+    let parsed;
+    try { parsed = new URL(value); } catch (_) { return; }
+    if (!/^https?:$/.test(parsed.protocol)) return;
+    url = parsed.href;
+    $('url').value = url;
+    $('empty').style.display = 'none';
+    let frame = $('stage').querySelector('iframe');
+    if (!frame) {
+      frame = document.createElement('iframe');
+      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox');
+      frame.title = 'Chat';
+      $('stage').appendChild(frame);
+    }
+    frame.src = url;
+    save();
+  }
+
+  $('prov').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-p]');
+    if (btn) setProvider(btn.dataset.p, true);
+  });
+  $('load').addEventListener('click', () => open($('url').value));
+  $('url').addEventListener('keydown', (e) => { if (e.key === 'Enter') open($('url').value); });
+  $('external').addEventListener('click', () => {
+    const target = url || $('url').value;
+    if (target) post('argon-widget:open', { url: /^https?:/i.test(target) ? target : 'https://' + target });
+  });
+  document.querySelectorAll('[data-url]').forEach((b) => b.addEventListener('click', () => open(b.dataset.url)));
+
+  window.addEventListener('message', (e) => {
+    const d = e.data || {};
+    if (d.type === 'akra:chat:open' && d.url) open(d.url);
+    if (d.type === 'argon-widget:state' && d.state && d.state.channel) open(d.state.channel);
+  });
+
+  load();
+  post('argon-widget:ready', { title: 'Chat' });
+})();
+</script>
+</body>
+</html>

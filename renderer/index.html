@@ -3766,6 +3766,14 @@
   window.startupPerfModule = { initStartupPerf, optimizeCriticalPath };
   window.widgetRegistryModule = { initWidgetRegistry, getAllWidgets, getWidget, isWidgetInstalled, installWidget, uninstallWidget, updateWidget, searchWidgets, getWidgetCategories, galleryMcpTools };
   window.widgetGalleryModule = { mountWidgetGallery, renderWidgetGallery, unmountWidgetGallery };
+  // Gallery → board bridge: install a first-party widget as a live canvas card.
+  window.akraAddWidget = (widgetId, name, size) => createWidget({
+    kind: 'widget',
+    widgetId: String(widgetId || ''),
+    name: name || 'Widget',
+    w: size && Number(size.w),
+    h: size && Number(size.h),
+  });
   
   window.addEventListener('DOMContentLoaded', () => {
     initPolish();
@@ -7077,6 +7085,7 @@
   function widgetKindLabel(kind) {
     return kind === 'page' ? 'AKRA page'
       : kind === 'html' ? 'HTML'
+      : kind === 'widget' ? 'Widget'
       : kind === 'computer' ? 'My Computer'
       : kind === 'os' ? 'Virtual devices simulators'
       : kind === 'wallet' ? 'Wallet'
@@ -7086,6 +7095,7 @@
   function widgetKindPill(kind) {
     return kind === 'html' ? 'violet'
       : kind === 'page' ? 'sky'
+      : kind === 'widget' ? 'violet'
       : kind === 'computer' ? 'red'
       : kind === 'os' ? 'amber'
       : kind === 'wallet' ? 'green'
@@ -7168,7 +7178,7 @@
       el.innerHTML = nativeWidgetMarkup(widget);
       return el;
     }
-    const sandbox = widget.kind === 'url'
+    const sandbox = (widget.kind === 'url' || widget.kind === 'widget')
       ? 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals'
       : 'allow-scripts allow-forms allow-popups allow-modals';
     el.innerHTML =
@@ -7243,6 +7253,15 @@
     // Reset per-mount UI state.
     if (empty) empty.style.display = 'none';
     if (errorEl) errorEl.classList.remove('on');
+    if (widget.kind === 'widget') {
+      if (!widget.widgetId) { showEmpty('Widget missing', 'Install this widget again from the Widget Gallery.'); return; }
+      clearLoading();
+      frame.removeAttribute('srcdoc');
+      frame.src = 'widgets/' + encodeURIComponent(widget.widgetId) + '/index.html';
+      frame.addEventListener('load', clearLoading, { once: true });
+      setTimeout(clearLoading, 8000);
+      return;
+    }
     if (widget.kind === 'url') {
       if (!widget.url) { showEmpty('No website set', 'Add a URL in Widget Studio to fill this widget.'); return; }
       clearLoading();
@@ -8090,7 +8109,7 @@
 
   function createWidget(spec) {
     const source = spec || {};
-    const allowed = ['html', 'url', 'page', 'computer', 'os', 'wallet', 'openmausbot'];
+    const allowed = ['html', 'url', 'page', 'widget', 'computer', 'os', 'wallet', 'openmausbot'];
     const kind = allowed.includes(source.kind) ? source.kind : 'page';
     const name = String(source.name || '').trim() || widgetKindLabel(kind) + ' widget';
     const id = 'widget-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
@@ -8114,6 +8133,7 @@
       url: kind === 'url' ? String(source.url || '') : '',
       html: kind === 'html' ? String(source.html || '') : '',
       pageId: kind === 'page' ? String(source.pageId || '') : '',
+      widgetId: kind === 'widget' ? String(source.widgetId || '') : '',
       accent: source.accent || (kind === 'html' ? 'violet' : kind === 'page' ? 'sky' : kind === 'computer' ? 'red' : kind === 'os' ? 'amber' : kind === 'wallet' ? 'green' : kind === 'openmausbot' ? 'emerald' : 'ok'),
       native: source.native && typeof source.native === 'object' ? source.native : {},
       createdAt: Date.now(),
@@ -8176,7 +8196,7 @@
       Object.keys(stored).forEach((id) => {
         const w = stored[id];
         if (!w || typeof w !== 'object') return;
-        const kind = ['html', 'url', 'page', 'computer', 'os', 'wallet'].includes(w.kind) ? w.kind : 'page';
+        const kind = ['html', 'url', 'page', 'widget', 'computer', 'os', 'wallet'].includes(w.kind) ? w.kind : 'page';
         widgets[id] = {
           id,
           name: String(w.name || widgetKindLabel(kind) + ' widget'),
@@ -8184,6 +8204,7 @@
           url: String(w.url || ''),
           html: String(w.html || ''),
           pageId: String(w.pageId || ''),
+          widgetId: String(w.widgetId || ''),
           accent: w.accent || 'sky',
           native: w.native && typeof w.native === 'object' ? w.native : {},
           createdAt: Number(w.createdAt) || Date.now(),

@@ -108,6 +108,7 @@ const validEventChannels = [
   'agent-permissions:approval-resolved',
   'vault:config-changed',
   'vault:migrated',
+  'update:event',
 ];
 
 contextBridge.exposeInMainWorld('electronAPI', {

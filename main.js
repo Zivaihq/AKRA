@@ -9,6 +9,13 @@ const { execFile, execFileSync, spawn } = require('child_process');
 const http = require('http');
 const net = require('net');
 const express = require('express');
+let autoUpdater = null;
+try {
+  // electron-updater must never crash a dev launch; only act when packaged.
+  ({ autoUpdater } = require('electron-updater'));
+} catch (error) {
+  console.warn('electron-updater unavailable:', error.message);
+}
 
 // ============================================================
 // ENV LOADING
@@ -795,8 +802,92 @@ ipcMain.handle('pick-attachments', async () => {
   };
 });
 
-ipcMain.handle('update:status', async () => ({ ok: true, status: 'idle', version: app.getVersion() }));
-ipcMain.handle('update:apply', async () => ({ ok: false, error: 'No update available.' }));
+// ============================================================
+// AUTO UPDATER (electron-updater → GitHub Releases)
+// ============================================================
+let updateState = {
+  status: 'idle',
+  version: app.getVersion(),
+  progress: null,
+  error: null,
+  channel: 'stable',
+  info: null,
+};
+
+function broadcastUpdate() {
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('update:event', { ...updateState });
+    }
+  } catch (_) {}
+}
+
+function setupAutoUpdater() {
+  if (!autoUpdater) return;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.allowPrerelease = false;
+  const set = (patch) => {
+    updateState = { ...updateState, ...patch };
+    broadcastUpdate();
+  };
+  autoUpdater.on('checking-for-update', () => set({ status: 'checking', error: null }));
+  autoUpdater.on('update-available', (info) =>
+    set({ status: 'available', error: null, info: { version: info?.version || null } }));
+  autoUpdater.on('update-not-available', (info) =>
+    set({ status: 'not-available', error: null, info: { version: info?.version || app.getVersion() } }));
+  autoUpdater.on('download-progress', (p) =>
+    set({
+      status: 'downloading',
+      progress: {
+        percent: Math.round(p?.percent || 0),
+        transferred: p?.transferred || 0,
+        total: p?.total || 0,
+        bytesPerSecond: p?.bytesPerSecond || 0,
+      },
+    }));
+  autoUpdater.on('update-downloaded', (info) =>
+    set({ status: 'ready', progress: null, error: null, info: { version: info?.version || null } }));
+  autoUpdater.on('error', (error) =>
+    set({ status: 'error', error: String(error?.message || error || 'Update failed') }));
+}
+
+setupAutoUpdater();
+
+function checkForUpdates() {
+  if (!autoUpdater || !app.isPackaged) {
+    updateState = { ...updateState, status: 'not-available', error: null };
+    broadcastUpdate();
+    return Promise.resolve(updateState);
+  }
+  return autoUpdater.checkForUpdates().catch((error) => {
+    updateState = { ...updateState, status: 'error', error: String(error?.message || error) };
+    broadcastUpdate();
+    return updateState;
+  });
+}
+
+ipcMain.handle('update:status', async () => ({ ok: true, ...updateState }));
+ipcMain.handle('update:check', async () => ({ ok: true, ...(await checkForUpdates()) }));
+ipcMain.handle('update:apply', async () => {
+  if (!autoUpdater || updateState.status !== 'ready') {
+    return { ok: false, error: 'No downloaded update available.' };
+  }
+  setImmediate(() => {
+    try { autoUpdater.quitAndInstall(); } catch (_) {}
+  });
+  return { ok: true };
+});
+ipcMain.handle('update:set-channel', async (_event, channel) => {
+  const next = channel === 'beta' ? 'beta' : 'stable';
+  updateState = { ...updateState, channel: next };
+  if (autoUpdater) {
+    autoUpdater.channel = next === 'beta' ? 'beta' : 'latest';
+    autoUpdater.allowPrerelease = next === 'beta';
+  }
+  broadcastUpdate();
+  return { ok: true, ...updateState };
+});
 
 ipcMain.handle('safe-storage:encrypt', async (_event, value) => {
   if (!safeStorage.isEncryptionAvailable()) throw new Error('Encryption is not available on this system');
@@ -810,15 +901,36 @@ ipcMain.handle('safe-storage:decrypt', async (_event, encoded) => {
 // ============================================================
 // CSP for widget iframes
 // ============================================================
+// Per-widget network permissions (mirrors each manifest's `permissions`).
+// Widgets run same-origin; only explicitly declared hosts are reachable.
+const WIDGET_NETWORK = {
+  'live-data': ['https://finnhub.io', 'https://api.coingecko.com', 'https://api.open-meteo.com', 'https://news.google.com'],
+  'chat-embed': ['https://slack.com', 'https://*.slack.com', 'https://discord.com', 'https://*.discord.com'],
+  'email-preview': ['https://gmail.googleapis.com'],
+  'ai-image': ['https://api.openai.com', 'https://api.replicate.com'],
+  'calendar-tasks': ['https://calendar.google.com', 'https://oauth2.googleapis.com'],
+  'web-clipper': ['https:'],
+  'media-player': [],
+};
+
+function widgetCsp(targetUrl) {
+  const match = String(targetUrl || '').match(/\/renderer\/widgets\/([^/]+)\//);
+  const widgetId = match ? decodeURIComponent(match[1]) : '';
+  const hosts = WIDGET_NETWORK[widgetId] || [];
+  const connect = ["'self'"].concat(hosts).join(' ');
+  const frame = ["'self'", 'blob:'].concat(widgetId === 'chat-embed' ? hosts : []).join(' ');
+  return "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
+    "img-src 'self' data: blob: https:; font-src 'self' data: https:; " +
+    'connect-src ' + connect + '; frame-src ' + frame + "; media-src 'self' blob: https:";
+}
+
 function installCspFilter() {
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     if (details.url.includes('/renderer/widgets/')) {
       callback({
         responseHeaders: {
           ...details.responseHeaders,
-          'Content-Security-Policy': [
-            "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self'; frame-src 'none'; media-src 'self' blob:",
-          ],
+          'Content-Security-Policy': [widgetCsp(details.url)],
         },
       });
     } else {
@@ -847,6 +959,12 @@ app.whenReady().then(async () => {
   createMainWindow();
   createMenuBar();
   createTray();
+
+  // Check for updates on launch (packaged builds only) and every 6 hours.
+  if (app.isPackaged && autoUpdater) {
+    setTimeout(() => { checkForUpdates(); }, 5000);
+    setInterval(() => { checkForUpdates(); }, 6 * 60 * 60 * 1000);
+  }
 
   // Reliability: process supervision + metrics IPC (widget:*, app:get-metrics)
   try {

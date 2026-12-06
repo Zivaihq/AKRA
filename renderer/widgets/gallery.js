@@ -100,6 +100,19 @@ async function handleInstall(widget) {
   }
 }
 
+function handleAdd(widget) {
+  if (typeof window.akraAddWidget !== 'function') {
+    window.alert('Open the Widget Gallery from inside the AKRA app to add it to the board.');
+    return;
+  }
+  const id = window.akraAddWidget(widget.id, widget.name, widget.defaultSize);
+  if (id) {
+    close();
+  } else {
+    window.alert('Could not add ' + widget.name + ' to the board.');
+  }
+}
+
 async function handleUninstall(widget) {
   if (!widget.installed) return;
   if (!window.confirm('Uninstall "' + widget.name + '"?')) return;
@@ -132,8 +145,12 @@ function cardHtml(widget) {
     + '<div class="card-meta"><span class="card-author">by ' + esc(widget.author) + '</span>'
       + '<span class="card-category">' + esc(widget.category || 'general') + '</span></div>'
     + '<div class="card-permissions">' + perms + more + '</div>'
-    + '<div class="card-actions"><button class="action-btn ' + (widget.installed ? 'uninstall' : 'install') + '" data-action="' + (widget.installed ? 'uninstall' : 'install') + '">'
-      + (widget.installed ? 'Uninstall' : 'Install') + '</button></div>'
+    + '<div class="card-actions">'
+      + (widget.installed
+        ? '<button class="action-btn add" data-action="add">Add to board</button>'
+          + '<button class="action-btn uninstall" data-action="uninstall">Remove</button>'
+        : '<button class="action-btn install" data-action="install">Install</button>')
+    + '</div>'
     + '</div>';
 }
 
@@ -204,11 +221,14 @@ function render() {
   });
   overlay.querySelectorAll('.widget-card').forEach((card) => {
     const widget = state.widgets.find((w) => w.id === card.dataset.widgetId);
-    const button = card.querySelector('.action-btn');
-    if (button && widget) {
-      button.addEventListener('click', () => {
-        if (widget.installed) handleUninstall(widget);
-        else handleInstall(widget);
+    if (widget) {
+      card.querySelectorAll('.action-btn').forEach((button) => {
+        button.addEventListener('click', () => {
+          const action = button.dataset.action;
+          if (action === 'add') handleAdd(widget);
+          else if (action === 'uninstall') handleUninstall(widget);
+          else handleInstall(widget);
+        });
       });
     }
   });
@@ -354,6 +374,8 @@ export function mountWidgetGallery() {
   .action-btn { padding: 8px 16px; border-radius: 8px; border: none; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 150ms ease; }
   .action-btn.install { background: #3b82f6; color: white; }
   .action-btn.install:hover { background: #2563eb; }
+  .action-btn.add { background: rgba(59, 130, 246, 0.15); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.3); }
+  .action-btn.add:hover { background: rgba(59, 130, 246, 0.25); color: #bfdbfe; }
   .action-btn.uninstall { background: rgba(239, 68, 68, 0.15); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.3); }
   .action-btn.uninstall:hover { background: rgba(239, 68, 68, 0.25); color: #ef4444; }
   

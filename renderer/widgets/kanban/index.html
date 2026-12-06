@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kanban</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#fafafa;color:#1a1a2e;overflow:hidden}
+  .widget{height:100%;display:flex;flex-direction:column}
+  .toolbar{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #e5e5e5;background:#fff;flex-shrink:0}
+  .toolbar h3{font-size:14px;font-weight:600;flex:1}
+  .btn{padding:6px 10px;border:none;background:#f5f5f5;border-radius:6px;font-size:12px;cursor:pointer;color:#333}
+  .btn:hover{background:#e8e8e8}
+  .btn.primary{background:#3b82f6;color:#fff}
+  .board{flex:1;overflow:auto;display:flex;gap:12px;padding:12px;align-items:flex-start}
+  .col{background:#f1f2f4;border-radius:10px;min-width:220px;max-width:260px;flex:1 0 220px;display:flex;flex-direction:column;max-height:100%}
+  .col-head{display:flex;align-items:center;gap:6px;padding:10px 12px;font-size:12px;font-weight:600;color:#555}
+  .col-count{color:#999;font-weight:500}
+  .col-del{margin-left:auto;border:none;background:none;color:#bbb;cursor:pointer;font-size:13px}
+  .col-del:hover{color:#ef4444}
+  .col-body{padding:0 8px 8px;overflow-y:auto;min-height:40px;display:flex;flex-direction:column;gap:8px}
+  .col-body.drop{background:rgba(59,130,246,.06);border-radius:8px}
+  .card{background:#fff;border-radius:8px;padding:10px;box-shadow:0 1px 3px rgba(0,0,0,.08);cursor:grab;border:1px solid transparent}
+  .card:active{cursor:grabbing}
+  .card.dragging{opacity:.4}
+  .card-title{font-size:13px;line-height:1.35;font-weight:500}
+  .card-meta{display:flex;align-items:center;gap:6px;margin-top:8px;flex-wrap:wrap}
+  .label{font-size:10px;font-weight:600;padding:2px 7px;border-radius:20px;text-transform:capitalize}
+  .l-blue{background:#dbeafe;color:#1d4ed8}.l-green{background:#d1fae5;color:#047857}
+  .l-amber{background:#fef3c7;color:#b45309}.l-rose{background:#ffe4e6;color:#be123c}
+  .l-violet{background:#ede9fe;color:#6d28d9}
+  .due{font-size:10px;color:#888;font-family:ui-monospace,monospace}
+  .due.late{color:#ef4444}
+  .add-card{border:none;background:none;color:#888;font-size:12px;text-align:left;padding:8px;border-radius:6px;cursor:pointer}
+  .add-card:hover{background:#e8eaee;color:#333}
+  .dialog{position:fixed;inset:0;background:rgba(0,0,0,.25);display:none;place-items:center;z-index:20}
+  .dialog.on{display:grid}
+  .dialog-card{background:#fff;border-radius:12px;padding:18px;width:300px;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+  .dialog-card h4{font-size:14px;margin-bottom:12px}
+  .dialog-card input,.dialog-card select{width:100%;padding:9px;border:1px solid #e5e5e5;border-radius:7px;font-size:13px;margin-bottom:10px;background:#fafafa}
+  .dialog-card input:focus,.dialog-card select:focus{outline:none;border-color:#3b82f6}
+  .row{display:flex;gap:8px;justify-content:flex-end}
+</style>
+</head>
+<body>
+<div class="widget">
+  <div class="toolbar">
+    <h3>Kanban</h3>
+    <button class="btn" id="addColumn">+ Column</button>
+  </div>
+  <div class="board" id="board"></div>
+</div>
+<div class="dialog" id="dialog">
+  <div class="dialog-card">
+    <h4 id="dialogTitle">New card</h4>
+    <input id="cardTitle" placeholder="Card title" autocomplete="off">
+    <input id="cardLabel" placeholder="Label (e.g. Design)" autocomplete="off">
+    <input id="cardDue" type="date">
+    <div class="row">
+      <button class="btn" id="cancel">Cancel</button>
+      <button class="btn primary" id="create">Create</button>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  'use strict';
+  const KEY = 'akra:kanban:v1';
+  const LABELS = ['blue','green','amber','rose','violet'];
+  const $ = (id) => document.getElementById(id);
+  let columns = [];
+  let activeCol = null;
+
+  function post(type, payload) { try { parent.postMessage(Object.assign({ type }, payload || {}), '*'); } catch (_) {} }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify({ columns })); } catch (_) {}
+    post('argon-widget:set-state', { state: { columns } });
+  }
+  function uid() { return Math.random().toString(36).slice(2, 9); }
+
+  function load() {
+    try { columns = (JSON.parse(localStorage.getItem(KEY) || '{}') || {}).columns || []; } catch (_) { columns = []; }
+    if (!Array.isArray(columns) || !columns.length) {
+      columns = [
+        { id: uid(), title: 'Backlog', cards: [{ id: uid(), title: 'Research competitors', label: 'blue' }, { id: uid(), title: 'Draft launch plan', label: 'amber' }] },
+        { id: uid(), title: 'In progress', cards: [{ id: uid(), title: 'Design board layout', label: 'violet' }] },
+        { id: uid(), title: 'Done', cards: [{ id: uid(), title: 'Set up repo', label: 'green' }] }
+      ];
+      save();
+    }
+  }
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function dueClass(due) { if (!due) return ''; return new Date(due + 'T23:59:59') < new Date() ? 'late' : ''; }
+
+  function render() {
+    $('board').innerHTML = columns.map((col) =>
+      '<div class="col" data-col="' + col.id + '">' +
+        '<div class="col-head"><span>' + esc(col.title) + '</span><span class="col-count">' + col.cards.length + '</span>' +
+        '<button class="col-del" data-delcol="' + col.id + '" title="Delete column">✕</button></div>' +
+        '<div class="col-body" data-drop="' + col.id + '">' +
+          col.cards.map((card) =>
+            '<div class="card" draggable="true" data-card="' + card.id + '" data-parent="' + col.id + '">' +
+              '<div class="card-title">' + esc(card.title) + '</div>' +
+              '<div class="card-meta">' +
+                (card.label ? '<span class="label l-' + esc(card.label) + '">' + esc(card.label) + '</span>' : '') +
+                (card.due ? '<span class="due ' + dueClass(card.due) + '">' + esc(card.due) + '</span>' : '') +
+              '</div>' +
+            '</div>'
+          ).join('') +
+          '<button class="add-card" data-add="' + col.id + '">+ Add card</button>' +
+        '</div>' +
+      '</div>'
+    ).join('');
+  }
+
+  let dragCard = null;
+  document.addEventListener('dragstart', (e) => {
+    const card = e.target.closest('[data-card]');
+    if (!card) return;
+    dragCard = card;
+    card.classList.add('dragging');
+    try { e.dataTransfer.setData('text/plain', card.dataset.card); e.dataTransfer.effectAllowed = 'move'; } catch (_) {}
+  });
+  document.addEventListener('dragend', () => {
+    if (dragCard) dragCard.classList.remove('dragging');
+    dragCard = null;
+    document.querySelectorAll('.drop').forEach((n) => n.classList.remove('drop'));
+  });
+  document.addEventListener('dragover', (e) => {
+    const body = e.target.closest('[data-drop]');
+    if (!body) return;
+    e.preventDefault();
+    document.querySelectorAll('.drop').forEach((n) => { if (n !== body) n.classList.remove('drop'); });
+    body.classList.add('drop');
+  });
+  document.addEventListener('drop', (e) => {
+    const body = e.target.closest('[data-drop]');
+    if (!body || !dragCard) return;
+    e.preventDefault();
+    const id = dragCard.dataset.card;
+    const from = dragCard.dataset.parent;
+    const to = body.dataset.drop;
+    const card = (columns.find((c) => c.id === from) || { cards: [] }).cards.find((c) => c.id === id);
+    if (!card) return;
+    columns = columns.map((c) => ({ ...c, cards: c.cards.filter((x) => x.id !== id) }));
+    const dest = columns.find((c) => c.id === to);
+    if (dest) dest.cards.push(card);
+    save(); render();
+  });
+
+  document.addEventListener('click', (e) => {
+    const add = e.target.closest('[data-add]');
+    if (add) { activeCol = add.dataset.add; openDialog(); return; }
+    const del = e.target.closest('[data-delcol]');
+    if (del) {
+      columns = columns.filter((c) => c.id !== del.dataset.delcol);
+      save(); render();
+    }
+  });
+
+  function openDialog() {
+    $('cardTitle').value = ''; $('cardLabel').value = ''; $('cardDue').value = '';
+    $('dialog').classList.add('on');
+    setTimeout(() => $('cardTitle').focus(), 20);
+  }
+  function closeDialog() { $('dialog').classList.remove('on'); }
+  function createCard() {
+    const title = $('cardTitle').value.trim();
+    if (!title) { $('cardTitle').focus(); return; }
+    const col = columns.find((c) => c.id === activeCol);
+    if (!col) return closeDialog();
+    col.cards.push({
+      id: uid(),
+      title,
+      label: $('cardLabel').value.trim() ? LABELS[col.cards.length % LABELS.length] : '',
+      labelText: $('cardLabel').value.trim(),
+      due: $('cardDue').value || ''
+    });
+    save(); render(); closeDialog();
+  }
+
+  $('addColumn').addEventListener('click', () => {
+    const title = window.prompt('Column name', 'New column');
+    if (!title) return;
+    columns.push({ id: uid(), title: title.trim(), cards: [] });
+    save(); render();
+  });
+  $('cancel').addEventListener('click', closeDialog);
+  $('create').addEventListener('click', createCard);
+  $('dialog').addEventListener('click', (e) => { if (e.target === $('dialog')) closeDialog(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeDialog();
+    if (e.key === 'Enter' && $('dialog').classList.contains('on')) { e.preventDefault(); createCard(); }
+  });
+
+  window.addEventListener('message', (e) => {
+    const d = e.data || {};
+    if (d.type === 'argon-widget:state' && d.state && Array.isArray(d.state.columns)) {
+      columns = d.state.columns; save(); render();
+    }
+    if (d.type === 'akra:kanban:create-card' && d.title) {
+      const col = columns.find((c) => c.title === d.column) || columns[0];
+      if (col) { col.cards.push({ id: uid(), title: d.title, label: d.label || '', due: d.due || '' }); save(); render(); }
+    }
+    if (d.type === 'akra:kanban:move-card' && d.cardId && d.column) {
+      let card = null;
+      columns.forEach((c) => { const i = c.cards.findIndex((x) => x.id === d.cardId); if (i >= 0) { card = c.cards.splice(i, 1)[0]; } });
+      const dest = columns.find((c) => c.title === d.column || c.id === d.column);
+      if (card && dest) { dest.cards.push(card); save(); render(); }
+    }
+  });
+
+  load(); render();
+  post('argon-widget:ready', { title: 'Kanban' });
+})();
+</script>
+</body>
+</html>

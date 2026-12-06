@@ -5,7 +5,7 @@ import { validateManifest, generateCSP } from './sdk/index.js';
 
 const REGISTRY_KEY = 'wb:v1:widget-registry';
 const INSTALLED_KEY = 'wb:v1:installed-widgets';
-const REGISTRY_URL = 'https://raw.githubusercontent.com/akra-org/widgets/main/registry/index.json';
+const REGISTRY_URL = 'https://raw.githubusercontent.com/Zivaihq/AKRA/main/registry/index.json';
 
 let widgetRegistry = {}; // All known widgets from registry
 let installedWidgets = {}; // User-installed widgets

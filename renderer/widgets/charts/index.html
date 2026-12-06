@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Charts & Dashboard</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#fafafa;color:#1a1a2e;overflow:hidden}
+  .widget{height:100%;display:flex;flex-direction:column}
+  .toolbar{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #e5e5e5;background:#fff;flex-shrink:0}
+  .toolbar h3{font-size:14px;font-weight:600;flex:1}
+  .btn{padding:6px 10px;border:none;background:#f5f5f5;border-radius:6px;font-size:12px;cursor:pointer;color:#333}
+  .btn:hover{background:#e8e8e8}
+  .btn.primary{background:#3b82f6;color:#fff}
+  .btn.primary:hover{background:#2563eb}
+  .grid{flex:1;overflow:auto;padding:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;align-content:start}
+  .panel{background:#fff;border:1px solid #e5e5e5;border-radius:10px;padding:14px;box-shadow:0 2px 8px rgba(0,0,0,.04);display:flex;flex-direction:column;min-height:150px}
+  .panel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+  .panel-title{font-size:11px;font-weight:600;color:#666;text-transform:uppercase;letter-spacing:.06em}
+  .panel-del{border:none;background:none;color:#bbb;cursor:pointer;font-size:14px;line-height:1}
+  .panel-del:hover{color:#ef4444}
+  .kpi{display:flex;flex-direction:column;justify-content:center;flex:1}
+  .kpi-value{font-size:34px;font-weight:700;font-family:ui-monospace,monospace;letter-spacing:-.02em}
+  .kpi-delta{font-size:12px;margin-top:4px;font-family:ui-monospace,monospace}
+  .up{color:#10b981}.down{color:#ef4444}
+  svg{width:100%;height:auto;display:block}
+  .legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;font-size:11px;color:#666}
+  .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
+  .empty{flex:1;display:grid;place-items:center;color:#999;font-size:13px;text-align:center;padding:24px}
+  .dialog{position:fixed;inset:0;background:rgba(0,0,0,.25);display:none;place-items:center;z-index:20}
+  .dialog.on{display:grid}
+  .dialog-card{background:#fff;border-radius:12px;padding:18px;width:280px;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+  .dialog-card h4{font-size:14px;margin-bottom:12px}
+  .dialog-card input,.dialog-card select{width:100%;padding:9px;border:1px solid #e5e5e5;border-radius:7px;font-size:13px;margin-bottom:10px;background:#fafafa}
+  .dialog-card input:focus,.dialog-card select:focus{outline:none;border-color:#3b82f6}
+  .row{display:flex;gap:8px;justify-content:flex-end}
+</style>
+</head>
+<body>
+<div class="widget">
+  <div class="toolbar">
+    <h3>Charts &amp; Dashboard</h3>
+    <button class="btn" id="addKpi">+ KPI</button>
+    <button class="btn primary" id="addPanel">+ Chart</button>
+  </div>
+  <div class="grid" id="grid"></div>
+</div>
+<div class="dialog" id="dialog">
+  <div class="dialog-card">
+    <h4 id="dialogTitle">New panel</h4>
+    <input id="panelName" placeholder="Panel title" autocomplete="off">
+    <select id="panelType">
+      <option value="line">Line chart</option>
+      <option value="bar">Bar chart</option>
+      <option value="area">Area chart</option>
+      <option value="pie">Pie chart</option>
+      <option value="kpi">KPI tile</option>
+    </select>
+    <input id="panelData" placeholder="10, 24, 18, 32, 27" autocomplete="off">
+    <div class="row">
+      <button class="btn" id="cancel">Cancel</button>
+      <button class="btn primary" id="create">Create</button>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  'use strict';
+  const KEY = 'akra:charts:v1';
+  const COLORS = ['#3b82f6','#8b5cf6','#10b981','#f59e0b','#ef4444','#06b6d4','#ec4899'];
+  const $ = (id) => document.getElementById(id);
+  let panels = [];
+  let mode = 'chart';
+
+  function post(type, payload) {
+    try { parent.postMessage(Object.assign({ type }, payload || {}), '*'); } catch (_) {}
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(panels)); } catch (_) {}
+    post('argon-widget:set-state', { state: { panels, theme: 'light' } });
+  }
+  function load() {
+    try { panels = JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch (_) { panels = []; }
+    if (!Array.isArray(panels) || panels.length === 0) {
+      panels = [
+        { id: 'p1', type: 'kpi', title: 'Monthly revenue', data: [42], delta: 12.4 },
+        { id: 'p2', type: 'line', title: 'Active users', data: [12,18,15,24,22,31,29,38] },
+        { id: 'p3', type: 'bar', title: 'Sessions by day', data: [8,14,11,19,16,22,18] },
+        { id: 'p4', type: 'area', title: 'Growth', data: [3,5,4,8,7,11,10,14,13,17] },
+        { id: 'p5', type: 'pie', title: 'Traffic sources', data: [40,28,18,14] }
+      ];
+      save();
+    }
+  }
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+  function linePath(values, w, h, pad) {
+    const max = Math.max.apply(null, values.concat([1]));
+    const min = Math.min.apply(null, values.concat([0]));
+    const span = max - min || 1;
+    return values.map((v, i) => {
+      const x = pad + (i / Math.max(1, values.length - 1)) * (w - pad * 2);
+      const y = h - pad - ((v - min) / span) * (h - pad * 2);
+      return (i === 0 ? 'M' : 'L') + x.toFixed(1) + ' ' + y.toFixed(1);
+    }).join(' ');
+  }
+
+  function renderSvg(panel) {
+    const w = 260, h = 130, pad = 10;
+    const vals = panel.data.map((n) => Number(n) || 0);
+    if (panel.type === 'pie') {
+      const total = vals.reduce((a, b) => a + b, 0) || 1;
+      let angle = -Math.PI / 2;
+      const cx = 70, cy = 65, r = 52;
+      const slices = vals.map((v, i) => {
+        const next = angle + (v / total) * Math.PI * 2;
+        const x1 = cx + r * Math.cos(angle), y1 = cy + r * Math.sin(angle);
+        const x2 = cx + r * Math.cos(next), y2 = cy + r * Math.sin(next);
+        const large = next - angle > Math.PI ? 1 : 0;
+        const d = 'M' + cx + ' ' + cy + ' L' + x1.toFixed(1) + ' ' + y1.toFixed(1) + ' A' + r + ' ' + r + ' 0 ' + large + ' 1 ' + x2.toFixed(1) + ' ' + y2.toFixed(1) + ' Z';
+        angle = next;
+        return '<path d="' + d + '" fill="' + COLORS[i % COLORS.length] + '" opacity=".9"></path>';
+      }).join('');
+      const legend = vals.map((v, i) => '<span><i style="background:' + COLORS[i % COLORS.length] + '"></i>' + Math.round((v / total) * 100) + '%</span>').join('');
+      return '<svg viewBox="0 0 ' + w + ' ' + h + '">' + slices + '</svg><div class="legend">' + legend + '</div>';
+    }
+    if (panel.type === 'kpi') {
+      const delta = Number(panel.delta) || 0;
+      return '<div class="kpi"><div class="kpi-value">' + esc(panel.data[0]) + '</div><div class="kpi-delta ' + (delta >= 0 ? 'up' : 'down') + '">' + (delta >= 0 ? '▲' : '▼') + ' ' + Math.abs(delta) + '% vs last month</div></div>';
+    }
+    const path = linePath(vals, w, h, pad);
+    let body = '';
+    if (panel.type === 'bar') {
+      const max = Math.max.apply(null, vals.concat([1]));
+      const bw = (w - pad * 2) / vals.length;
+      body = vals.map((v, i) => {
+        const bh = (v / max) * (h - pad * 2);
+        return '<rect x="' + (pad + i * bw + 2).toFixed(1) + '" y="' + (h - pad - bh).toFixed(1) + '" width="' + Math.max(2, bw - 4).toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="3" fill="#3b82f6"></rect>';
+      }).join('');
+    } else if (panel.type === 'area') {
+      body = '<path d="' + path + ' L' + (w - pad) + ' ' + (h - pad) + ' L' + pad + ' ' + (h - pad) + ' Z" fill="#3b82f6" opacity=".12"></path><path d="' + path + '" fill="none" stroke="#3b82f6" stroke-width="2.2" stroke-linejoin="round"></path>';
+    } else {
+      body = '<path d="' + path + '" fill="none" stroke="#3b82f6" stroke-width="2.2" stroke-linejoin="round"></path>';
+      body += vals.map((v, i) => {
+        const max = Math.max.apply(null, vals.concat([1]));
+        const min = Math.min.apply(null, vals.concat([0]));
+        const span = max - min || 1;
+        const x = pad + (i / Math.max(1, vals.length - 1)) * (w - pad * 2);
+        const y = h - pad - ((v - min) / span) * (h - pad * 2);
+        return '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="2.6" fill="#fff" stroke="#3b82f6" stroke-width="2"></circle>';
+      }).join('');
+    }
+    return '<svg viewBox="0 0 ' + w + ' ' + h + '">' + body + '</svg>';
+  }
+
+  function render() {
+    const grid = $('grid');
+    if (!panels.length) {
+      grid.innerHTML = '<div class="empty">No panels yet.<br>Use “+ Chart” to add one, or ask AKRA to feed data in.</div>';
+      return;
+    }
+    grid.innerHTML = panels.map((p) =>
+      '<div class="panel" data-id="' + esc(p.id) + '">' +
+        '<div class="panel-head"><span class="panel-title">' + esc(p.title) + '</span>' +
+        '<button class="panel-del" data-del="' + esc(p.id) + '" title="Remove">✕</button></div>' +
+        renderSvg(p) +
+      '</div>'
+    ).join('');
+  }
+
+  function openDialog(nextMode) {
+    mode = nextMode;
+    $('dialogTitle').textContent = nextMode === 'kpi' ? 'New KPI tile' : 'New chart panel';
+    $('panelType').value = nextMode === 'kpi' ? 'kpi' : 'line';
+    $('panelType').disabled = nextMode === 'kpi';
+    $('panelName').value = '';
+    $('panelData').value = nextMode === 'kpi' ? '100' : '10, 24, 18, 32, 27';
+    $('dialog').classList.add('on');
+    setTimeout(() => $('panelName').focus(), 20);
+  }
+
+  function closeDialog() { $('dialog').classList.remove('on'); }
+
+  function create() {
+    const title = $('panelName').value.trim() || (mode === 'kpi' ? 'KPI' : 'Chart');
+    const type = mode === 'kpi' ? 'kpi' : $('panelType').value;
+    const data = $('panelData').value.split(/[\s,]+/).filter(Boolean).map(Number).filter((n) => Number.isFinite(n));
+    if (!data.length) { $('panelData').focus(); return; }
+    panels.push({ id: 'p' + Date.now().toString(36), type, title, data, delta: type === 'kpi' ? 0 : undefined });
+    save(); render(); closeDialog();
+  }
+
+  document.addEventListener('click', (e) => {
+    const del = e.target.closest('[data-del]');
+    if (del) {
+      panels = panels.filter((p) => p.id !== del.dataset.del);
+      save(); render(); return;
+    }
+  });
+  $('addPanel').addEventListener('click', () => openDialog('chart'));
+  $('addKpi').addEventListener('click', () => openDialog('kpi'));
+  $('cancel').addEventListener('click', closeDialog);
+  $('create').addEventListener('click', create);
+  $('dialog').addEventListener('click', (e) => { if (e.target === $('dialog')) closeDialog(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeDialog();
+    if (e.key === 'Enter' && $('dialog').classList.contains('on')) { e.preventDefault(); create(); }
+  });
+
+  // State bridge: the agent/board can push datasets into this widget.
+  window.addEventListener('message', (e) => {
+    const d = e.data || {};
+    if (d.type === 'argon-widget:state' && d.state && Array.isArray(d.state.panels)) {
+      panels = d.state.panels;
+      save(); render();
+    }
+    if (d.type === 'akra:charts:set-data' && Array.isArray(d.data)) {
+      const panel = panels.find((p) => p.id === d.panelId) || panels[0];
+      if (panel) { panel.data = d.data.map(Number).filter(Number.isFinite); save(); render(); }
+    }
+    if (d.type === 'akra:charts:add-panel' && d.panel) {
+      panels.push(d.panel); save(); render();
+    }
+  });
+
+  load(); render();
+  post('argon-widget:ready', { title: 'Charts' });
+})();
+</script>
+</body>
+</html>

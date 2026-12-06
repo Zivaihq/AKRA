@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Whiteboard</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#fbfbfd;color:#1a1a2e;overflow:hidden}
+  .widget{height:100%;display:flex;flex-direction:column}
+  .toolbar{display:flex;align-items:center;gap:4px;padding:8px 10px;border-bottom:1px solid #e5e5e5;background:#fff;flex-shrink:0;flex-wrap:wrap}
+  .tool{width:30px;height:30px;border:none;background:none;border-radius:6px;cursor:pointer;display:grid;place-items:center;color:#555}
+  .tool:hover{background:#f0f1f3}
+  .tool.on{background:#e6efff;color:#2563eb}
+  .tool svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  .sep{width:1px;height:20px;background:#e5e5e5;margin:0 4px}
+  .swatch{width:18px;height:18px;border-radius:50%;border:2px solid transparent;cursor:pointer;margin:0 1px}
+  .swatch.on{border-color:#1a1a2e}
+  .stage{flex:1;position:relative;overflow:hidden;background:#fbfbfd;background-image:radial-gradient(#e3e3e8 1px,transparent 1px);background-size:20px 20px}
+  canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+  .sticky{position:absolute;min-width:90px;min-height:70px;padding:10px;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.12);font-size:12px;line-height:1.4;resize:both;overflow:auto;outline:none}
+  .textbox{position:absolute;min-width:40px;padding:4px;font-size:14px;outline:none;background:transparent}
+  .hint{position:absolute;left:10px;bottom:8px;font-size:10px;color:#9aa0a6;pointer-events:none}
+</style>
+</head>
+<body>
+<div class="widget">
+  <div class="toolbar">
+    <button class="tool on" data-tool="pen" title="Pen"><svg viewBox="0 0 24 24"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg></button>
+    <button class="tool" data-tool="eraser" title="Eraser"><svg viewBox="0 0 24 24"><path d="M20 20H7L3 16a2 2 0 010-3L13 3a2 2 0 013 0l5 5a2 2 0 010 3l-9 9"/><path d="M6 11l7 7"/></svg></button>
+    <button class="tool" data-tool="line" title="Line"><svg viewBox="0 0 24 24"><line x1="5" y1="19" x2="19" y2="5"/></svg></button>
+    <button class="tool" data-tool="rect" title="Rectangle"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/></svg></button>
+    <button class="tool" data-tool="ellipse" title="Ellipse"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg></button>
+    <button class="tool" data-tool="arrow" title="Arrow"><svg viewBox="0 0 24 24"><line x1="5" y1="19" x2="19" y2="5"/><polyline points="10 5 19 5 19 14"/></svg></button>
+    <button class="tool" data-tool="text" title="Text"><svg viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg></button>
+    <button class="tool" data-tool="sticky" title="Sticky note"><svg viewBox="0 0 24 24"><path d="M4 4h16v10l-6 6H4z"/><path d="M20 14h-6v6"/></svg></button>
+    <span class="sep"></span>
+    <span id="swatches"></span>
+    <span class="sep"></span>
+    <button class="tool" id="undo" title="Undo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
+    <button class="tool" id="clear" title="Clear"><svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg></button>
+  </div>
+  <div class="stage" id="stage">
+    <canvas id="board"></canvas>
+    <div class="hint">Draw with the pen, add shapes, text or sticky notes.</div>
+  </div>
+</div>
+<script>
+(function () {
+  'use strict';
+  const KEY = 'akra:whiteboard:v1';
+  const COLORS = ['#1a1a2e','#ef4444','#f59e0b','#10b981','#3b82f6','#8b5cf6','#ec4899'];
+  const $ = (s) => document.querySelector(s);
+  const stage = $('#stage');
+  const canvas = $('#board');
+  const ctx = canvas.getContext('2d');
+  let tool = 'pen';
+  let color = COLORS[0];
+  let size = 3;
+  let strokes = [];
+  let notes = [];
+  let drawing = null;
+  let dpr = 1;
+
+  function post(type, payload) { try { parent.postMessage(Object.assign({ type }, payload || {}), '*'); } catch (_) {} }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify({ strokes, notes })); } catch (_) {}
+    post('argon-widget:set-state', { state: { strokes, notes, viewport: { w: canvas.width, h: canvas.height } } });
+  }
+  function load() {
+    try {
+      const d = JSON.parse(localStorage.getItem(KEY) || '{}') || {};
+      strokes = Array.isArray(d.strokes) ? d.strokes : [];
+      notes = Array.isArray(d.notes) ? d.notes : [];
+    } catch (_) { strokes = []; notes = []; }
+    if (!strokes.length && !notes.length) {
+      notes = [{ id: 'n1', x: 24, y: 24, w: 150, h: 90, color: '#fef08a', text: 'Double-click to edit.\nDrag me around.' }];
+      save();
+    }
+  }
+
+  function resize() {
+    dpr = window.devicePixelRatio || 1;
+    const r = stage.getBoundingClientRect();
+    canvas.width = Math.floor(r.width * dpr);
+    canvas.height = Math.floor(r.height * dpr);
+    redraw();
+  }
+
+  function redraw() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.scale(dpr, dpr);
+    (strokes.concat(drawing ? [drawing] : [])).forEach(drawStroke);
+  }
+
+  function drawStroke(s) {
+    if (!s || !s.points || !s.points.length) return;
+    ctx.save();
+    ctx.strokeStyle = s.color;
+    ctx.fillStyle = s.color;
+    ctx.lineWidth = s.size;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const p = s.points;
+    if (s.tool === 'eraser') {
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.lineWidth = s.size * 4;
+    }
+    if (s.tool === 'rect' && p.length >= 2) {
+      ctx.strokeRect(p[0].x, p[0].y, p[1].x - p[0].x, p[1].y - p[0].y);
+    } else if (s.tool === 'ellipse' && p.length >= 2) {
+      const cx = (p[0].x + p[1].x) / 2, cy = (p[0].y + p[1].y) / 2;
+      const rx = Math.abs(p[1].x - p[0].x) / 2, ry = Math.abs(p[1].y - p[0].y) / 2;
+      ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+    } else if (s.tool === 'line' || s.tool === 'arrow') {
+      const a = p[0], b = p[p.length - 1];
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      if (s.tool === 'arrow') {
+        const ang = Math.atan2(b.y - a.y, b.x - a.x);
+        const len = 9 + s.size;
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(b.x - len * Math.cos(ang - Math.PI / 7), b.y - len * Math.sin(ang - Math.PI / 7));
+        ctx.lineTo(b.x - len * Math.cos(ang + Math.PI / 7), b.y - len * Math.sin(ang + Math.PI / 7));
+        ctx.closePath(); ctx.fill();
+      }
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(p[0].x, p[0].y);
+      for (let i = 1; i < p.length; i++) {
+        const mid = { x: (p[i - 1].x + p[i].x) / 2, y: (p[i - 1].y + p[i].y) / 2 };
+        ctx.quadraticCurveTo(p[i - 1].x, p[i - 1].y, mid.x, mid.y);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function pos(e) {
+    const r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (tool === 'text') {
+      const p = pos(e);
+      const el = document.createElement('div');
+      el.className = 'textbox';
+      el.contentEditable = 'true';
+      el.style.left = p.x + 'px';
+      el.style.top = p.y + 'px';
+      el.style.color = color;
+      el.style.fontSize = (12 + size * 2) + 'px';
+      stage.appendChild(el);
+      el.focus();
+      el.addEventListener('blur', () => {
+        const text = el.textContent.trim();
+        el.remove();
+        if (text) { strokes.push({ tool: 'text', color, size, text, x: p.x, y: p.y }); save(); redraw(); }
+      });
+      el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); el.blur(); } });
+      return;
+    }
+    if (tool === 'sticky') {
+      const p = pos(e);
+      notes.push({ id: Math.random().toString(36).slice(2), x: p.x, y: p.y, w: 150, h: 90, color: '#fef08a', text: '' });
+      save(); renderNotes();
+      return;
+    }
+    canvas.setPointerCapture(e.pointerId);
+    drawing = { tool, color, size, points: [pos(e)] };
+    redraw();
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!drawing) return;
+    if (tool === 'rect' || tool === 'ellipse' || tool === 'line' || tool === 'arrow') {
+      drawing.points[1] = pos(e);
+    } else {
+      drawing.points.push(pos(e));
+    }
+    redraw();
+  });
+  canvas.addEventListener('pointerup', () => {
+    if (!drawing) return;
+    strokes.push(drawing);
+    drawing = null;
+    save(); redraw();
+  });
+  canvas.addEventListener('pointerleave', () => {
+    if (drawing) { strokes.push(drawing); drawing = null; save(); redraw(); }
+  });
+
+  function renderNotes() {
+    stage.querySelectorAll('.sticky').forEach((n) => n.remove());
+    notes.forEach((note) => {
+      const el = document.createElement('div');
+      el.className = 'sticky';
+      el.dataset.id = note.id;
+      el.style.left = note.x + 'px';
+      el.style.top = note.y + 'px';
+      el.style.width = (note.w || 150) + 'px';
+      el.style.height = (note.h || 90) + 'px';
+      el.style.background = note.color || '#fef08a';
+      el.textContent = note.text || '';
+      el.contentEditable = 'true';
+      let drag = null;
+      el.addEventListener('pointerdown', (e) => {
+        if (el.contentEditable === 'true' && e.target === el) {
+          drag = { x: e.clientX - note.x, y: e.clientY - note.y };
+          el.setPointerCapture(e.pointerId);
+        }
+      });
+      el.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        note.x = e.clientX - drag.x;
+        note.y = e.clientY - drag.y;
+        el.style.left = note.x + 'px';
+        el.style.top = note.y + 'px';
+      });
+      el.addEventListener('pointerup', () => { if (drag) { drag = null; save(); } });
+      el.addEventListener('blur', () => { note.text = el.textContent; note.w = el.offsetWidth; note.h = el.offsetHeight; save(); });
+      stage.appendChild(el);
+    });
+  }
+
+  document.querySelectorAll('[data-tool]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      tool = btn.dataset.tool;
+      document.querySelectorAll('[data-tool]').forEach((b) => b.classList.toggle('on', b === btn));
+    });
+  });
+  const sw = $('#swatches');
+  COLORS.forEach((c, i) => {
+    const b = document.createElement('button');
+    b.className = 'swatch' + (i === 0 ? ' on' : '');
+    b.style.background = c;
+    b.title = c;
+    b.addEventListener('click', () => {
+      color = c;
+      sw.querySelectorAll('.swatch').forEach((s) => s.classList.toggle('on', s === b));
+    });
+    sw.appendChild(b);
+  });
+  $('#undo').addEventListener('click', () => {
+    if (notes.length && !strokes.length) { notes.pop(); renderNotes(); }
+    else { strokes.pop(); redraw(); }
+    save();
+  });
+  $('#clear').addEventListener('click', () => {
+    if (!window.confirm('Clear the whiteboard?')) return;
+    strokes = []; notes = []; save(); redraw(); renderNotes();
+  });
+
+  window.addEventListener('resize', resize);
+  window.addEventListener('message', (e) => {
+    const d = e.data || {};
+    if (d.type === 'argon-widget:state' && d.state) {
+      if (Array.isArray(d.state.strokes)) strokes = d.state.strokes;
+      if (Array.isArray(d.state.notes)) notes = d.state.notes;
+      redraw(); renderNotes();
+    }
+  });
+
+  load(); resize(); renderNotes();
+  post('argon-widget:ready', { title: 'Whiteboard' });
+})();
+</script>
+</body>
+</html>
