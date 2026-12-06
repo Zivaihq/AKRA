@@ -4,6 +4,25 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
 <title>AKRA</title>
+<script>
+/* Global visibility guard for timers.
+   Chromium throttles requestAnimationFrame in a hidden window but keeps running
+   setInterval callbacks, so every poller (system stats, widget auth sync, device
+   streams) would keep waking the CPU while AKRA is minimised or occluded. Wrap
+   setInterval once, before any feature script runs: a tick is skipped while the
+   document is hidden, and normal cadence resumes on the next visible tick.
+   Callbacks and returned ids are unchanged, so clearInterval still works. */
+(() => {
+  const nativeSetInterval = window.setInterval.bind(window);
+  window.setInterval = function (fn, delay, ...args) {
+    if (typeof fn !== 'function') return nativeSetInterval(fn, delay, ...args);
+    return nativeSetInterval(function () {
+      if (document.visibilityState === 'hidden') return;
+      fn.apply(this, arguments);
+    }, delay, ...args);
+  };
+})();
+</script>
 <link rel="stylesheet" href="./tokens.css" />
 <style>
   :root {
@@ -269,8 +288,8 @@
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    backdrop-filter: blur(18px) saturate(1.1);
-    -webkit-backdrop-filter: blur(18px) saturate(1.1);
+    /* Large, 90%-opaque panels: a backdrop blur is GPU work with no visible
+       payoff. Keep the glass colour, drop the blur. */
   }
 
   .panel-head {
@@ -1163,7 +1182,7 @@
 
   /* Dark crop panel */
   .orb-crop-panel {
-    position: fixed; inset: 0; z-index: 100; background: rgba(28, 28, 30, 0.96); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); display: none; flex-direction: column; color: #fff; border: 1px solid rgba(255,255,255,0.12); border-radius: 18px; overflow: hidden;
+    position: fixed; inset: 0; z-index: 100; background: rgba(28, 28, 30, 0.96); display: none; flex-direction: column; color: #fff; border: 1px solid rgba(255,255,255,0.12); border-radius: 18px; overflow: hidden;
   }
   .orb-crop-panel.open { display: flex; }
   .orb-crop-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.08); flex: 0 0 auto; }
@@ -1304,8 +1323,6 @@
     inset: 0;
     z-index: 100;
     background: rgba(28, 28, 30, 0.96);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
     display: none;
     flex-direction: column;
     color: #fff;
@@ -1998,8 +2015,6 @@
     background: rgba(30, 30, 33, 0.94);
     border: 1px solid rgba(255, 255, 255, 0.09);
     box-shadow: 0 24px 54px -20px rgba(9, 12, 20, 0.62);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
     user-select: none;
   }
   #camMap {
@@ -4361,12 +4376,21 @@
     syncNameBadges();
     hideTip();
 
-    // LOD: below the threshold, widgets render as LOD cards instead of live
-    // content. Track this in render() since the camera scale eases.
-    const lodOn = s < (CONFIG.lodThreshold || 0.35);
-    world.classList.toggle('lod-low', lodOn);
-    if (lodOn) applyLodState();
-    else clearLodState();
+    // LOD: below the threshold, widgets render as static cards and their live
+    // content is unloaded. Hysteresis (enter 35%, exit 38%) stops a camera that
+    // is easing around the threshold from tearing frames down and rebuilding
+    // them on consecutive frames.
+    const lodEnter = CONFIG.lodThreshold || 0.35;
+    const lodExit = lodEnter + 0.03;
+    if (!lodActive && s < lodEnter) {
+      lodActive = true;
+      world.classList.add('lod-low');
+      applyLodState();
+    } else if (lodActive && s >= lodExit) {
+      lodActive = false;
+      world.classList.remove('lod-low');
+      clearLodState();
+    }
   }
 
   /* ============================================================
@@ -5234,6 +5258,9 @@
 
   function drawMiniMap() {
     if (!mini.w || !mini.h) return;
+    // The camera panel is closed most of the time; skip its canvas work unless
+    // it is actually on screen.
+    if (!camMap.offsetWidth) return;
     if (!mini.frozen) {
       const b = miniBounds();
       const bw = Math.max(1, b.maxX - b.minX);
@@ -7346,6 +7373,7 @@
      widget (stop native polling loops) so timers/iframes don't burn CPU while
      zoomed out. Idempotent — safe to call every frame. */
   const lodSuspended = new Set();
+  let lodActive = false;
   function applyLodState() {
     Object.keys(widgets).forEach((id) => {
       if (lodSuspended.has(id)) return;
@@ -7354,6 +7382,17 @@
       const el = document.getElementById(id);
       if (el) el.dataset.lod = 'true';
       if (widgets[id]) widgets[id].lod = true;
+      // CSS alone only hides an iframe; its document keeps running timers,
+      // media and GPU layers. Point it at about:blank so Chromium destroys the
+      // nested browsing context, then let clearLodState() remount it from the
+      // widget metadata when the user zooms back in.
+      const frame = el && el.querySelector('[data-w-frame]');
+      if (frame && (frame.getAttribute('src') !== 'about:blank' || frame.hasAttribute('srcdoc'))) {
+        try {
+          frame.removeAttribute('srcdoc');
+          frame.src = 'about:blank';
+        } catch (_) {}
+      }
     });
   }
   function clearLodState() {

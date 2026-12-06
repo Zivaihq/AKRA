@@ -99,10 +99,11 @@ class AgentPermissions extends EventEmitter {
     switch (this.permissions.approvalMode) {
       case 'full-auto':
         return false;
-      case 'auto-safe':
+      case 'auto-safe': {
         // Auto-approve safe actions (read-only, non-destructive)
         const safeActions = ['read', 'search', 'move', 'resize', 'create'];
         return !safeActions.includes(action);
+      }
       case 'ask':
       default:
         return true;

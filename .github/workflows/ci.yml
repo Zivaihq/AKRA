@@ -3,9 +3,9 @@ name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, production-ready, premium-upgrade]
   pull_request:
-    branches: [main, develop]
+    branches: [main, develop, production-ready, premium-upgrade]
 
 jobs:
   lint-and-typecheck:
@@ -57,24 +57,6 @@ jobs:
           files: ./coverage/lcov.info
           fail_ci_if_error: false
 
-  mcp-tests:
-    name: MCP Tool Tests
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-      
-      - name: Install dependencies
-        run: npm ci
-      
-      - name: Run MCP tests
-        run: npm run test tests/unit/mcp.test.js -- --reporter=junit
-
   e2e-tests:
     name: E2E Tests (Playwright)
     runs-on: macos-latest
@@ -100,8 +82,15 @@ jobs:
       - name: Start app server
         run: |
           npm start &
-          sleep 15
-          curl -f http://localhost:54321 || exit 1
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:54321/renderer/index.html >/dev/null; then
+              echo "app ready after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "app did not become ready within 60s"
+          exit 1
       
       - name: Run E2E tests
         run: npm run test:e2e
@@ -143,7 +132,7 @@ jobs:
   build:
     name: Build App
     runs-on: macos-latest
-    needs: [lint-and-typecheck, unit-tests, mcp-tests, e2e-tests, npm-audit]
+    needs: [lint-and-typecheck, unit-tests, e2e-tests, npm-audit]
     if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     steps:
       - uses: actions/checkout@v4
