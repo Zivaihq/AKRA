@@ -51,6 +51,12 @@ function loadEnvFile() {
   }
 }
 
+// Point userData at the stable ARGON folder BEFORE loading .env so a
+// ~/Library/Application Support/ARGON/.env is found in packaged builds.
+try {
+  app.setPath('userData', path.join(app.getPath('appData'), 'ARGON'));
+} catch (_) {}
+
 loadEnvFile();
 
 const { supabaseService, syncEngine } = require('./services/supabase');
@@ -59,11 +65,6 @@ const { processManager } = require('./services/process-manager');
 const { startMcpServer } = require('./mcp-server');
 
 const isDev = process.env.NODE_ENV === 'development';
-
-// App identity
-try {
-  app.setPath('userData', path.join(app.getPath('appData'), 'ARGON'));
-} catch (_) {}
 
 // Security: enable fuses
 try {
@@ -448,6 +449,7 @@ function startTypingBarServer() {
     server.use('/renderer', express.static(rendererDir, { index: 'index.html', extensions: ['html'] }));
     server.use('/assets', express.static(assetsDir));
     server.use('/orbit', express.static(path.join(app.getPath('userData'), 'orbit')));
+    server.use('/registry', express.static(path.join(__dirname, 'registry')));
     server.get('/', (req, res) => {
       res.sendFile(path.join(typingBarDir, 'index.html'));
     });
@@ -855,7 +857,10 @@ function setupAutoUpdater() {
 setupAutoUpdater();
 
 function checkForUpdates() {
-  if (!autoUpdater || !app.isPackaged) {
+  // Packaged --dir builds have no app-update.yml; only real installers do.
+  const hasUpdateConfig = !!process.resourcesPath &&
+    fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'));
+  if (!autoUpdater || !app.isPackaged || !hasUpdateConfig) {
     updateState = { ...updateState, status: 'not-available', error: null };
     broadcastUpdate();
     return Promise.resolve(updateState);

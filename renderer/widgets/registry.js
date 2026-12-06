@@ -6,6 +6,7 @@ import { validateManifest, generateCSP } from './sdk/index.js';
 const REGISTRY_KEY = 'wb:v1:widget-registry';
 const INSTALLED_KEY = 'wb:v1:installed-widgets';
 const REGISTRY_URL = 'https://raw.githubusercontent.com/Zivaihq/AKRA/main/registry/index.json';
+const LOCAL_REGISTRY_URL = '/registry/index.json';
 
 let widgetRegistry = {}; // All known widgets from registry
 let installedWidgets = {}; // User-installed widgets
@@ -33,16 +34,22 @@ async function saveInstalledWidgets() {
 }
 
 async function fetchRegistry() {
-  try {
-    const response = await fetch(REGISTRY_URL, { cache: 'no-cache' });
-    if (response.ok) {
-      widgetRegistry = await response.json();
+  // Remote catalog first (so the marketplace can update without app updates),
+  // then the copy shipped with the app, then the built-in fallback.
+  for (const url of [REGISTRY_URL, LOCAL_REGISTRY_URL]) {
+    try {
+      const response = await fetch(url, { cache: 'no-cache' });
+      if (!response.ok) continue;
+      const data = await response.json();
+      if (data && data.widgets && Object.keys(data.widgets).length) {
+        widgetRegistry = data;
+        return;
+      }
+    } catch (e) {
+      console.warn('Failed to fetch widget registry from ' + url + ':', e);
     }
-  } catch (e) {
-    console.warn('Failed to fetch widget registry:', e);
-    // Use local fallback
-    widgetRegistry = getLocalRegistryFallback();
   }
+  widgetRegistry = getLocalRegistryFallback();
 }
 
 function getLocalRegistryFallback() {
@@ -56,7 +63,7 @@ function getLocalRegistryFallback() {
         author: 'AKRA',
         description: 'Month/week/agenda view with Google Calendar sync',
         icon: 'calendar',
-        entry: '/widgets/calendar-tasks/index.html',
+        entry: '/renderer/widgets/calendar-tasks/index.html',
         defaultSize: { w: 600, h: 500 },
         lodCard: { title: 'Calendar & Tasks', description: 'Upcoming events and tasks', icon: 'calendar', color: 'blue' },
         permissions: ['network:calendar.google.com', 'storage', 'orbit:read', 'orbit:write', 'notifications'],
@@ -70,7 +77,7 @@ function getLocalRegistryFallback() {
         author: 'AKRA',
         description: 'Clip URLs into Orbit with reader mode',
         icon: 'scissors',
-        entry: '/widgets/web-clipper/index.html',
+        entry: '/renderer/widgets/web-clipper/index.html',
         defaultSize: { w: 500, h: 400 },
         lodCard: { title: 'Web Clipper', description: 'Save and read articles', icon: 'scissors', color: 'purple' },
         permissions: ['network:*', 'storage', 'orbit:read', 'orbit:write', 'clipboard'],
@@ -84,7 +91,7 @@ function getLocalRegistryFallback() {
         author: 'AKRA',
         description: 'Stocks, crypto, weather, news with sparklines',
         icon: 'trending-up',
-        entry: '/widgets/live-data/index.html',
+        entry: '/renderer/widgets/live-data/index.html',
         defaultSize: { w: 500, h: 400 },
         lodCard: { title: 'Live Data', description: 'Real-time market & weather data', icon: 'trending-up', color: 'green' },
         permissions: ['network:finnhub.io', 'network:api.coingecko.com', 'network:api.open-meteo.com', 'storage'],
@@ -98,7 +105,7 @@ function getLocalRegistryFallback() {
         author: 'AKRA',
         description: 'Monaco editor with node-pty terminal',
         icon: 'terminal',
-        entry: '/widgets/terminal-editor/index.html',
+        entry: '/renderer/widgets/terminal-editor/index.html',
         defaultSize: { w: 800, h: 600 },
         lodCard: { title: 'Terminal + Editor', description: 'Code editor and terminal', icon: 'terminal', color: 'amber' },
         permissions: ['storage', 'board:read', 'network:localhost'],
@@ -112,7 +119,7 @@ function getLocalRegistryFallback() {
         author: 'AKRA',
         description: 'Infinite mini-whiteboard',
         icon: 'pen-tool',
-        entry: '/widgets/whiteboard/index.html',
+        entry: '/renderer/widgets/whiteboard/index.html',
         defaultSize: { w: 600, h: 500 },
         lodCard: { title: 'Whiteboard', description: 'Sketch and diagram', icon: 'pen-tool', color: 'rose' },
         permissions: ['storage', 'board:read'],
@@ -126,7 +133,7 @@ function getLocalRegistryFallback() {
         author: 'AKRA',
         description: 'Multi-panel charts with live updates',
         icon: 'bar-chart',
-        entry: '/widgets/charts/index.html',
+        entry: '/renderer/widgets/charts/index.html',
         defaultSize: { w: 800, h: 600 },
         lodCard: { title: 'Charts', description: 'Data visualization panels', icon: 'bar-chart', color: 'cyan' },
         permissions: ['storage', 'board:read'],
@@ -140,7 +147,7 @@ function getLocalRegistryFallback() {
         author: 'AKRA',
         description: 'Columns, cards, drag-drop, labels, due dates',
         icon: 'layout',
-        entry: '/widgets/kanban/index.html',
+        entry: '/renderer/widgets/kanban/index.html',
         defaultSize: { w: 800, h: 500 },
         lodCard: { title: 'Kanban', description: 'Project board with cards', icon: 'layout', color: 'indigo' },
         permissions: ['storage', 'orbit:read', 'orbit:write'],
@@ -154,7 +161,7 @@ function getLocalRegistryFallback() {
         author: 'AKRA',
         description: 'Local files, waveform, Now Playing',
         icon: 'music',
-        entry: '/widgets/media-player/index.html',
+        entry: '/renderer/widgets/media-player/index.html',
         defaultSize: { w: 400, h: 300 },
         lodCard: { title: 'Media Player', description: 'Audio playback with waveform', icon: 'music', color: 'purple' },
         permissions: ['storage', 'orbit:read', 'network:api.spotify.com'],
@@ -168,7 +175,7 @@ function getLocalRegistryFallback() {
         author: 'AKRA',
         description: 'Gmail inbox preview (read-only)',
         icon: 'mail',
-        entry: '/widgets/email-preview/index.html',
+        entry: '/renderer/widgets/email-preview/index.html',
         defaultSize: { w: 500, h: 500 },
         lodCard: { title: 'Email', description: 'Inbox preview and unread count', icon: 'mail', color: 'red' },
         permissions: ['network:gmail.googleapis.com', 'storage', 'orbit:read'],
@@ -182,7 +189,7 @@ function getLocalRegistryFallback() {
         author: 'AKRA',
         description: 'Slack/Discord embed with persistent login',
         icon: 'message-square',
-        entry: '/widgets/chat-embed/index.html',
+        entry: '/renderer/widgets/chat-embed/index.html',
         defaultSize: { w: 500, h: 600 },
         lodCard: { title: 'Chat', description: 'Team chat embed', icon: 'message-square', color: 'violet' },
         permissions: ['network:slack.com', 'network:discord.com', 'storage'],
@@ -196,7 +203,7 @@ function getLocalRegistryFallback() {
         author: 'AKRA',
         description: 'PDF.js with highlights, notes, ink annotations',
         icon: 'file-text',
-        entry: '/widgets/pdf-reader/index.html',
+        entry: '/renderer/widgets/pdf-reader/index.html',
         defaultSize: { w: 700, h: 600 },
         lodCard: { title: 'PDF Reader', description: 'Annotate PDF documents', icon: 'file-text', color: 'orange' },
         permissions: ['storage', 'orbit:read', 'orbit:write'],
@@ -210,7 +217,7 @@ function getLocalRegistryFallback() {
         author: 'AKRA',
         description: 'Prompt box, provider interface, history grid',
         icon: 'image',
-        entry: '/widgets/ai-image/index.html',
+        entry: '/renderer/widgets/ai-image/index.html',
         defaultSize: { w: 600, h: 500 },
         lodCard: { title: 'AI Image', description: 'Generate images from prompts', icon: 'image', color: 'emerald' },
         permissions: ['network:api.openai.com', 'network:api.replicate.com', 'storage', 'orbit:read', 'orbit:write'],

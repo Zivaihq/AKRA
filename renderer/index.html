@@ -3767,13 +3767,17 @@
   window.widgetRegistryModule = { initWidgetRegistry, getAllWidgets, getWidget, isWidgetInstalled, installWidget, uninstallWidget, updateWidget, searchWidgets, getWidgetCategories, galleryMcpTools };
   window.widgetGalleryModule = { mountWidgetGallery, renderWidgetGallery, unmountWidgetGallery };
   // Gallery → board bridge: install a first-party widget as a live canvas card.
-  window.akraAddWidget = (widgetId, name, size) => createWidget({
-    kind: 'widget',
-    widgetId: String(widgetId || ''),
-    name: name || 'Widget',
-    w: size && Number(size.w),
-    h: size && Number(size.h),
-  });
+  window.akraAddWidget = (widgetId, name, size) => {
+    const create = (window.AKRA && window.AKRA.createWidget) || core.createWidget;
+    if (typeof create !== 'function') return null;
+    return create({
+      kind: 'widget',
+      widgetId: String(widgetId || ''),
+      name: name || 'Widget',
+      w: size && Number(size.w),
+      h: size && Number(size.h),
+    });
+  };
   
   window.addEventListener('DOMContentLoaded', () => {
     initPolish();
@@ -10177,6 +10181,7 @@ void main(){
     deleteWidget,
     deleteNote,
     createNote,
+    createWidget,
     focusObject,
     restoreWidgets,
     restoreNotes,
