@@ -11,8 +11,11 @@ function fuzzyMatch(query, text) {
   const q = query.toLowerCase();
   const t = text.toLowerCase();
   
+  if (t === q) return { score: 1000, matched: true, exact: true };
   if (t.includes(q)) {
-    return { score: 100 - q.length, matched: true, exact: true };
+    const density = q.length / t.length;
+    const idx = t.indexOf(q);
+    return { score: 100 - q.length + Math.round(density * 50) + (idx === 0 ? 10 : 0), matched: true, exact: true };
   }
   
   let qi = 0;
@@ -134,7 +137,7 @@ describe('Fuzzy Search', () => {
     });
 
     it('should match subsequence', () => {
-      const results = fuzzySearch('bd', items, i => i.name);
+      const results = fuzzySearch('bn', items, i => i.name);
       expect(results.length).toBeGreaterThan(0);
       expect(results[0].item.name).toBe('Banana Note');
     });

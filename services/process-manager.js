@@ -285,6 +285,7 @@ class ProcessManager extends require('events').EventEmitter {
         procConfig.port = altPort;
         procConfig.env = { ...procConfig.env, PORT: String(altPort) };
       }
+    }
     
     const proc = spawn(procConfig.command, procConfig.args, {
       cwd: procConfig.cwd,

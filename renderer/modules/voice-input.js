@@ -452,3 +452,13 @@ export function cleanupVoiceInput() {
     window.electronAPI.invoke('globalShortcut:unregister', voiceSettings.holdShortcut);
   }
 }
+
+// Public state snapshot (read-only) for consumers of window.voiceInputModule.voiceInput
+export const voiceInput = {
+  get isRecording() { return isRecording; },
+  get isProcessing() { return isProcessing; },
+  get interimText() { return interimText; },
+  get finalTranscript() { return finalTranscript; },
+  get settings() { return { ...voiceSettings }; },
+  get state() { return getVoiceState(); },
+};

@@ -60,7 +60,7 @@ const selectionModule = {
           delete this.objectToGroup[id];
         });
         delete this.groups[id];
-        return groupId;
+        return id;
       }
     }
   },

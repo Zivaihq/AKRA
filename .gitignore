@@ -35,3 +35,6 @@ Thumbs.db
 # Electron build cache
 out/
 release/
+
+# Generated preload bundle (npm run build:preload)
+preload.bundle.js

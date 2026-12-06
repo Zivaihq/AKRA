@@ -26,14 +26,14 @@ export async function initTaskManager() {
     suspendWidget: suspendWidget,
     reloadWidget: reloadWidget,
     killWidget: killWidget,
-    openTaskManager: openTaskManagerUI,
+    openTaskManager: openTaskManager,
   };
   
   // Register palette command
   if (window.commandPaletteModule?.commandPalette) {
     window.commandPaletteModule.commandPalette.onAction?.((action) => {
       if (action.type === 'task-manager') {
-        openTaskManagerUI();
+        openTaskManager();
       }
     });
   }
@@ -173,7 +173,7 @@ function showMemoryWarning(widgetId) {
   
   if (window.orbToast) {
     window.orbToast(`Widget "${metrics.name}" using ${formatBytes(metrics.memory)} (${Math.round(metrics.memory / (1024*1024*1024) * 1000) / 10} GB)`, 'Task Manager', () => {
-      openTaskManagerUI();
+      openTaskManager();
     });
   }
 }
@@ -234,7 +234,7 @@ async function killWidget(widgetId) {
 }
 
 // Task Manager UI
-function openTaskManagerUI() {
+export function openTaskManager() {
   if (document.getElementById('task-manager-modal')) return;
   
   const modal = document.createElement('div');

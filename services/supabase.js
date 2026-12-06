@@ -14,7 +14,8 @@ class SupabaseService {
   constructor() {
     this.url = process.env.SUPABASE_URL;
     this.anonKey = process.env.SUPABASE_ANON_KEY;
-    this.serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY; // Never in client
+    // NOTE: the service-role key must never exist in the desktop client.
+    // It is only used by Supabase Edge Functions (see backend/supabase/functions).
     this.client = null;
     this.authClient = null; // User-specific client with access token
     this.currentUser = null;
@@ -444,21 +445,12 @@ class SyncEngine {
     this.supabase = supabaseService;
     this.pendingChanges = new Map(); // boardId -> { ciphertext, nonce, version, vectorClock, timestamp }
     this.syncInterval = null;
-    this.isOnline = navigator?.onLine !== false;
+    this.isOnline = true;
     this.conflictCallbacks = new Map();
   }
 
   start() {
-    // Listen for online/offline
-    window?.addEventListener?.('online', () => {
-      this.isOnline = true;
-      this.flush();
-    });
-    window?.addEventListener?.('offline', () => {
-      this.isOnline = false;
-    });
-
-    // Periodic flush
+    // Periodic flush (main process: no window/navigator available)
     this.syncInterval = setInterval(() => this.flush(), 30000);
   }
 

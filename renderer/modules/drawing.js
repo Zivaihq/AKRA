@@ -210,7 +210,7 @@ function bindEvents() {
   window.addEventListener('resize', resizeDrawingLayer);
 }
 
-function toggleDrawing() {
+export function toggleDrawing() {
   drawingEnabled = !drawingEnabled;
   const toolbar = document.getElementById('drawing-toolbar');
   if (toolbar) {

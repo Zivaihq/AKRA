@@ -12,9 +12,19 @@ function fuzzyMatch(query, text) {
   const q = query.toLowerCase();
   const t = text.toLowerCase();
   
+  if (t === q) {
+    return { score: 1000, matched: true, exact: true };
+  }
+
   if (t.includes(q)) {
-    // Bonus for exact substring match
-    return { score: 100 - q.length, matched: true, exact: true };
+    // Prefer shorter text and earlier matches
+    const idx = t.indexOf(q);
+    const density = q.length / t.length;
+    return {
+      score: 100 - q.length + Math.round(density * 50) + (idx === 0 ? 10 : 0),
+      matched: true,
+      exact: true,
+    };
   }
   
   // Character sequence matching

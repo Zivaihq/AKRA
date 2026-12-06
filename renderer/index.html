@@ -3724,7 +3724,7 @@
   import { initPolish } from './modules/polish.js';
   import { commandPalette } from './modules/command-palette.js';
   import { actionStack, dispatch, ActionType } from './modules/actions.js';
-  import { initFrames, getFrames, getFrameOrder, setFrameOrder, createFrame, deleteFrame, updateFrame, toggleFrameCollapse, moveFrame, resizeFrame, frameSelection, restoreFrames, frameMcpTools, FRAME_COLORS } from './modules/frames.js';
+  import { initFrames, getFrames, getFrameOrder, setFrameOrder, createFrame, deleteFrame, updateFrame, toggleFrameCollapse, moveFrame, resizeFrame, frameSelection, restoreFrames, frameMcpTools, setContext, FRAME_COLORS } from './modules/frames.js';
   import { initSelection, getSelection, selectObject, toggleSelection, clearSelection, selectAll, startMarquee, groupSelection, ungroupSelection, isGroupSelected, alignSelection, distributeSelection, updateSmartGuides, clearSmartGuides, handleSelectionKeydown, loadGroups, onObjectDeleted, moveGroup, resizeGroup, selection, groups, objectToGroup } from './modules/selection.js';
   import { initBoards, getBoards, getCurrentBoard, getCurrentBoardId, createBoard, deleteBoard, renameBoard, duplicateBoard, reorderBoards, switchBoard, saveCurrentBoardState, loadBoardState, getTemplates, boardMcpTools, SINGLETON_WIDGETS, setBoardContext } from './modules/boards.js';
   import { initCameraBookmarks, saveCameraBookmark, gotoBookmark, gotoBookmarkByNumber, renameBookmark, deleteBookmark, reorderBookmarks, updateBookmark, getBookmarks, setBookmarks, bookmarkMcpTools, handleBookmarkKeydown } from './modules/camera-bookmarks.js';
@@ -3740,11 +3740,17 @@
   import { initTaskManager } from './modules/task-manager.js';
   import { initWalletInstaller } from './modules/wallet-installer.js';
   import { initStartupPerf, optimizeCriticalPath } from './modules/startup-perf.js';
+  import { setTheme, getTheme as getThemeState } from './modules/theme.js';
+  import { showOnboardingTour } from './modules/polish.js';
   
+  // Board internals live in the classic script's closure; it exposes them on window.AKRA.
+  const core = window.AKRA || {};
+  window.themeModule = { setTheme, getTheme: getThemeState };
+  window.showOnboardingTour = showOnboardingTour;
   // Make modules globally accessible
   window.actionsModule = { actionStack, dispatch, ActionType };
   window.commandPaletteModule = { commandPalette };
-  window.framesModule = { initFrames, getFrames, getFrameOrder, setFrameOrder, createFrame, deleteFrame, updateFrame, toggleFrameCollapse, moveFrame, resizeFrame, frameSelection, restoreFrames, FRAME_COLORS };
+  window.framesModule = { initFrames, getFrames, getFrameOrder, setFrameOrder, createFrame, deleteFrame, updateFrame, toggleFrameCollapse, moveFrame, resizeFrame, frameSelection, restoreFrames, setContext, FRAME_COLORS };
   window.selectionModule = { initSelection, getSelection, selectObject, toggleSelection, clearSelection, selectAll, startMarquee, groupSelection, ungroupSelection, isGroupSelected, alignSelection, distributeSelection, updateSmartGuides, clearSmartGuides, handleSelectionKeydown, loadGroups, onObjectDeleted, moveGroup, resizeGroup, selection, groups, objectToGroup };
   window.boardsModule = { initBoards, getBoards, getCurrentBoard, getCurrentBoardId, createBoard, deleteBoard, renameBoard, duplicateBoard, reorderBoards, switchBoard, saveCurrentBoardState, loadBoardState, getTemplates, SINGLETON_WIDGETS };
   window.cameraBookmarksModule = { initCameraBookmarks, saveCameraBookmark, gotoBookmark, gotoBookmarkByNumber, renameBookmark, deleteBookmark, reorderBookmarks, updateBookmark, getBookmarks, setBookmarks };
@@ -3765,28 +3771,29 @@
     initPolish();
     initFrames();
     initSelection({ 
-      widgets, notes, frames: window.framesModule, 
+      widgets: core.widgets, notes: core.notes, frames: window.framesModule, 
       world: document.getElementById('world'), 
-      objectEls, camera, view, applyObject, deleteWidget, deleteNote 
+      objectEls: core.objectEls, camera: core.camera, view: core.view,
+      applyObject: core.applyObject, deleteWidget: core.deleteWidget, deleteNote: core.deleteNote 
     });
     initBoards();
     initCameraBookmarks();
     initPresentation();
-    initDrawing({ world: document.getElementById('world'), camera, view, widgets, notes, frames: window.framesModule });
+    initDrawing({ world: document.getElementById('world'), camera: core.camera, view: core.view, widgets: core.widgets, notes: core.notes, frames: window.framesModule });
     loadUserShortcuts();
     loadGroups();
     mountShortcutsSheet();
     
     // Set context for board switching
     setBoardContext({
-      widgets, notes, frames: window.framesModule, camera, view, 
-      drawing: window.drawingModule, hiddenObjects, lodSuspended,
+      widgets: core.widgets, notes: core.notes, frames: window.framesModule, camera: core.camera, view: core.view, 
+      drawing: window.drawingModule, hiddenObjects: core.hiddenObjects, lodSuspended: core.lodSuspended,
       clearBoard: () => { /* implemented below */ },
-      restoreWidgets, restoreNotes, restoreHidden
+      restoreWidgets: core.restoreWidgets, restoreNotes: core.restoreNotes, restoreHidden: core.restoreHidden
     });
     
     // Set frames context
-    window.framesModule.setContext({ widgets, world: document.getElementById('world'), objectEls });
+    window.framesModule.setContext({ widgets: core.widgets, world: document.getElementById('world'), objectEls: core.objectEls });
     
     // Initialize command palette with search provider
     if (window.commandPaletteModule?.commandPalette) {
@@ -3803,7 +3810,7 @@
         };
         
         // Search widgets
-        for (const [id, widget] of Object.entries(widgets)) {
+        for (const [id, widget] of Object.entries(core.widgets || {})) {
           const match = widget.name.toLowerCase().includes(query.toLowerCase()) || widget.kind.toLowerCase().includes(query.toLowerCase());
           if (match || !query) {
             results.widgets.push({
@@ -3813,8 +3820,8 @@
               icon: 'layout',
               action: () => {
                 window.commandPaletteModule.commandPalette.close();
-                focusObject(id);
-                camera.flyTo?.(widget.x + widget.w/2, widget.y + widget.h/2, 1);
+                core.focusObject?.(id);
+                core.camera?.flyTo?.(widget.x + widget.w/2, widget.y + widget.h/2, 1);
               },
               shortcut: getEffectiveKeys('new-widget')?.join(' / '),
             });
@@ -3822,7 +3829,7 @@
         }
         
         // Search notes
-        for (const [id, note] of Object.entries(notes)) {
+        for (const [id, note] of Object.entries(core.notes || {})) {
           const text = note.text || note.title || '';
           if (text.toLowerCase().includes(query.toLowerCase()) || !query) {
             results.notes.push({
@@ -3832,8 +3839,8 @@
               icon: 'file-text',
               action: () => {
                 window.commandPaletteModule.commandPalette.close();
-                focusObject(id);
-                camera.flyTo?.(note.x + note.w/2, note.y + note.h/2, 1);
+                core.focusObject?.(id);
+                core.camera?.flyTo?.(note.x + note.w/2, note.y + note.h/2, 1);
               },
             });
           }
@@ -3850,7 +3857,7 @@
                 icon: 'layout',
                 action: () => {
                   window.commandPaletteModule.commandPalette.close();
-                  camera.flyTo?.(frame.x + frame.w/2, frame.y + frame.h/2, 1);
+                  core.camera?.flyTo?.(frame.x + frame.w/2, frame.y + frame.h/2, 1);
                 },
               });
             }
@@ -3903,6 +3910,27 @@
   });
   
   // Command palette action handler
+  function exportBoard() {
+    try {
+      const boards = window.boardsModule;
+      boards?.saveCurrentBoardState?.();
+      const board = boards?.getCurrentBoard?.();
+      if (!board) return;
+      const payload = JSON.stringify({ format: 'akra', version: 1, exportedAt: Date.now(), board }, null, 2);
+      const blob = new Blob([payload], { type: 'application/json' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `${(board.name || 'board').replace(/[^\w-]+/g, '-')}.akra`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+      if (typeof core.toast === 'function') core.toast('Board exported as .akra');
+    } catch (error) {
+      console.error('Export failed:', error);
+    }
+  }
+
   function handlePaletteAction(action) {
     const { dispatch, ActionType } = window.actionsModule || {};
     
@@ -3917,12 +3945,12 @@
         window.widgetGalleryModule?.renderWidgetGallery(true, () => {});
         break;
       case 'new-note':
-        createNote('', 'amber', { x: camera.screenToWorld(view.w/2, view.h/2).x, y: camera.screenToWorld(view.w/2, view.h/2).y });
+        core.createNote?.('', 'amber', { x: core.camera.screenToWorld(core.view.w/2, core.view.h/2).x, y: core.camera.screenToWorld(core.view.w/2, core.view.h/2).y });
         break;
       case 'new-frame':
         window.framesModule?.createFrame(
-          camera.screenToWorld(view.w/2, view.h/2).x - 200,
-          camera.screenToWorld(view.w/2, view.h/2).y - 150,
+          core.camera.screenToWorld(core.view.w/2, core.view.h/2).x - 200,
+          core.camera.screenToWorld(core.view.w/2, core.view.h/2).y - 150,
           400, 300, 'New Frame'
         );
         break;
@@ -3946,42 +3974,42 @@
         exportBoard();
         break;
       case 'toggle-theme':
-        toggleTheme();
+        window.themeModule?.setTheme(window.themeModule.getTheme().mode === 'dark' ? 'light' : 'dark');
         break;
       case 'presentation':
         window.presentationModule?.startPresentation();
         break;
       case 'lock-view':
-        toggleViewLock();
+        core.toggleLayoutLock?.();
         break;
       case 'replay-tour':
-        replayTour();
+        window.showOnboardingTour?.();
         break;
       case 'undo':
         if (dispatch) {
           const inverse = window.actionsModule.actionStack.undo();
-          if (inverse && window.orbToast) window.orbToast(`Undid: ${inverse.description || 'Action'}`);
+          if (inverse && typeof core.toast === 'function') core.toast(`Undid: ${inverse.description || 'Action'}`);
         }
         break;
       case 'redo':
         if (dispatch) {
           const inverse = window.actionsModule.actionStack.redo();
-          if (inverse && window.orbToast) window.orbToast(`Redid: ${inverse.description || 'Action'}`);
+          if (inverse && typeof core.toast === 'function') core.toast(`Redid: ${inverse.description || 'Action'}`);
         }
         break;
       case 'settings':
-        openSettings();
+        document.querySelector('[data-open-settings],#settingsBtn,#openSettings')?.click();
         break;
       case 'task-manager':
-        openTaskManager();
+        window.taskManagerModule?.openTaskManager?.();
         break;
       case 'save-bookmark':
         window.cameraBookmarksModule?.saveCameraBookmark();
         break;
       case 'ask-agent':
         // Send to agent via typing bar
-        if (action.query && tbFrame?.contentWindow) {
-          tbFrame.contentWindow.postMessage({ type: 'tb-prompt', prompt: action.query }, '*');
+        if (action.query && core.getTbFrame?.()?.contentWindow) {
+          core.getTbFrame().contentWindow.postMessage({ type: 'tb-prompt', prompt: action.query }, '*');
         }
         break;
     }
@@ -4059,7 +4087,6 @@
       window.voiceInputModule?.onPushToTalkKeyUp();
     }
   });
-});
 </script>
 
 <script>
@@ -5857,9 +5884,9 @@
         if (item.kind === 'image') {
           media.loading = 'lazy';
           media.alt = '';
-          media.src = item.url;
+          media.src = orbMediaUrl(item.url);
         } else {
-          media.src = item.url + '#t=0.1';
+          media.src = orbMediaUrl(item.url) + '#t=0.1';
           media.muted = true;
           media.playsInline = true;
           media.preload = 'metadata';
@@ -5890,7 +5917,7 @@
         thumb.className = 'orb-thumb-link';
         thumb.loading = 'lazy';
         thumb.alt = '';
-        thumb.src = item.image;
+        thumb.src = orbMediaUrl(item.image);
         thumb.addEventListener('error', () => thumb.remove());
         tile.appendChild(thumb);
       }
@@ -5922,6 +5949,13 @@
     orbRenderInspector();
   }
 
+  function orbMediaUrl(value) {
+    if (typeof value !== 'string') return value;
+    if (!value.startsWith('file://')) return value;
+    const idx = value.indexOf('/orbit/');
+    return idx === -1 ? value : value.slice(idx);
+  }
+
   function orbOpenExternal(href) {
     if (!href) return;
     if (orbHasBridge()) { orbInvoke('orbit:open-external', href); return; }
@@ -5951,7 +5985,7 @@
     orbViewerStage.textContent = '';
     if ((item.kind === 'image' || item.kind === 'video') && item.url) {
       const media = document.createElement(item.kind === 'image' ? 'img' : 'video');
-      media.src = item.url;
+      media.src = orbMediaUrl(item.url);
       if (item.kind === 'video') {
         media.controls = true;
         media.autoplay = true;
@@ -5960,13 +5994,13 @@
       orbViewerStage.appendChild(media);
     } else if (item.kind === 'audio' && item.url) {
       const audio = document.createElement('audio');
-      audio.src = item.url;
+      audio.src = orbMediaUrl(item.url);
       audio.controls = true;
       audio.autoplay = true;
       orbViewerStage.appendChild(audio);
     } else if (item.kind === 'pdf' && item.url) {
       const frame = document.createElement('iframe');
-      frame.src = item.url;
+      frame.src = orbMediaUrl(item.url);
       frame.title = item.title || item.name || 'PDF preview';
       orbViewerStage.appendChild(frame);
     } else {
@@ -6073,7 +6107,7 @@
     if (item.image) {
       const thumb = document.createElement('img');
       thumb.className = 'orb-insp-thumb';
-      thumb.src = item.image;
+      thumb.src = orbMediaUrl(item.image);
       thumb.alt = '';
       thumb.addEventListener('error', () => thumb.remove());
       orbInspector.appendChild(thumb);
@@ -10107,6 +10141,33 @@ void main(){
 
   // Let the first frame paint, then play the one-shot launch sweep.
   requestAnimationFrame(() => requestAnimationFrame(runLaunchSweep));
+
+  // ============================================================
+  // BRIDGE: expose board internals to the ES-module layer
+  // (modules run in module scope and cannot see these closures)
+  // ============================================================
+  window.AKRA = {
+    widgets,
+    notes,
+    camera,
+    view,
+    objectEls,
+    applyObject,
+    deleteWidget,
+    deleteNote,
+    createNote,
+    focusObject,
+    restoreWidgets,
+    restoreNotes,
+    restoreHidden: restoreAllObjects,
+    get hiddenObjects() { return hiddenObjects; },
+    lodSuspended,
+    toast: orbToast,
+    getTbFrame: () => tbFrame,
+    toggleLayoutLock: () => { if (typeof layoutBtn !== 'undefined' && layoutBtn) layoutBtn.click(); },
+  };
+  // Legacy global used by several feature modules
+  window.orbToast = orbToast;
 })();
 </script>
 </body>

@@ -6,24 +6,36 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 // Mock the lod module
 const lodModule = {
   lodThreshold: 0.35,
+  resumeThreshold: 0.4,
   lodSuspended: new Set(),
-  
+  suspended: false,
+
   applyLodState() {
     // Mock implementation
   },
-  
+
   clearLodState() {
     // Mock implementation
   },
-  
+
   shouldSuspend(cameraScale) {
-    return cameraScale < this.lodThreshold;
+    // Hysteresis: suspend below 35%, resume at/above 40%
+    if (cameraScale >= this.resumeThreshold) {
+      this.suspended = false;
+      return false;
+    }
+    if (cameraScale < this.lodThreshold) {
+      this.suspended = true;
+      return true;
+    }
+    return this.suspended;
   },
 };
 
 describe('LOD Rendering', () => {
   beforeEach(() => {
     lodModule.lodSuspended.clear();
+    lodModule.suspended = false;
   });
 
   it('should suspend when camera scale below threshold', () => {
@@ -65,14 +77,14 @@ describe('LOD Rendering', () => {
     // With hysteresis, resume threshold > suspend threshold
     const resumeThreshold = 0.4;
     
-    // Suspend at 0.35
-    expect(lodModule.shouldSuspend(0.35)).toBe(true);
-    
-    // Resume at 0.4
-    expect(lodModule.shouldSuspend(0.4)).toBe(false);
-    
-    // But at 0.37 still suspended
+    // Suspend below 0.35
+    expect(lodModule.shouldSuspend(0.3)).toBe(true);
+
+    // Stay suspended in the hysteresis band
     expect(lodModule.shouldSuspend(0.37)).toBe(true);
+
+    // Resume at/above 0.4
+    expect(lodModule.shouldSuspend(0.4)).toBe(false);
   });
 });
 

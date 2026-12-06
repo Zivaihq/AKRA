@@ -1,6 +1,8 @@
 // renderer/widgets/registry.js
 // Widget Registry - manages widget manifests, installation, and loading
 
+import { validateManifest, generateCSP } from './sdk/index.js';
+
 const REGISTRY_KEY = 'wb:v1:widget-registry';
 const INSTALLED_KEY = 'wb:v1:installed-widgets';
 const REGISTRY_URL = 'https://raw.githubusercontent.com/akra-org/widgets/main/registry/index.json';
@@ -244,7 +246,6 @@ export function isWidgetInstalled(id) {
 // Install widget
 export async function installWidget(widget) {
   // Validate manifest
-  const { validateManifest } = require('./sdk/index.js');
   const validation = validateManifest(widget);
   if (!validation.valid) {
     throw new Error('Invalid widget manifest: ' + validation.errors.join(', '));
@@ -348,7 +349,6 @@ export function getWidgetPartition(id) {
 
 // Generate CSP for widget
 export function getWidgetCSP(widget) {
-  const { generateCSP } = require('./sdk/index.js');
   return generateCSP(widget.permissions);
 }
 

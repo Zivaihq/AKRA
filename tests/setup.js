@@ -16,8 +16,8 @@ global.safeStorage = {
   decryptString: vi.fn((str) => str.replace('encrypted:', '')),
 };
 
-// Mock crypto
-global.crypto = {
+// Mock crypto (Node 24 exposes a getter-only global.crypto)
+Object.defineProperty(globalThis, 'crypto', { configurable: true, writable: true, value: {
   randomUUID: () => 'test-uuid-' + Math.random().toString(36).slice(2),
   getRandomValues: (arr) => {
     for (let i = 0; i < arr.length; i++) arr[i] = Math.floor(Math.random() * 256);
@@ -26,14 +26,14 @@ global.crypto = {
   subtle: {
     digest: vi.fn(),
   },
-};
+} });
 
 // Mock performance
-global.performance = {
+Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: {
   now: () => Date.now(),
   mark: vi.fn(),
   measure: vi.fn(),
-};
+} });
 
 // Mock localStorage
 const localStorageMock = {
@@ -49,11 +49,11 @@ global.localStorage = localStorageMock;
 global.fetch = vi.fn();
 
 // Mock URL
-global.URL = class URL {
+Object.defineProperty(globalThis, 'URL', { configurable: true, writable: true, value: class URL {
   constructor(url) {
     this.href = url;
   }
-};
+} });
 
 // Mock CustomEvent
 global.CustomEvent = class CustomEvent {

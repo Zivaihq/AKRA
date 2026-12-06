@@ -70,6 +70,7 @@ class ActionStack {
     this.redoStack = [];
     this.coalesceTimer = null;
     this.pendingCoalesce = null;
+    this.pendingCoalesces = new Map();
     this.listeners = new Set();
   }
 
@@ -218,7 +219,7 @@ class ActionStack {
       source: source === 'agent' ? 'user' : 'agent', // Flip source for undo
       runId: runId || crypto.randomUUID(),
       timestamp: Date.now(),
-      description: `Undo: ${action.description || type}`,
+      description: `Undid: ${action.description || type}`,
       isInverse: true,
       originalAction: action,
     };
@@ -262,20 +263,22 @@ class ActionStack {
       isInverse: false,
     };
 
-    // Handle coalescing
-    if (coalesce && this.undoStack.length > 0) {
-      const lastAction = this.undoStack[this.undoStack.length - 1];
-      if (this.canCoalesce(lastAction, actionEntry)) {
-        // Merge into last action
-        this.mergeActions(lastAction, actionEntry);
+    // Coalesce rapid drags/resizes of the same object into one undo entry
+    if (coalesce) {
+      const key = `${type}:${payload?.id ?? payload?.boardId ?? ''}`;
+      const pending = this.pendingCoalesces.get(key);
+      if (pending) {
+        this.mergeActions(pending.action, actionEntry);
+        clearTimeout(pending.timer);
+        pending.timer = setTimeout(() => this.flushCoalesced(key, actionEntry), COALESCE_WINDOW);
         this.notify();
         return actionEntry.runId;
       }
-    }
-
-    // Start coalesce window for rapid actions
-    if (this.shouldCoalesce(type)) {
-      this.startCoalesceWindow(actionEntry);
+      const entry = {
+        action: actionEntry,
+        timer: setTimeout(() => this.flushCoalesced(key, actionEntry), COALESCE_WINDOW),
+      };
+      this.pendingCoalesces.set(key, entry);
       return actionEntry.runId;
     }
 
@@ -284,24 +287,11 @@ class ActionStack {
     return actionEntry.runId;
   }
 
-  shouldCoalesce(type) {
-    return [
-      ActionType.MOVE,
-      ActionType.RESIZE,
-      ActionType.NOTE_EDIT,
-      ActionType.DRAW_STROKE,
-      ActionType.DRAW_MOVE,
-    ].includes(type);
-  }
-
-  startCoalesceWindow(action) {
-    this.pendingCoalesce = action;
-    if (this.coalesceTimer) clearTimeout(this.coalesceTimer);
-    this.coalesceTimer = setTimeout(() => {
-      this.pushAction(this.pendingCoalesce);
-      this.pendingCoalesce = null;
-      this.coalesceTimer = null;
-    }, COALESCE_WINDOW);
+  flushCoalesced(key, action) {
+    const pending = this.pendingCoalesces.get(key);
+    if (!pending) return;
+    this.pendingCoalesces.delete(key);
+    this.pushAction(pending.action || action);
   }
 
   mergeActions(existing, incoming) {
@@ -357,13 +347,15 @@ class ActionStack {
     }
     
     this.notify();
-    return inverse; // This is actually the original action
+    return action; // Redo re-applies the original action
   }
 
   // Clear stacks (e.g., on board switch)
   clear() {
     this.undoStack = [];
     this.redoStack = [];
+    for (const { timer } of this.pendingCoalesces.values()) clearTimeout(timer);
+    this.pendingCoalesces.clear();
     this.notify();
   }
 

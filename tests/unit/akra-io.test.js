@@ -150,6 +150,7 @@ describe('.akra Import/Export', () => {
         },
       };
       
+      minimal.manifest.checksum = generateChecksum(minimal.board);
       const imported = importBoard(minimal);
       expect(imported.id).toBe('minimal');
       expect(imported.widgets).toEqual({});
@@ -318,7 +319,17 @@ function importBoard(akraFile) {
 }
 
 function generateChecksum(board) {
-  // Deterministic checksum for testing
-  const str = JSON.stringify(board, Object.keys(board).sort());
+  // Deterministic checksum for testing (deep, key-sorted JSON)
+  const sort = (value) => {
+    if (Array.isArray(value)) return value.map(sort);
+    if (value && typeof value === 'object') {
+      return Object.keys(value).sort().reduce((acc, key) => {
+        acc[key] = sort(value[key]);
+        return acc;
+      }, {});
+    }
+    return value;
+  };
+  const str = JSON.stringify(sort(board));
   return createHash('sha256').update(str).digest('hex').slice(0, 16);
 }

@@ -126,10 +126,10 @@ describe('Camera Math', () => {
       camera.zoomAt(400, 300, 2);
       
       expect(camera.scale).toBe(2);
-      // Center should stay at same screen position
-      const center = camera.worldToScreen(0, 0);
-      expect(center.x).toBe(400);
-      expect(center.y).toBe(300);
+      // The world point under the cursor stays at the same screen position
+      const anchor = camera.worldToScreen(400, 300);
+      expect(anchor.x).toBe(400);
+      expect(anchor.y).toBe(300);
     });
 
     it('should zoom out', () => {

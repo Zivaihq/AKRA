@@ -282,7 +282,7 @@ export function switchBoard(boardId) {
   return true;
 }
 
-function saveCurrentBoardState() {
+export function saveCurrentBoardState() {
   if (!currentBoardId) return;
   const ctx = window.boardContext;
   if (!ctx) return;
@@ -321,7 +321,7 @@ function saveCurrentBoardState() {
   board.updatedAt = Date.now();
 }
 
-function loadBoardState(boardId) {
+export function loadBoardState(boardId) {
   const board = boards[boardId];
   if (!board) return;
   

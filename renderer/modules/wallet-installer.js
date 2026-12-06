@@ -27,8 +27,9 @@ export async function initWalletInstaller() {
   };
   
   // Register palette command
-  if (window.commandPaletteModule?.commandPalette) {
-    window.commandPaletteModule.commands.push({
+  const palette = window.commandPaletteModule?.commandPalette;
+  if (palette && Array.isArray(palette.commands)) {
+    palette.commands.push({
       id: 'wallet-install',
       label: 'Install AKRA Wallet',
       icon: 'download',
@@ -53,33 +54,21 @@ async function saveState() {
 }
 
 async function checkExistingInstallation() {
-  try {
-    // Check if wallet service is running on port 3020
-    const response = await fetch('http://127.0.0.1:3020/health', { 
-      method: 'GET', 
-      timeout: 2000 
-    });
-    if (response.ok) {
-      const data = await response.json();
-      walletState = {
-        status: 'running',
-        version: data.version,
-        progress: 100,
-        error: null,
-      };
-    }
-  } catch (_) {
-    // Not running
-  }
-  
-  // Check for existing installation in userData
+  // Ask the main process (avoids renderer CORS restrictions)
   if (window.electronAPI?.invoke) {
     try {
       const info = await window.electronAPI.invoke('wallet:get-install-info');
-      if (info?.installed) {
+      if (info?.running) {
+        walletState = {
+          status: 'running',
+          version: info.version || null,
+          progress: 100,
+          error: null,
+        };
+      } else if (info?.installed) {
         walletState.status = 'not-running';
         walletState.installPath = info.path;
-        walletState.version = info.version;
+        walletState.version = info.version || null;
       }
     } catch (_) {}
   }

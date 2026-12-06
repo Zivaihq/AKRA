@@ -1,259 +1,247 @@
-// renderer/widgets/gallery.jsx
-// Widget Gallery/Marketplace - React island
+// renderer/widgets/gallery.js
+// Widget Gallery / Marketplace — vanilla DOM (no React dependency)
 
-import React, { useState, useEffect, useRef } from 'react';
-import { createRoot } from 'react-dom/client';
+const ICONS = {
+  calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>',
+  scissors: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><line x1="20" y1="4" x2="8.12" y2="15.88"></line><line x1="14.47" y1="14.47" x2="20" y2="20"></line><line x1="8.12" y1="8.12" x2="12" y2="12"></line></svg>',
+  'trending-up': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg>',
+  terminal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>',
+  'pen-tool': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19l7-7 3 3-7 7-3-3z"></path><path d="M18 13l-1.5-7.5"></path></svg>',
+  'bar-chart': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>',
+  layout: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></svg>',
+  music: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>',
+  mail: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>',
+  'message-square': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>',
+  'file-text': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>',
+  image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>',
+};
 
-function WidgetGallery({ isOpen, onClose, onInstall }) {
-  const [widgets, setWidgets] = useState([]);
-  const [search, setSearch] = useState('');
-  const [category, setCategory] = useState('all');
-  const [view, setView] = useState('grid'); // 'grid' or 'list'
-  const [loading, setLoading] = useState(true);
-  const [selectedWidget, setSelectedWidget] = useState(null);
-  const inputRef = useRef(null);
-  
-  useEffect(() => {
-    if (isOpen) {
-      loadWidgets();
-      setTimeout(() => inputRef.current?.focus(), 100);
-    }
-  }, [isOpen]);
-  
-  if (!isOpen) return null;
-  
-  async function loadWidgets() {
-    try {
-      if (window.widgetRegistry) {
-        const all = window.widgetRegistry.getAllWidgets();
-        const installed = Object.keys(window.widgetRegistry.installedWidgets || {});
-        const widgetsList = Object.values(all).map(w => ({
-          ...w,
-          installed: installed.includes(w.id),
-        }));
-        setWidgets(widgetsList);
-      }
-    } catch (e) {
-      console.error('Failed to load widgets:', e);
-    } finally {
-      setLoading(false);
-    }
+const state = {
+  isOpen: false,
+  search: '',
+  category: 'all',
+  view: 'grid',
+  loading: true,
+  widgets: [],
+  onClose: null,
+};
+
+let overlay = null;
+let container = null;
+
+const esc = (value) => String(value == null ? '' : value)
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
+
+function registry() {
+  return window.widgetRegistryModule || window.widgetRegistry || null;
+}
+
+function getIcon(name) {
+  return ICONS[name] || ICONS.layout;
+}
+
+function formatPermission(perm) {
+  if (perm.startsWith('network:')) return 'Network: ' + perm.replace('network:', '');
+  return perm.charAt(0).toUpperCase() + perm.slice(1);
+}
+
+function loadWidgets() {
+  try {
+    const reg = registry();
+    const all = reg ? reg.getAllWidgets() : {};
+    state.widgets = Object.values(all || {}).map((w) => ({
+      ...w,
+      installed: reg && reg.isWidgetInstalled ? reg.isWidgetInstalled(w.id) : false,
+    }));
+  } catch (error) {
+    console.error('Failed to load widgets:', error);
   }
-  
-  const categories = ['all', ...new Set(widgets.map(w => w.category).filter(Boolean))];
-  
-  const filteredWidgets = widgets.filter(w => {
-    const matchesSearch = !search || 
-      w.name.toLowerCase().includes(search.toLowerCase()) ||
-      w.description.toLowerCase().includes(search.toLowerCase()) ||
-      w.author.toLowerCase().includes(search.toLowerCase());
-    const matchesCategory = category === 'all' || w.category === category;
+  state.loading = false;
+}
+
+function categories() {
+  return ['all', ...new Set(state.widgets.map((w) => w.category).filter(Boolean))];
+}
+
+function filtered() {
+  const q = state.search.toLowerCase();
+  return state.widgets.filter((w) => {
+    const matchesSearch = !q
+      || (w.name || '').toLowerCase().includes(q)
+      || (w.description || '').toLowerCase().includes(q)
+      || (w.author || '').toLowerCase().includes(q);
+    const matchesCategory = state.category === 'all' || w.category === state.category;
     return matchesSearch && matchesCategory;
   });
-  
-  const handleInstall = async (widget) => {
-    if (widget.installed) return;
-    
-    if (window.widgetRegistry?.galleryMcpTools) {
-      const result = await window.widgetRegistry.galleryMcpTools.gallery_install({ widgetId: widget.id });
-      if (result.requiresConfirmation) {
-        const confirmed = window.confirm(
-          `Install "${widget.name}" v${widget.version} by ${widget.author}?\n\n` +
-          `Permissions: ${widget.permissions.join(', ')}\n\n` +
-          `${widget.description}`
-        );
-        if (confirmed) {
-          const installResult = await window.widgetRegistry.galleryMcpTools.gallery_install_confirm({ widgetId: widget.id });
-          if (installResult.success) {
-            loadWidgets();
-            WidgetSDK.notify?.(`Installed ${widget.name}`);
-          }
-        }
-      }
-    }
-  };
-  
-  const handleUninstall = async (widget) => {
-    if (!widget.installed) return;
-    if (window.confirm(`Uninstall "${widget.name}"?`)) {
-      if (window.widgetRegistry?.galleryMcpTools) {
-        await window.widgetRegistry.galleryMcpTools.gallery_uninstall({ widgetId: widget.id });
-        loadWidgets();
-        WidgetSDK.notify?.(`Uninstalled ${widget.name}`);
-      }
-    }
-  };
-  
-  const handleAction = (widget) => {
-    if (widget.installed) {
-      handleUninstall(widget);
-    } else {
-      handleInstall(widget);
-    }
-  };
-  
-  const handleKeyDown = (e) => {
-    if (e.key === 'Escape') {
-      onClose();
-    }
-  };
-  
-  const getIcon = (name) => {
-    const icons = {
-      calendar: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>,
-      scissors: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><line x1="20" y1="4" x2="8.12" y2="15.88"></line><line x1="14.47" y1="14.47" x2="20" y2="20"></line><line x1="8.12" y1="8.12" x2="12" y2="12"></line></svg>,
-      'trending-up': <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg>,
-      terminal: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>,
-      'pen-tool': <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 19l7-7 3 3-7 7-3-3z"></path><path d="M18 13l-1.5-7.5"></path></svg>,
-      'bar-chart': <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>,
-      layout: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></svg>,
-      music: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>,
-      mail: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>,
-      'message-square': <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>,
-      'file-text': <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>,
-      image: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>,
-    };
-    return icons[name] || icons.layout;
-  };
-  
-  const formatPermission = (perm) => {
-    if (perm.startsWith('network:')) return `Network: ${perm.replace('network:', '')}`;
-    return perm.charAt(0).toUpperCase() + perm.slice(1);
-  };
-  
-  return React.createElement('div', { 
-    className: 'widget-gallery-overlay', 
-    onClick: (e) => { if (e.target === e.currentTarget) onClose(); },
-    onKeyDown: handleKeyDown,
-    role: 'dialog',
-    'aria-modal': 'true',
-    'aria-label': 'Widget Gallery'
-  },
-    React.createElement('div', { className: 'widget-gallery' },
-      React.createElement('div', { className: 'gallery-header' },
-        React.createElement('div', { className: 'header-left' },
-          React.createElement('h2', null, 'Widget Gallery'),
-          React.createElement('span', { className: 'widget-count' }, `${filteredWidgets.length} widgets`)
-        ),
-        React.createElement('div', { className: 'search-wrapper' },
-          React.createElement('svg', { className: 'search-icon', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: '2' },
-            React.createElement('circle', { cx: '11', cy: '11', r: '8' }),
-            React.createElement('path', { d: 'M21 21l-4.35-4.35' })
-          ),
-          React.createElement('input', {
-            ref: inputRef,
-            type: 'text',
-            placeholder: 'Search widgets...',
-            value: search,
-            onChange: (e) => setSearch(e.target.value),
-            className: 'search-input',
-            autoFocus: true,
-          })
-        ),
-        React.createElement('div', { className: 'header-actions' },
-          React.createElement('div', { className: 'view-toggle' },
-            React.createElement('button', { className: view === 'grid' ? 'active' : '', onClick: () => setView('grid'), 'aria-label': 'Grid view' },
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>
-            ),
-            React.createElement('button', { className: view === 'list' ? 'active' : '', onClick: () => setView('list'), 'aria-label': 'List view' },
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
-            )
-          ),
-          React.createElement('button', { className: 'close-btn', onClick: onClose, 'aria-label': 'Close' },
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-          )
-        )
-      ),
-      
-      React.createElement('div', { className: 'gallery-toolbar' },
-        React.createElement('div', { className: 'category-tabs' },
-          categories.map(cat => React.createElement('button', {
-            key: cat,
-            className: `category-tab ${category === cat ? 'active' : ''}`,
-            onClick: () => setCategory(cat),
-          }, cat.charAt(0).toUpperCase() + cat.slice(1)))
-        ),
-        React.createElement('div', { className: 'sort-select' },
-          React.createElement('label', null, 'Sort: ',
-            React.createElement('select', { 
-              value: 'name', 
-              onChange: (e) => {}, 
-              style: { background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', color: '#fff', padding: '4px 8px', borderRadius: '4px' }
-            },
-              React.createElement('option', { value: 'name' }, 'Name'),
-              React.createElement('option', { value: 'author' }, 'Author'),
-              React.createElement('option', { value: 'updated' }, 'Recently Updated'),
-            )
-          )
-        )
-      ),
-      
-      React.createElement('div', { className: `gallery-body ${view}` },
-        loading ? React.createElement('div', { className: 'gallery-loading' },
-          React.createElement('div', { className: 'spinner' }),
-          React.createElement('span', null, 'Loading gallery...')
-        ) : filteredWidgets.length === 0 ? React.createElement('div', { className: 'gallery-empty' },
-          React.createElement('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: '1.5', style: { width: '64px', height: '64px', opacity: '0.3', marginBottom: '16px' } },
-            React.createElement('path', { d: 'M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z' })
-          ),
-          React.createElement('h4', null, 'No widgets found'),
-          React.createElement('p', null, 'Try adjusting your search or category filter')
-        ) : React.createElement('div', { className: view === 'grid' ? 'widget-grid' : 'widget-list' },
-          filteredWidgets.map(widget => React.createElement(WidgetCard, {
-            key: widget.id,
-            widget,
-            onAction: handleAction,
-            getIcon,
-            formatPermission,
-          }))
-        )
-      ),
-      
-      React.createElement('div', { className: 'gallery-footer' },
-        React.createElement('p', null, 
-          'Widgets run in sandboxed iframes with strict CSP. ',
-          React.createElement('a', { href: '#', onClick: (e) => { e.preventDefault(); WidgetSDK.notify?.('Documentation coming soon'); } }, 'Learn more'),
-          ' about widget development.'
-        )
-      )
-    )
-  );
 }
 
-function WidgetCard({ widget, onAction, getIcon, formatPermission }) {
-  const Icon = getIcon(widget.icon);
-  
-  return React.createElement('div', { className: `widget-card ${widget.installed ? 'installed' : ''}` },
-    React.createElement('div', { className: 'card-header' },
-      React.createElement('div', { className: 'card-icon' }, Icon),
-      React.createElement('div', { className: 'card-info' },
-        React.createElement('h4', null, widget.name),
-        React.createElement('span', { className: 'card-version' }, `v${widget.version}`)
-      ),
-      widget.installed && React.createElement('span', { className: 'installed-badge' }, 'Installed')
-    ),
-    React.createElement('p', { className: 'card-description' }, widget.description),
-    React.createElement('div', { className: 'card-meta' },
-      React.createElement('span', { className: 'card-author' }, `by ${widget.author}`),
-      React.createElement('span', { className: 'card-category' }, widget.category)
-    ),
-    React.createElement('div', { className: 'card-permissions' },
-      widget.permissions.slice(0, 3).map((p, i) => 
-        React.createElement('span', { key: i, className: 'permission-tag' }, formatPermission(p))
-      ),
-      widget.permissions.length > 3 && React.createElement('span', { className: 'permission-tag more' }, `+${widget.permissions.length - 3} more`)
-    ),
-    React.createElement('div', { className: 'card-actions' },
-      React.createElement('button', {
-        className: `action-btn ${widget.installed ? 'uninstall' : 'install'}`,
-        onClick: () => onAction(widget),
-      }, widget.installed ? 'Uninstall' : 'Install')
-    )
+async function handleInstall(widget) {
+  if (widget.installed) return;
+  const reg = registry();
+  const confirmed = window.confirm(
+    'Install "' + widget.name + '" v' + widget.version + ' by ' + widget.author + '?\n\n'
+    + 'Permissions: ' + (widget.permissions || []).join(', ') + '\n\n'
+    + (widget.description || '')
   );
+  if (!confirmed) return;
+  try {
+    if (reg && reg.installWidget) {
+      await reg.installWidget(widget);
+      loadWidgets();
+      render();
+      window.WidgetSDK && window.WidgetSDK.notify && window.WidgetSDK.notify('Installed ' + widget.name);
+    }
+  } catch (error) {
+    window.alert('Could not install ' + widget.name + ': ' + error.message);
+  }
 }
 
-// Styles
-const styles = `
+async function handleUninstall(widget) {
+  if (!widget.installed) return;
+  if (!window.confirm('Uninstall "' + widget.name + '"?')) return;
+  const reg = registry();
+  try {
+    if (reg && reg.uninstallWidget) {
+      await reg.uninstallWidget(widget.id);
+      loadWidgets();
+      render();
+    }
+  } catch (error) {
+    window.alert('Could not uninstall ' + widget.name + ': ' + error.message);
+  }
+}
+
+function cardHtml(widget) {
+  const perms = (widget.permissions || []).slice(0, 3)
+    .map((p) => '<span class="permission-tag">' + esc(formatPermission(p)) + '</span>')
+    .join('');
+  const more = (widget.permissions || []).length > 3
+    ? '<span class="permission-tag more">+' + (widget.permissions.length - 3) + ' more</span>'
+    : '';
+  return '<div class="widget-card ' + (widget.installed ? 'installed' : '') + '" data-widget-id="' + esc(widget.id) + '">'
+    + '<div class="card-header">'
+      + '<div class="card-icon">' + getIcon(widget.icon) + '</div>'
+      + '<div class="card-info"><h4>' + esc(widget.name) + '</h4><span class="card-version">v' + esc(widget.version) + '</span></div>'
+      + (widget.installed ? '<span class="installed-badge">Installed</span>' : '')
+    + '</div>'
+    + '<p class="card-description">' + esc(widget.description) + '</p>'
+    + '<div class="card-meta"><span class="card-author">by ' + esc(widget.author) + '</span>'
+      + '<span class="card-category">' + esc(widget.category || 'general') + '</span></div>'
+    + '<div class="card-permissions">' + perms + more + '</div>'
+    + '<div class="card-actions"><button class="action-btn ' + (widget.installed ? 'uninstall' : 'install') + '" data-action="' + (widget.installed ? 'uninstall' : 'install') + '">'
+      + (widget.installed ? 'Uninstall' : 'Install') + '</button></div>'
+    + '</div>';
+}
+
+function render() {
+  if (!state.isOpen) {
+    close();
+    return;
+  }
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.className = 'widget-gallery-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', 'Widget Gallery');
+    overlay.addEventListener('click', (event) => {
+      if (event.target === overlay) close();
+    });
+    document.body.appendChild(overlay);
+  }
+
+  const list = filtered();
+  const cats = categories();
+  overlay.innerHTML = '<div class="widget-gallery">'
+    + '<div class="gallery-header">'
+      + '<div class="header-left"><h2>Widget Gallery</h2><span class="widget-count">' + list.length + ' widgets</span></div>'
+      + '<div class="search-wrapper">'
+        + '<svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><path d="M21 21l-4.35-4.35"></path></svg>'
+        + '<input type="text" class="search-input" placeholder="Search widgets..." value="' + esc(state.search) + '">'
+      + '</div>'
+      + '<div class="header-actions">'
+        + '<div class="view-toggle">'
+          + '<button data-view="grid" class="' + (state.view === 'grid' ? 'active' : '') + '" aria-label="Grid view"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg></button>'
+          + '<button data-view="list" class="' + (state.view === 'list' ? 'active' : '') + '" aria-label="List view"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg></button>'
+        + '</div>'
+        + '<button class="close-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>'
+      + '</div>'
+    + '</div>'
+    + '<div class="gallery-toolbar"><div class="category-tabs">'
+      + cats.map((cat) => '<button class="category-tab ' + (state.category === cat ? 'active' : '') + '" data-category="' + esc(cat) + '">'
+        + esc(cat.charAt(0).toUpperCase() + cat.slice(1)) + '</button>').join('')
+      + '</div>'
+      + '<div class="sort-select"><label>Sort: <select><option>Name</option><option>Author</option><option>Recently Updated</option></select></label></div>'
+    + '</div>'
+    + '<div class="gallery-body ' + state.view + '">'
+      + (state.loading
+        ? '<div class="gallery-loading"><div class="spinner"></div><span>Loading gallery...</span></div>'
+        : list.length === 0
+          ? '<div class="gallery-empty"><h4>No widgets found</h4><p>Try adjusting your search or category filter</p></div>'
+          : '<div class="' + (state.view === 'grid' ? 'widget-grid' : 'widget-list') + '">' + list.map(cardHtml).join('') + '</div>')
+    + '</div>'
+    + '<div class="gallery-footer"><p>Widgets run in sandboxed iframes with strict CSP. <a href="#" data-learn>Learn more</a> about widget development.</p></div>'
+    + '</div>';
+
+  const input = overlay.querySelector('.search-input');
+  input.addEventListener('input', (event) => {
+    state.search = event.target.value;
+    render();
+    const next = overlay.querySelector('.search-input');
+    next.focus();
+    next.setSelectionRange(next.value.length, next.value.length);
+  });
+  overlay.querySelector('[data-close]').addEventListener('click', close);
+  overlay.querySelectorAll('[data-view]').forEach((btn) => {
+    btn.addEventListener('click', () => { state.view = btn.dataset.view; render(); });
+  });
+  overlay.querySelectorAll('[data-category]').forEach((btn) => {
+    btn.addEventListener('click', () => { state.category = btn.dataset.category; render(); });
+  });
+  overlay.querySelectorAll('.widget-card').forEach((card) => {
+    const widget = state.widgets.find((w) => w.id === card.dataset.widgetId);
+    const button = card.querySelector('.action-btn');
+    if (button && widget) {
+      button.addEventListener('click', () => {
+        if (widget.installed) handleUninstall(widget);
+        else handleInstall(widget);
+      });
+    }
+  });
+  const learn = overlay.querySelector('[data-learn]');
+  if (learn) learn.addEventListener('click', (e) => e.preventDefault());
+}
+
+function close() {
+  state.isOpen = false;
+  if (overlay) {
+    overlay.remove();
+    overlay = null;
+  }
+  if (state.onClose) {
+    const cb = state.onClose;
+    state.onClose = null;
+    cb();
+  }
+}
+
+function onKeyDown(event) {
+  if (!state.isOpen) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    close();
+  }
+}
+
+export function mountWidgetGallery() {
+  if (!document.getElementById('widget-gallery-styles')) {
+    const styleEl = document.createElement('style');
+    styleEl.id = 'widget-gallery-styles';
+    styleEl.textContent = `
   .widget-gallery-overlay {
     position: fixed;
     inset: 0;
@@ -379,49 +367,41 @@ const styles = `
     .widget-grid { grid-template-columns: 1fr; }
   }
 `;
-
-// Inject styles
-if (typeof document !== 'undefined' && !document.getElementById('widget-gallery-styles')) {
-  const styleEl = document.createElement('style');
-  styleEl.id = 'widget-gallery-styles';
-  styleEl.textContent = styles;
-  document.head.appendChild(styleEl);
-}
-
-// Portal mount
-let galleryRoot = null;
-let galleryContainer = null;
-
-export function mountWidgetGallery() {
-  if (galleryContainer) return;
-  
-  galleryContainer = document.createElement('div');
-  galleryContainer.id = 'widget-gallery-root';
-  document.body.appendChild(galleryContainer);
-  
-  galleryRoot = createRoot(galleryContainer);
+    document.head.appendChild(styleEl);
+  }
+  if (!container) {
+    container = document.createElement('div');
+    container.id = 'widget-gallery-root';
+    document.body.appendChild(container);
+  }
+  document.addEventListener('keydown', onKeyDown);
 }
 
 export function renderWidgetGallery(isOpen, onClose) {
-  if (!galleryRoot) mountWidgetGallery();
-  
-  galleryRoot.render(
-    React.createElement(WidgetGallery, { isOpen, onClose })
-  );
+  if (!container) mountWidgetGallery();
+  state.isOpen = !!isOpen;
+  state.onClose = onClose || null;
+  if (state.isOpen) {
+    state.loading = true;
+    render();
+    loadWidgets();
+    render();
+    const input = overlay && overlay.querySelector('.search-input');
+    if (input) input.focus();
+  } else {
+    close();
+  }
 }
 
 export function unmountWidgetGallery() {
-  if (galleryRoot) {
-    galleryRoot.unmount();
-    galleryRoot = null;
-  }
-  if (galleryContainer) {
-    galleryContainer.remove();
-    galleryContainer = null;
+  close();
+  document.removeEventListener('keydown', onKeyDown);
+  if (container) {
+    container.remove();
+    container = null;
   }
 }
 
-// Make globally available
 if (typeof window !== 'undefined') {
   window.widgetGallery = { mountWidgetGallery, renderWidgetGallery, unmountWidgetGallery };
 }

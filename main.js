@@ -1,4 +1,4 @@
-const { app, BrowserWindow, session, ipcMain, dialog, shell, clipboard, Menu, Tray, nativeImage, systemPreferences } = require('electron');
+const { app, BrowserWindow, session, ipcMain, dialog, shell, clipboard, Menu, Tray, nativeImage, systemPreferences, safeStorage } = require('electron');
 const path = require('path');
 const url = require('url');
 const os = require('os');
@@ -48,6 +48,7 @@ loadEnvFile();
 
 const { supabaseService, syncEngine } = require('./services/supabase');
 const { vaultService } = require('./services/vault');
+const { processManager } = require('./services/process-manager');
 const { startMcpServer } = require('./mcp-server');
 
 const isDev = process.env.NODE_ENV === 'development';
@@ -347,7 +348,7 @@ function createMainWindow() {
     show: false,
     backgroundColor: '#f2f2f4',
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
+      preload: path.join(__dirname, 'preload.bundle.js'),
       contextIsolation: true,
       sandbox: true, // Enable sandbox for renderer
       webSecurity: true,
@@ -366,6 +367,19 @@ function createMainWindow() {
       e.preventDefault();
     }
   });
+
+  // Dev diagnostics: surface renderer console errors in the terminal
+  if (isDev || process.env.AKRA_DEBUG) {
+    mainWindow.webContents.on('console-message', (_event, level, message, line, sourceId) => {
+      console.log(`[renderer:${level}] ${message} (${sourceId}:${line})`);
+    });
+    mainWindow.webContents.on('preload-error', (_event, preloadPath, error) => {
+      console.error('[preload-error]', preloadPath, error);
+    });
+    mainWindow.webContents.on('render-process-gone', (_event, details) => {
+      console.error('[render-process-gone]', details);
+    });
+  }
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('http://localhost:') || url.startsWith('http://127.0.0.1:')) {
@@ -426,6 +440,7 @@ function startTypingBarServer() {
     server.use(express.static(typingBarDir, { index: 'index.html', extensions: ['html'] }));
     server.use('/renderer', express.static(rendererDir, { index: 'index.html', extensions: ['html'] }));
     server.use('/assets', express.static(assetsDir));
+    server.use('/orbit', express.static(path.join(app.getPath('userData'), 'orbit')));
     server.get('/', (req, res) => {
       res.sendFile(path.join(typingBarDir, 'index.html'));
     });
@@ -591,7 +606,209 @@ function summonWindow() {
 // APP LIFECYCLE
 // ============================================================
 // ============================================================
-// SECURITY: CSP for widget iframes
+// RENDERER BRIDGE IPC (diagnostics, window, shortcuts, mic, wallet)
+// ============================================================
+ipcMain.handle('diagnostics:startup-report', async (_event, report) => {
+  console.log('[startup-report]', JSON.stringify(report));
+  return { ok: true };
+});
+
+ipcMain.handle('window:summon', async () => {
+  summonWindow();
+  return { ok: true };
+});
+
+ipcMain.handle('globalShortcut:register', async (_event, accelerator) => {
+  const { globalShortcut } = require('electron');
+  try {
+    const ok = globalShortcut.register(accelerator, () => {
+      summonWindow();
+      mainWindow?.webContents.send('global-shortcut', 'summon');
+    });
+    return { ok };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+ipcMain.handle('globalShortcut:unregister', async (_event, accelerator) => {
+  const { globalShortcut } = require('electron');
+  try {
+    globalShortcut.unregister(accelerator);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+ipcMain.handle('mic:request-permission', async () => {
+  try {
+    const granted = await systemPreferences.askForMediaAccess('microphone');
+    return { granted };
+  } catch (error) {
+    return { granted: false, error: error.message };
+  }
+});
+
+ipcMain.handle('system:open-mic-settings', async () => {
+  shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone');
+  return { ok: true };
+});
+
+ipcMain.handle('wallet:get-install-info', async () => {
+  try {
+    const health = await processManager.runHealthCheck?.({ url: 'http://127.0.0.1:3020/health' });
+    return { installed: !!health?.ok, running: !!health?.ok, version: health?.version || null };
+  } catch (_) {
+    return { installed: false, running: false };
+  }
+});
+
+ipcMain.handle('wallet:start-service', async () => {
+  return { ok: false, error: 'Wallet runtime is not bundled in this build.' };
+});
+
+ipcMain.handle('wallet:uninstall', async () => {
+  return { ok: true, note: 'Wallet is not installed by this build.' };
+});
+
+ipcMain.handle('wallet:install-complete', async () => {
+  return { ok: false, error: 'Wallet runtime is not bundled in this build.' };
+});
+
+// ============================================================
+// ACCESS REGISTRY (local fallback — no cloud required)
+// ============================================================
+const accessFile = () => path.join(app.getPath('userData'), 'access.json');
+
+function readAccess() {
+  try {
+    return JSON.parse(fs.readFileSync(accessFile(), 'utf8')) || {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function writeAccess(data) {
+  try {
+    fs.mkdirSync(path.dirname(accessFile()), { recursive: true });
+    fs.writeFileSync(accessFile(), JSON.stringify(data, null, 2));
+  } catch (error) {
+    console.warn('Could not persist access registry:', error.message);
+  }
+}
+
+function accessUser(account) {
+  if (!account) return null;
+  const id = account.identifier || account.email || account.id || 'local';
+  const users = readAccess();
+  if (!users[id]) {
+    users[id] = {
+      id,
+      identifier: id,
+      name: account.name || id,
+      role: 'owner',
+      status: 'active',
+      createdAt: Date.now(),
+      lastSeenAt: Date.now(),
+    };
+    writeAccess(users);
+  }
+  users[id].lastSeenAt = Date.now();
+  writeAccess(users);
+  return users[id];
+}
+
+ipcMain.handle('access:status', async (_event, identifier) => {
+  const users = readAccess();
+  const user = users[identifier];
+  return { ok: true, known: !!user, owner: user?.role === 'owner' ? identifier : null, status: user?.status || 'active' };
+});
+
+ipcMain.handle('access:record', async (_event, account) => {
+  const user = accessUser(account);
+  return { ok: true, user };
+});
+
+ipcMain.handle('access:touch', async (_event, account) => {
+  const user = accessUser(account);
+  return { ok: true, user };
+});
+
+ipcMain.handle('access:list', async () => ({ ok: true, users: Object.values(readAccess()) }));
+
+ipcMain.handle('access:set-status', async (_event, payload = {}) => {
+  const users = readAccess();
+  const key = payload.identifier || payload.id;
+  if (users[key]) {
+    users[key].status = payload.status || users[key].status;
+    writeAccess(users);
+  }
+  return { ok: true };
+});
+
+ipcMain.handle('access:sync-now', async () => ({ ok: true, syncedAt: Date.now() }));
+ipcMain.handle('access:sync-status', async () => ({ ok: true, lastSync: Date.now(), online: true }));
+
+// ============================================================
+// MISC RENDERER CHANNELS (legacy feature surfaces)
+// ============================================================
+ipcMain.handle('get-rakazo-status', async () => ({ installed: false, running: false, version: null }));
+ipcMain.handle('rakazo-pages-list', async () => ({ ok: true, pages: [] }));
+ipcMain.handle('rakazo-page-document', async () => ({ ok: false, error: 'Rakazo is not installed.' }));
+ipcMain.handle('restart-rakazo', async () => ({ ok: false, error: 'Rakazo is not installed.' }));
+
+ipcMain.handle('wallet:status', async () => ({ installed: false, running: false, version: null }));
+
+ipcMain.handle('get-system-stats', async () => ({
+  platform: os.platform(),
+  release: os.release(),
+  arch: os.arch(),
+  cpus: os.cpus().length,
+  totalmem: os.totalmem(),
+  freemem: os.freemem(),
+  uptime: os.uptime(),
+  loadavg: os.loadavg(),
+}));
+
+ipcMain.handle('orbit:open-external', async (_event, target) => {
+  if (typeof target === 'string' && /^https?:/i.test(target)) {
+    await shell.openExternal(target);
+    return { ok: true };
+  }
+  return { ok: false, error: 'Unsupported target' };
+});
+
+ipcMain.handle('pick-attachments', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openFile', 'multiSelections'],
+    title: 'Attach files',
+  });
+  if (result.canceled || !result.filePaths.length) return { ok: false, files: [] };
+  return {
+    ok: true,
+    files: result.filePaths.map((filePath) => {
+      let size = 0;
+      try { size = fs.statSync(filePath).size; } catch (_) {}
+      return { name: path.basename(filePath), path: filePath, size };
+    }),
+  };
+});
+
+ipcMain.handle('update:status', async () => ({ ok: true, status: 'idle', version: app.getVersion() }));
+ipcMain.handle('update:apply', async () => ({ ok: false, error: 'No update available.' }));
+
+ipcMain.handle('safe-storage:encrypt', async (_event, value) => {
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('Encryption is not available on this system');
+  return safeStorage.encryptString(String(value)).toString('base64');
+});
+
+ipcMain.handle('safe-storage:decrypt', async (_event, encoded) => {
+  return safeStorage.decryptString(Buffer.from(String(encoded), 'base64'));
+});
+
+// ============================================================
+// CSP for widget iframes
 // ============================================================
 function installCspFilter() {
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
@@ -631,6 +848,13 @@ app.whenReady().then(async () => {
   createMenuBar();
   createTray();
 
+  // Reliability: process supervision + metrics IPC (widget:*, app:get-metrics)
+  try {
+    processManager.initialize(mainWindow);
+  } catch (error) {
+    console.warn('Process manager not started:', error.message);
+  }
+
   // Start the MCP bridge (stdio) — failures must not block startup
   try {
     await startMcpServer(boardRequest, mainWindow);
@@ -660,6 +884,9 @@ app.whenReady().then(async () => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
   });
+}).catch((error) => {
+  console.error('AKRA startup failed:', error);
+  dialog.showErrorBox('AKRA could not start', String(error && error.stack ? error.stack : error));
 });
 
 app.on('window-all-closed', () => {

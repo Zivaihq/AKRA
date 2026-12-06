@@ -261,7 +261,7 @@ function getUpgradeMessage(feature) {
     'share-links': 'Create read-only share links with ULTRA.',
     'marketplace-publish': 'Publish widgets to the marketplace with ULTRA.',
     'collaboration': 'Live collaboration cursors are an ULTRA feature.',
-    'unlimited-boards': 'Free plan limited to 3 boards. ULTRA gives unlimited boards.',
+    'unlimited-boards': 'Free plan has a 3 board limit. ULTRA gives unlimited boards.',
     'extra-boards': 'You\'ve reached the 3 board limit. Upgrade to ULTRA for unlimited boards.',
   };
   return messages[feature] || 'This feature requires ULTRA.';
