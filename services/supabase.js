@@ -8,7 +8,7 @@ const fs = require('fs/promises');
 const path = require('path');
 
 let supabase = null;
-let syncEngine = null;
+
 
 class SupabaseService {
   constructor() {

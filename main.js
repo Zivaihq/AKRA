@@ -9,9 +9,46 @@ const { execFile, execFileSync, spawn } = require('child_process');
 const http = require('http');
 const net = require('net');
 const express = require('express');
+
+// ============================================================
+// ENV LOADING
+// Loads a .env from resources, userData (recommended) or app dir.
+// Never bundle the service role key into a distributed build.
+// ============================================================
+function loadEnvFile() {
+  const candidates = [
+    path.join(process.resourcesPath || '', '.env'),
+    path.join(app.getPath('userData'), '.env'),
+    path.join(app.getAppPath(), '.env'),
+  ];
+  for (const file of candidates) {
+    try {
+      if (!file || !fs.existsSync(file)) continue;
+      const text = fs.readFileSync(file, 'utf8');
+      for (const rawLine of text.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith('#')) continue;
+        const eq = line.indexOf('=');
+        if (eq === -1) continue;
+        const key = line.slice(0, eq).trim();
+        let value = line.slice(eq + 1).trim();
+        if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+          value = value.slice(1, -1);
+        }
+        if (key && process.env[key] === undefined) process.env[key] = value;
+      }
+      console.log(`Loaded environment from ${file}`);
+    } catch (error) {
+      console.warn(`Could not read ${file}: ${error.message}`);
+    }
+  }
+}
+
+loadEnvFile();
+
 const { supabaseService, syncEngine } = require('./services/supabase');
 const { vaultService } = require('./services/vault');
-const { startArgonMcp } = require('./mcp-server');
+const { startMcpServer } = require('./mcp-server');
 
 const isDev = process.env.NODE_ENV === 'development';
 
@@ -553,12 +590,33 @@ function summonWindow() {
 // ============================================================
 // APP LIFECYCLE
 // ============================================================
+// ============================================================
+// SECURITY: CSP for widget iframes
+// ============================================================
+function installCspFilter() {
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    if (details.url.includes('/renderer/widgets/')) {
+      callback({
+        responseHeaders: {
+          ...details.responseHeaders,
+          'Content-Security-Policy': [
+            "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self'; frame-src 'none'; media-src 'self' blob:",
+          ],
+        },
+      });
+    } else {
+      callback({ responseHeaders: details.responseHeaders });
+    }
+  });
+}
+
 app.whenReady().then(async () => {
+  installCspFilter();
+
   // Initialize services
   await vaultService.initialize();
   await supabaseService.initialize();
   await startCallbackServer();
-  await startArgonMcp();
   
   // Request mic permission for voice input
   try {
@@ -572,9 +630,20 @@ app.whenReady().then(async () => {
   createMainWindow();
   createMenuBar();
   createTray();
-  
+
+  // Start the MCP bridge (stdio) — failures must not block startup
+  try {
+    await startMcpServer(boardRequest, mainWindow);
+  } catch (error) {
+    console.warn('MCP server not started:', error.message);
+  }
+
   // Initialize sync engine
-  syncEngine.start();
+  try {
+    syncEngine.start();
+  } catch (error) {
+    console.warn('Sync engine not started:', error.message);
+  }
   
   // Global shortcuts
   const { globalShortcut } = require('electron');
@@ -603,32 +672,6 @@ app.on('will-quit', () => {
   if (tbServer) tbServer.close();
   if (callbackServer) callbackServer.close();
   if (mcpServer) mcpServer.kill();
-});
-
-// ============================================================
-// SECURITY: CSP for widget iframes
-// ============================================================
-session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-  if (details.url.includes('/renderer/widgets/')) {
-    const widgetId = details.url.split('/widgets/')[1]?.split('/')[0];
-    // Get widget CSP from registry
-    callback({
-      responseHeaders: {
-        ...details.responseHeaders,
-        'Content-Security-Policy': [
-          "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self'; frame-src 'none'; media-src 'self' blob:",
-        ],
-      },
-    });
-  } else {
-    callback({ responseHeaders: details.responseHeaders });
-  }
-});
-
-// Validate all IPC payloads (in preload we use zod schemas)
-ipcMain.on('*', (event, channel, ...args) => {
-  // Log for debugging
-  // console.log(`IPC: ${channel}`, args);
 });
 
 module.exports = { supabaseService, vaultService, syncEngine };

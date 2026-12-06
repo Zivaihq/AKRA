@@ -222,7 +222,7 @@ CREATE POLICY "Board collaborators can see presence" ON presence
         OR user_id = auth.uid()
     );
 
-CREATE POLICY "Users can update own presence" ON presence
+CREATE POLICY "Users can insert own presence" ON presence
     FOR INSERT WITH CHECK (auth.uid() = user_id);
 
 CREATE POLICY "Users can update own presence" ON presence
