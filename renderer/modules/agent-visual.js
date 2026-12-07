@@ -29,6 +29,7 @@ function createAgentCursor() {
   `;
   agentCursor.style.cssText = `
     position: fixed;
+    display: none;
     pointer-events: none;
     z-index: 10000;
     transform: translate(-50%, -50%);
