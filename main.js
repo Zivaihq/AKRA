@@ -7,6 +7,7 @@ const fsp = require('fs/promises');
 const crypto = require('crypto');
 const { execFile, execFileSync, spawn } = require('child_process');
 const http = require('http');
+const https = require('https');
 const net = require('net');
 const express = require('express');
 let autoUpdater = null;
@@ -805,16 +806,41 @@ ipcMain.handle('pick-attachments', async () => {
 });
 
 // ============================================================
-// AUTO UPDATER (electron-updater → GitHub Releases)
+// UPDATES
+// AKRA ships from this GitHub repo. The app watches the branch it was built
+// from and raises an update button the moment GitHub has a commit the running
+// build does not have. One press pulls that commit, rebuilds, swaps the app
+// bundle and reopens AKRA. Installs that came from a GitHub Release keep using
+// electron-updater.
 // ============================================================
+const updaterRules = require('./services/updater');
+
+const UPDATE_CHECK_MIN_MS = 60 * 1000;
+const UPDATE_API_TTL_MS = 5 * 60 * 1000;
+
 let updateState = {
-  status: 'idle',
-  version: app.getVersion(),
+  status: 'idle', // idle | checking | current | available | updating | building | downloading | ready | error
+  pending: false,
+  canApply: false,
+  method: 'checkout', // checkout | release
+  channel: 'stable',
+  currentVersion: app.getVersion(),
+  currentCommit: null,
+  remoteCommit: null,
+  nextCommit: null,
+  nextVersion: null,
+  branch: null,
+  phase: '',
+  message: '',
   progress: null,
   error: null,
-  channel: 'stable',
-  info: null,
+  checkedAt: 0,
 };
+let updateBusy = false;
+let lastUpdateCheckAt = 0;
+let repoCache = { value: undefined, at: 0 };
+let githubCommitCache = { sha: null, branch: null, at: 0 };
+let npmBinCache = null;
 
 function broadcastUpdate() {
   try {
@@ -824,64 +850,518 @@ function broadcastUpdate() {
   } catch (_) {}
 }
 
+function setUpdateState(patch) {
+  updateState = { ...updateState, ...patch };
+  broadcastUpdate();
+  return updateState;
+}
+
+function updateLogPath() {
+  return path.join(app.getPath('userData'), 'update.log');
+}
+
+function logUpdate(line) {
+  try {
+    fs.mkdirSync(app.getPath('userData'), { recursive: true });
+    fs.appendFileSync(updateLogPath(), `[${new Date().toISOString()}] ${line}\n`);
+  } catch (_) {}
+}
+
+function readBuildInfo() {
+  try {
+    const raw = fs.readFileSync(path.join(app.getAppPath(), 'build-info.json'), 'utf8');
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function repoConfigPath() {
+  return path.join(app.getPath('userData'), 'update-repo.json');
+}
+
+function readSavedRepo() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(repoConfigPath(), 'utf8'));
+    return parsed && typeof parsed.path === 'string' ? parsed.path : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function saveRepo(repoPath) {
+  try {
+    fs.mkdirSync(path.dirname(repoConfigPath()), { recursive: true });
+    fs.writeFileSync(repoConfigPath(), JSON.stringify({ path: repoPath }, null, 2) + '\n');
+  } catch (_) {}
+}
+
+function gitSync(repoPath, args, timeoutMs = 15000) {
+  return execFileSync('git', ['-C', repoPath].concat(args), {
+    encoding: 'utf8',
+    timeout: timeoutMs,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
+}
+
+// ls-remote touches the network, so it must never block the main process.
+function gitAsync(repoPath, args, timeoutMs = 25000) {
+  return new Promise((resolve) => {
+    const child = spawn('git', ['-C', repoPath].concat(args), {
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    let output = '';
+    const timer = setTimeout(() => {
+      try { child.kill('SIGKILL'); } catch (_) {}
+      resolve('');
+    }, timeoutMs);
+    child.stdout.on('data', (chunk) => { output += chunk.toString(); });
+    child.on('error', () => { clearTimeout(timer); resolve(''); });
+    child.on('close', (code) => { clearTimeout(timer); resolve(code === 0 ? output : ''); });
+  });
+}
+
+function resolveRepo(force = false) {
+  const now = Date.now();
+  if (!force && repoCache.value !== undefined &&
+      (repoCache.value || now - repoCache.at < 5 * 60 * 1000)) {
+    return repoCache.value || null;
+  }
+  const buildInfo = readBuildInfo() || {};
+  const candidates = updaterRules.repoCandidates({
+    buildRepoPath: buildInfo.repoPath,
+    savedPath: readSavedRepo(),
+    appPath: app.isPackaged ? null : app.getAppPath(),
+    home: app.getPath('home'),
+  });
+  repoCache = { value: null, at: now };
+  for (const candidate of candidates) {
+    try {
+      const top = gitSync(candidate, ['rev-parse', '--show-toplevel']);
+      if (!top) continue;
+      if (!updaterRules.repoUrlMatches(gitSync(top, ['remote', 'get-url', 'origin']))) continue;
+      saveRepo(top);
+      repoCache = { value: top, at: now };
+      return top;
+    } catch (_) {}
+  }
+  return null;
+}
+
+function updateBranch(repo) {
+  const buildInfo = readBuildInfo() || {};
+  let head = null;
+  if (repo) {
+    try { head = gitSync(repo, ['rev-parse', '--abbrev-ref', 'HEAD']); } catch (_) {}
+  }
+  return updaterRules.branchFor([buildInfo.branch, head]);
+}
+
+function localCommit(repo) {
+  const buildInfo = readBuildInfo() || {};
+  const stamped = updaterRules.normalizeSha(buildInfo.commit);
+  if (stamped) return stamped;
+  if (!repo) return null;
+  try { return updaterRules.normalizeSha(gitSync(repo, ['rev-parse', 'HEAD'])); } catch (_) { return null; }
+}
+
+function githubCommit(branch) {
+  const now = Date.now();
+  if (githubCommitCache.sha && githubCommitCache.branch === branch &&
+      now - githubCommitCache.at < UPDATE_API_TTL_MS) {
+    return Promise.resolve(githubCommitCache.sha);
+  }
+  const apiUrl = `https://api.github.com/repos/${updaterRules.REPO_OWNER}/${updaterRules.REPO_NAME}/commits/${encodeURIComponent(branch)}`;
+  return new Promise((resolve, reject) => {
+    const request = https.get(apiUrl, {
+      headers: { 'User-Agent': 'AKRA-update-check', Accept: 'application/vnd.github+json' },
+    }, (response) => {
+      let body = '';
+      response.on('data', (chunk) => { body += chunk; });
+      response.on('end', () => {
+        if (response.statusCode !== 200) {
+          reject(new Error(response.statusCode === 404
+            ? `GitHub has no branch “${branch}”`
+            : `GitHub update check returned ${response.statusCode}`));
+          return;
+        }
+        try {
+          const sha = updaterRules.normalizeSha(JSON.parse(body).sha);
+          if (!sha) throw new Error('GitHub returned no commit');
+          githubCommitCache = { sha, branch, at: now };
+          resolve(sha);
+        } catch (error) {
+          reject(error);
+        }
+      });
+    });
+    request.setTimeout(15000, () => request.destroy(new Error('GitHub did not answer in time')));
+    request.on('error', reject);
+  });
+}
+
+async function remoteCommit(repo, branch) {
+  if (repo) {
+    const output = await gitAsync(repo, ['ls-remote', 'origin', 'refs/heads/' + branch]);
+    const sha = updaterRules.parseLsRemote(output, branch);
+    if (sha) return sha;
+  }
+  return githubCommit(branch);
+}
+
+function hasReleaseUpdates() {
+  return !!(autoUpdater && app.isPackaged && process.resourcesPath &&
+    fs.existsSync(path.join(process.resourcesPath, 'app-update.yml')));
+}
+
 function setupAutoUpdater() {
   if (!autoUpdater) return;
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.allowPrerelease = false;
-  const set = (patch) => {
-    updateState = { ...updateState, ...patch };
-    broadcastUpdate();
-  };
-  autoUpdater.on('checking-for-update', () => set({ status: 'checking', error: null }));
-  autoUpdater.on('update-available', (info) =>
-    set({ status: 'available', error: null, info: { version: info?.version || null } }));
-  autoUpdater.on('update-not-available', (info) =>
-    set({ status: 'not-available', error: null, info: { version: info?.version || app.getVersion() } }));
-  autoUpdater.on('download-progress', (p) =>
-    set({
-      status: 'downloading',
-      progress: {
-        percent: Math.round(p?.percent || 0),
-        transferred: p?.transferred || 0,
-        total: p?.total || 0,
-        bytesPerSecond: p?.bytesPerSecond || 0,
-      },
-    }));
-  autoUpdater.on('update-downloaded', (info) =>
-    set({ status: 'ready', progress: null, error: null, info: { version: info?.version || null } }));
-  autoUpdater.on('error', (error) =>
-    set({ status: 'error', error: String(error?.message || error || 'Update failed') }));
+  autoUpdater.on('checking-for-update', () =>
+    setUpdateState({ status: 'checking', phase: '', error: null, method: 'release' }));
+  autoUpdater.on('update-available', (info) => setUpdateState({
+    status: 'available',
+    pending: true,
+    canApply: false,
+    method: 'release',
+    nextVersion: info?.version || null,
+    phase: 'Downloading the release…',
+    error: null,
+  }));
+  autoUpdater.on('update-not-available', () => setUpdateState({
+    status: 'current', pending: false, canApply: false, method: 'release', phase: '', error: null,
+  }));
+  autoUpdater.on('download-progress', (progress) => setUpdateState({
+    status: 'downloading',
+    pending: true,
+    method: 'release',
+    phase: `Downloading ${Math.round(progress?.percent || 0)}%`,
+    progress: { percent: Math.round(progress?.percent || 0) },
+  }));
+  autoUpdater.on('update-downloaded', (info) => setUpdateState({
+    status: 'ready',
+    pending: true,
+    canApply: true,
+    method: 'release',
+    nextVersion: info?.version || null,
+    phase: 'Ready to restart',
+    error: null,
+  }));
+  autoUpdater.on('error', (error) => setUpdateState({
+    status: 'error',
+    pending: false,
+    canApply: false,
+    phase: '',
+    error: String(error?.message || error || 'Update failed'),
+  }));
+}
+
+async function checkForUpdates(options = {}) {
+  if (updateBusy) return updateState;
+  const now = Date.now();
+  if (!options.force && now - lastUpdateCheckAt < UPDATE_CHECK_MIN_MS) return updateState;
+  lastUpdateCheckAt = now;
+
+  if (hasReleaseUpdates()) {
+    setUpdateState({ status: 'checking', phase: '', error: null, method: 'release' });
+    try {
+      await autoUpdater.checkForUpdates();
+    } catch (error) {
+      setUpdateState({
+        status: 'error', pending: false, canApply: false, error: String(error?.message || error),
+      });
+    }
+    return updateState;
+  }
+
+  const repo = resolveRepo();
+  const branch = updateBranch(repo);
+  const current = localCommit(repo);
+  setUpdateState({
+    status: 'checking', method: 'checkout', branch, phase: '', error: null, currentCommit: current,
+  });
+  try {
+    const remote = await remoteCommit(repo, branch);
+    if (!remote) throw new Error('Could not read the latest commit on GitHub');
+    const pending = !!repo && (updaterRules.updateAvailable(current, remote) || !current);
+    return setUpdateState({
+      status: pending ? 'available' : 'current',
+      pending,
+      canApply: pending,
+      method: 'checkout',
+      branch,
+      currentCommit: current,
+      remoteCommit: remote,
+      nextCommit: updaterRules.shortSha(remote),
+      phase: '',
+      message: pending ? 'New changes on GitHub' : 'Up to date',
+      error: null,
+      checkedAt: Date.now(),
+    });
+  } catch (error) {
+    return setUpdateState({
+      status: 'error',
+      pending: false,
+      canApply: false,
+      currentCommit: current,
+      phase: '',
+      message: 'Update check failed',
+      error: String(error?.message || error || 'Could not reach GitHub'),
+      checkedAt: Date.now(),
+    });
+  }
+}
+
+function npmBin() {
+  if (npmBinCache) return npmBinCache;
+  const home = app.getPath('home');
+  const guesses = [
+    path.join(home, '.local/bin/npm'),
+    path.join(home, '.npm-global/bin/npm'),
+    '/opt/homebrew/bin/npm',
+    '/usr/local/bin/npm',
+    '/usr/bin/npm',
+  ];
+  for (const guess of guesses) {
+    try {
+      fs.accessSync(guess, fs.constants.X_OK);
+      npmBinCache = guess;
+      return guess;
+    } catch (_) {}
+  }
+  try {
+    const found = execFileSync('/bin/zsh', ['-lc', 'command -v npm'], {
+      encoding: 'utf8', timeout: 15000,
+    }).trim().split(/\r?\n/).pop();
+    if (found) {
+      npmBinCache = found;
+      return found;
+    }
+  } catch (_) {}
+  throw new Error('npm was not found on this Mac, so AKRA cannot build the update.');
+}
+
+function npmEnv(npm) {
+  const env = { ...process.env };
+  const dirs = [path.dirname(npm), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin']
+    .concat(String(env.PATH || '').split(':'));
+  env.PATH = Array.from(new Set(dirs.filter(Boolean))).join(':');
+  if (!env.HOME) env.HOME = app.getPath('home');
+  return env;
+}
+
+function runCommand(command, args, options = {}) {
+  return new Promise((resolve, reject) => {
+    let output = '';
+    const child = spawn(command, args, {
+      cwd: options.cwd,
+      env: options.env || process.env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const collect = (chunk) => { output = (output + chunk.toString()).slice(-4000); };
+    child.stdout.on('data', collect);
+    child.stderr.on('data', collect);
+    child.on('error', (error) => reject(new Error(`${command}: ${error.message}`)));
+    child.on('close', (code) => {
+      if (code === 0) {
+        resolve(output);
+      } else {
+        const detail = output.trim().split('\n').filter(Boolean).slice(-6).join('\n');
+        reject(new Error(`${command} ${args.join(' ')} exited with code ${code}${detail ? '\n' + detail : ''}`));
+      }
+    });
+  });
+}
+
+function installedAppBundle() {
+  if (!app.isPackaged) return null;
+  try {
+    const exe = fs.realpathSync(app.getPath('exe'));
+    const bundle = path.resolve(exe, '..', '..', '..');
+    return bundle.endsWith('.app') ? bundle : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function builtAppPath(repo) {
+  const candidates = [
+    path.join(repo, 'dist', process.arch === 'arm64' ? 'mac-arm64' : 'mac', 'AKRA.app'),
+    path.join(repo, 'dist', 'mac-arm64', 'AKRA.app'),
+    path.join(repo, 'dist', 'mac', 'AKRA.app'),
+  ];
+  return candidates.find((candidate) => fs.existsSync(candidate)) || null;
+}
+
+function shellQuote(value) {
+  return `'${String(value).replace(/'/g, `'\\''`)}'`;
+}
+
+function cleanStaleUpdateArtifacts() {
+  const bundle = installedAppBundle();
+  if (!bundle) return;
+  if (!fs.existsSync(bundle)) return;
+  for (const suffix of ['.akra-update', '.akra-backup']) {
+    try { fs.rmSync(bundle + suffix, { recursive: true, force: true }); } catch (_) {}
+  }
+}
+
+function relaunchSoon(message) {
+  setUpdateState({
+    status: 'ready', phase: message || 'Restarting…', pending: false, canApply: false, error: null,
+  });
+  setTimeout(() => {
+    app.relaunch();
+    app.exit(0);
+  }, 700);
+}
+
+// The running bundle cannot be replaced while it is open, so a detached script
+// waits for AKRA to exit, swaps the staged build in, and reopens the app.
+function scheduleBundleSwap(built, repo) {
+  const dest = installedAppBundle();
+  let realBuilt = built;
+  let realDest = dest;
+  try {
+    realBuilt = fs.realpathSync(built);
+    realDest = dest ? fs.realpathSync(dest) : null;
+  } catch (_) {}
+  if (!realDest || realDest === realBuilt || realDest.startsWith(path.join(repo, 'dist') + path.sep)) {
+    relaunchSoon('Restarting…');
+    return;
+  }
+
+  const staged = realDest + '.akra-update';
+  try {
+    fs.accessSync(path.dirname(realDest), fs.constants.W_OK);
+    fs.rmSync(staged, { recursive: true, force: true });
+    execFileSync('/usr/bin/ditto', [realBuilt, staged], { timeout: 120000 });
+  } catch (error) {
+    throw new Error(`Could not stage the new build beside ${realDest}: ${error?.message || error}`);
+  }
+
+  const scriptPath = path.join(app.getPath('userData'), 'apply-akra-update.sh');
+  const script = `#!/bin/sh
+# Written by AKRA's updater. Waits for the app to quit, swaps the staged
+# build in, and reopens AKRA. A failed swap restores the previous build.
+LOG=${shellQuote(updateLogPath())}
+exec >>"$LOG" 2>&1
+echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] applying update"
+DEST=${shellQuote(realDest)}
+NEW=${shellQuote(staged)}
+BACKUP="$DEST.akra-backup"
+i=0
+while kill -0 "$1" 2>/dev/null && [ "$i" -lt 240 ]; do sleep 0.5; i=$((i+1)); done
+rm -rf "$BACKUP"
+if mv "$DEST" "$BACKUP" && mv "$NEW" "$DEST"; then
+  rm -rf "$BACKUP"
+else
+  echo "swap failed; restoring the previous build"
+  rm -rf "$DEST"
+  [ -d "$BACKUP" ] && mv "$BACKUP" "$DEST"
+fi
+open "$DEST"
+`;
+  try {
+    fs.writeFileSync(scriptPath, script, { mode: 0o755 });
+  } catch (error) {
+    throw new Error('Could not write the update script: ' + (error?.message || error));
+  }
+  logUpdate(`swapping in ${realBuilt} -> ${realDest}`);
+  const child = spawn('/bin/sh', [scriptPath, String(process.pid)], {
+    detached: true,
+    stdio: 'ignore',
+  });
+  child.unref();
+  setUpdateState({
+    status: 'ready', phase: 'Restarting into the new build…', pending: false, canApply: false, error: null,
+  });
+  setTimeout(() => app.exit(0), 800);
+}
+
+async function applyCheckoutUpdate() {
+  const repo = resolveRepo() || resolveRepo(true);
+  if (!repo) {
+    throw new Error('AKRA could not find its source checkout on this Mac. Reinstall AKRA once, then updates can run from the app.');
+  }
+  updateBusy = true;
+  const branch = updateBranch(repo);
+  const phase = (label, status = 'updating', extra = {}) => setUpdateState({
+    status, phase: label, pending: true, canApply: true, error: null, ...extra,
+  });
+  try {
+    logUpdate(`update started in ${repo} on ${branch}`);
+    phase('Fetching changes from GitHub…');
+    await runCommand('git', ['-C', repo, 'fetch', '--prune', 'origin', branch]);
+    const before = gitSync(repo, ['rev-parse', 'HEAD']);
+    phase('Pulling the latest commit…');
+    await runCommand('git', ['-C', repo, 'merge', '--ff-only', 'origin/' + branch]);
+    const after = gitSync(repo, ['rev-parse', 'HEAD']);
+
+    let lockChanged = false;
+    if (before !== after) {
+      try { lockChanged = !!gitSync(repo, ['diff', '--name-only', before, after, '--', 'package-lock.json']); } catch (_) {}
+    }
+
+    const npm = npmBin();
+    const env = npmEnv(npm);
+    if (lockChanged) {
+      phase('Installing dependencies…');
+      await runCommand(npm, ['install', '--no-audit', '--no-fund'], { cwd: repo, env });
+    }
+
+    if (app.isPackaged) {
+      phase('Building AKRA — a few minutes…', 'building');
+      await runCommand(npm, ['run', 'build:dir', '--', process.arch === 'arm64' ? '--arm64' : '--x64'], {
+        cwd: repo,
+        env,
+      });
+      const built = builtAppPath(repo);
+      if (!built) throw new Error('The build finished but dist/ has no AKRA.app.');
+      phase('Installing the new build…', 'building');
+      scheduleBundleSwap(built, repo);
+      return;
+    }
+
+    phase('Rebuilding the preload bundle…');
+    await runCommand(npm, ['run', 'build:preload'], { cwd: repo, env });
+    relaunchSoon('Restarting…');
+  } catch (error) {
+    logUpdate('update failed: ' + (error?.stack || error));
+    setUpdateState({
+      status: 'error',
+      phase: '',
+      pending: true,
+      canApply: true,
+      message: 'Update failed — press to retry',
+      error: String(error?.message || error || 'Update failed').split('\n')[0].slice(0, 300),
+    });
+  } finally {
+    updateBusy = false;
+  }
 }
 
 setupAutoUpdater();
 
-function checkForUpdates() {
-  // Packaged --dir builds have no app-update.yml; only real installers do.
-  const hasUpdateConfig = !!process.resourcesPath &&
-    fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'));
-  if (!autoUpdater || !app.isPackaged || !hasUpdateConfig) {
-    updateState = { ...updateState, status: 'not-available', error: null };
-    broadcastUpdate();
-    return Promise.resolve(updateState);
-  }
-  return autoUpdater.checkForUpdates().catch((error) => {
-    updateState = { ...updateState, status: 'error', error: String(error?.message || error) };
-    broadcastUpdate();
-    return updateState;
-  });
-}
-
 ipcMain.handle('update:status', async () => ({ ok: true, ...updateState }));
 ipcMain.handle('update:check', async () => ({ ok: true, ...(await checkForUpdates()) }));
 ipcMain.handle('update:apply', async () => {
-  if (!autoUpdater || updateState.status !== 'ready') {
-    return { ok: false, error: 'No downloaded update available.' };
+  if (updateBusy) return { ok: true, alreadyRunning: true, ...updateState };
+  if (!updateState.pending) return { ok: false, error: 'No update is pending.', ...updateState };
+  if (hasReleaseUpdates() && updateState.method === 'release') {
+    if (updateState.status !== 'ready') {
+      return { ok: false, error: 'The release is still downloading.', ...updateState };
+    }
+    setImmediate(() => {
+      try { autoUpdater.quitAndInstall(); } catch (_) {}
+    });
+    return { ok: true, ...updateState };
   }
-  setImmediate(() => {
-    try { autoUpdater.quitAndInstall(); } catch (_) {}
-  });
-  return { ok: true };
+  applyCheckoutUpdate().catch((error) => logUpdate('update crashed: ' + (error?.stack || error)));
+  return { ok: true, started: true, ...updateState };
 });
 ipcMain.handle('update:set-channel', async (_event, channel) => {
   const next = channel === 'beta' ? 'beta' : 'stable';
@@ -965,11 +1445,11 @@ app.whenReady().then(async () => {
   createMenuBar();
   createTray();
 
-  // Check for updates on launch (packaged builds only) and every 6 hours.
-  if (app.isPackaged && autoUpdater) {
-    setTimeout(() => { checkForUpdates(); }, 5000);
-    setInterval(() => { checkForUpdates(); }, 6 * 60 * 60 * 1000);
-  }
+  // Updates: clean up any half-finished swap, then watch GitHub on launch and
+  // every five minutes. The typing bar also asks once a minute.
+  cleanStaleUpdateArtifacts();
+  setTimeout(() => { checkForUpdates().catch(() => {}); }, 5000);
+  setInterval(() => { checkForUpdates().catch(() => {}); }, 5 * 60 * 1000);
 
   // Reliability: process supervision + metrics IPC (widget:*, app:get-metrics)
   try {

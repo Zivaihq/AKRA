@@ -9186,14 +9186,38 @@
     } catch (_) {}
   }
 
+  let updateCheckInFlight = false;
+
+  function updateIsBusy(status) {
+    if (!status) return false;
+    return !!status.phase ||
+      status.status === 'updating' ||
+      status.status === 'building' ||
+      status.status === 'downloading';
+  }
+
+  // Check GitHub rather than reading a cached status: the bar raises its
+  // update button the moment the tracked branch gains a commit.
   async function refreshUpdateStatus() {
     if (!window.electronAPI || typeof window.electronAPI.invoke !== 'function') return;
+    if (updateCheckInFlight) return;
+    updateCheckInFlight = true;
     try {
-      lastUpdateStatus = await window.electronAPI.invoke('update:status');
+      lastUpdateStatus = await window.electronAPI.invoke('update:check');
     } catch (_) {
       lastUpdateStatus = null;
+    } finally {
+      updateCheckInFlight = false;
     }
-    postUpdateStatus(false);
+    postUpdateStatus(updateIsBusy(lastUpdateStatus));
+  }
+
+  if (window.electronAPI && typeof window.electronAPI.on === 'function') {
+    window.electronAPI.on('update:event', (status) => {
+      if (!status || typeof status !== 'object') return;
+      lastUpdateStatus = status;
+      postUpdateStatus(updateIsBusy(status));
+    });
   }
 
   async function applyUpdate() {

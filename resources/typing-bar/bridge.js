@@ -2194,17 +2194,151 @@
     });
   }
 
-  function renderUpdate() {
-    const button = document.getElementById('updateBtn');
-    if (!button) return;
+  const UPDATE_BANNER_CSS = `
+    .tb-update-row {
+      display: flex;
+      align-items: center;
+      width: 100%;
+      margin: 0 0 8px;
+      padding: 0 6px;
+    }
+    .tb-update-row[hidden] { display: none; }
+    .tb-update-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      max-width: 100%;
+      height: 30px;
+      padding: 0 12px;
+      border: 1px solid rgba(190, 242, 100, 0.5);
+      border-radius: 999px;
+      background: linear-gradient(100deg, rgba(190, 242, 100, 0.22), rgba(190, 242, 100, 0.08));
+      color: #f4ffe0;
+      font: 600 11px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif;
+      cursor: pointer;
+      transition: background 150ms ease, transform 150ms ease, opacity 150ms ease;
+    }
+    .tb-update-btn[hidden] { display: none; }
+    .tb-update-btn:hover { background: linear-gradient(100deg, rgba(190, 242, 100, 0.32), rgba(190, 242, 100, 0.14)); }
+    .tb-update-btn:active { transform: scale(0.97); }
+    .tb-update-btn.busy { opacity: 0.7; pointer-events: none; }
+    .tb-update-dot {
+      width: 7px;
+      height: 7px;
+      flex: 0 0 auto;
+      border-radius: 50%;
+      background: #bef264;
+      box-shadow: 0 0 8px rgba(190, 242, 100, 0.85);
+    }
+    .tb-update-copy {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .tb-update-copy strong { font-size: 11px; font-weight: 700; white-space: nowrap; }
+    .tb-update-copy span {
+      font-size: 10px;
+      font-weight: 500;
+      color: rgba(244, 255, 224, 0.65);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  `;
+
+  function updatePending() {
     const update = STATE.update;
-    const pending = !!(update && update.pending);
-    button.hidden = !pending;
-    button.classList.toggle('busy', STATE.updateBusy);
-    const note = document.getElementById('updateNote');
-    const cta = document.getElementById('updateCta');
-    if (pending && note) note.textContent = 'Version ' + (update.nextVersion || 'new') + ' · one click to restart';
-    if (cta) cta.textContent = STATE.updateBusy ? 'Updating…' : 'Restart & update';
+    return !!(update && (update.pending || update.status === 'available' || update.status === 'ready'));
+  }
+
+  function updateIsBusy() {
+    const update = STATE.update;
+    return !!STATE.updateBusy || !!(update && (
+      update.status === 'updating' ||
+      update.status === 'building' ||
+      update.status === 'downloading'
+    ));
+  }
+
+  function updateDetail() {
+    const update = STATE.update || {};
+    if (update.phase) return update.phase;
+    if (update.error) return update.error;
+    if (update.nextCommit) return 'GitHub has ' + update.nextCommit + ' · one press to update';
+    if (update.nextVersion) return 'Version ' + update.nextVersion + ' · one press to update';
+    return 'New changes are on GitHub';
+  }
+
+  let lastUpdateRender = '';
+
+  function renderUpdate() {
+    const pending = updatePending();
+    const busy = updateIsBusy();
+    const detail = updateDetail();
+    const failed = !!(STATE.update && STATE.update.status === 'error');
+    const ctaLabel = busy ? 'Updating…' : failed ? 'Retry update' : 'Update now';
+    const signature = [pending, busy, detail, ctaLabel].join('|');
+    if (signature === lastUpdateRender) return;
+    lastUpdateRender = signature;
+
+    const row = document.getElementById('tbUpdateRow');
+    if (row) row.hidden = !pending;
+
+    const button = document.getElementById('updateBtn');
+    if (button) {
+      button.hidden = !pending;
+      button.classList.toggle('busy', busy);
+      const note = document.getElementById('updateNote');
+      const cta = document.getElementById('updateCta');
+      if (note) note.textContent = detail;
+      if (cta) cta.textContent = ctaLabel;
+    }
+
+    const banner = document.getElementById('tbUpdateBtn');
+    if (banner) {
+      banner.hidden = !pending;
+      banner.classList.toggle('busy', busy);
+      const label = document.getElementById('tbUpdateLabel');
+      const note = document.getElementById('tbUpdateNote');
+      if (label) label.textContent = ctaLabel;
+      if (note) note.textContent = detail;
+    }
+  }
+
+  // The drawer button is easy to miss while the drawer is closed, so an
+  // available update also grows a one-press button above the prompt row.
+  function ensureUpdateBanner() {
+    const pill = barPill();
+    if (!pill || !pill.parentElement) return;
+    if (!document.getElementById('tbUpdateStyle')) {
+      const style = document.createElement('style');
+      style.id = 'tbUpdateStyle';
+      style.textContent = UPDATE_BANNER_CSS;
+      (document.head || document.documentElement).appendChild(style);
+    }
+    let row = document.getElementById('tbUpdateRow');
+    if (!row || !row.isConnected) {
+      row = document.createElement('div');
+      row.id = 'tbUpdateRow';
+      row.className = 'tb-update-row';
+      row.innerHTML = '<button type="button" class="tb-update-btn" id="tbUpdateBtn" hidden title="Update AKRA from GitHub">' +
+        '<span class="tb-update-dot"></span>' +
+        '<span class="tb-update-copy"><strong id="tbUpdateLabel">Update now</strong>' +
+        '<span id="tbUpdateNote">New changes are on GitHub</span></span></button>';
+      pill.parentElement.insertBefore(row, pill);
+      row.addEventListener('click', (event) => {
+        const btn = event.target.closest('#tbUpdateBtn');
+        if (!btn) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (STATE.updateBusy) return;
+        STATE.updateBusy = true;
+        renderUpdate();
+        post({ type: 'tb-update-apply' });
+      });
+    }
+    renderUpdate();
   }
 
   function renderState() {
@@ -2397,6 +2531,7 @@
   function tick() {
     ensureControls();
     ensureBarActions();
+    ensureUpdateBanner();
     updateStopState();
     updateBarPlaceholder();
     updateSendState();

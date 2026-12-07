@@ -38,3 +38,6 @@ release/
 
 # Generated preload bundle (npm run build:preload)
 preload.bundle.js
+
+# Generated build stamp (npm run build:info)
+build-info.json
