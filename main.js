@@ -526,6 +526,8 @@ function createMenuBar() {
     {
       label: 'View',
       submenu: [
+        { label: 'AKRA Hub', accelerator: 'Cmd+Shift+H', click: () => openHub() },
+        { type: 'separator' },
         { label: 'Toggle Theme', accelerator: 'Ctrl+Cmd+T', click: () => mainWindow?.webContents.send('menu:toggle-theme') },
         { label: 'Zoom In', accelerator: 'Cmd+=', click: () => mainWindow?.webContents.send('menu:zoom-in') },
         { label: 'Zoom Out', accelerator: 'Cmd+-', click: () => mainWindow?.webContents.send('menu:zoom-out') },
@@ -578,6 +580,47 @@ function createMenuBar() {
   const menu = Menu.buildFromTemplate(template);
   Menu.setApplicationMenu(menu);
 }
+
+// ============================================================
+// AKRA HUB WINDOW
+// A separate, sandboxed window for the cleaner, vault, AI providers and the
+// unified feed/inbox. It uses the same preload bridge as the board.
+// ============================================================
+let hubWindow = null;
+
+function openHub() {
+  if (hubWindow && !hubWindow.isDestroyed()) {
+    hubWindow.show();
+    hubWindow.focus();
+    return { ok: true, reused: true };
+  }
+  hubWindow = new BrowserWindow({
+    width: 1080,
+    height: 760,
+    minWidth: 860,
+    minHeight: 560,
+    title: 'AKRA Hub',
+    backgroundColor: '#f6f6f7',
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.bundle.js'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      spellcheck: true,
+    },
+  });
+  hubWindow.loadURL('http://127.0.0.1:' + tbPort + '/renderer/hub.html');
+  hubWindow.once('ready-to-show', () => hubWindow.show());
+  hubWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  hubWindow.on('closed', () => { hubWindow = null; });
+  return { ok: true };
+}
+
+ipcMain.handle('hub:open', async () => openHub());
 
 // ============================================================
 // TRAY ICON
@@ -788,6 +831,86 @@ ipcMain.handle('orbit:open-external', async (_event, target) => {
   }
   return { ok: false, error: 'Unsupported target' };
 });
+
+// ============================================================
+// ORBIT STORE + CLIPBOARD HISTORY
+// The Orbit panel renders files, links and clipboard entries; these handlers
+// are the main-process half of that panel.
+// ============================================================
+const { createOrbitStore } = require('./services/orbit-store');
+const { createClipboardHistory } = require('./services/clipboard-history');
+
+const orbitStore = createOrbitStore({ app, dialog, shell, clipboard });
+const clipboardHistory = createClipboardHistory({
+  clipboard,
+  storagePath: path.join(app.getPath('userData'), 'clipboard-history.json'),
+});
+
+ipcMain.handle('orbit:pick', async () => orbitStore.pickFiles(mainWindow));
+ipcMain.handle('orbit:import', async (_event, paths) => orbitStore.importPaths(paths));
+ipcMain.handle('orbit:import-buffer', async (_event, items) => orbitStore.importBuffers(items));
+ipcMain.handle('orbit:clipboard-image', async () => orbitStore.captureClipboardImage());
+ipcMain.handle('orbit:open', async (_event, file) => orbitStore.openFile(file));
+ipcMain.handle('orbit:reveal', async (_event, file) => orbitStore.revealFile(file));
+ipcMain.handle('orbit:remove', async (_event, file) => orbitStore.removeFile(file));
+ipcMain.handle('orbit:fetch-meta', async (_event, target) => orbitStore.fetchLinkMeta(target));
+
+ipcMain.handle('orbit:clipboard:list', async () => clipboardHistory.list());
+ipcMain.handle('orbit:clipboard:copy', async (_event, id) => clipboardHistory.copy(id));
+ipcMain.handle('orbit:clipboard:remove', async (_event, id) => clipboardHistory.remove(id));
+ipcMain.handle('orbit:clipboard:pin', async (_event, id, pinned) => clipboardHistory.togglePin(id, pinned));
+ipcMain.handle('orbit:clipboard:clear', async () => clipboardHistory.clear());
+
+// ============================================================
+// AKRA HUB: cleaner, vault, AI providers, unified feed + inbox
+// Every handler answers { ok, ... } so the Hub UI never has to parse an
+// Electron rejection string to show an error.
+// ============================================================
+const { createMacCleaner } = require('./services/mac-cleaner');
+const { createAiHub } = require('./services/ai-hub');
+const { createFeedStore, createFeedService } = require('./services/unified-feed');
+const { createMailBridge } = require('./services/mail-bridge');
+
+const macCleaner = createMacCleaner();
+const aiHub = createAiHub({ vault: vaultService });
+const feedStore = createFeedStore({ filePath: path.join(app.getPath('userData'), 'feed-store.json') });
+const feedService = createFeedService({ store: feedStore });
+const mailBridge = createMailBridge({
+  vault: vaultService,
+  storageDir: path.join(app.getPath('userData'), 'inbox'),
+});
+
+function safeHandler(fn) {
+  return async (_event, ...args) => {
+    try {
+      return { ok: true, ...(await fn(...args)) };
+    } catch (error) {
+      return { ok: false, error: error && error.message ? error.message : String(error) };
+    }
+  };
+}
+
+ipcMain.handle('cleaner:targets', safeHandler(async () => ({ targets: macCleaner.targets })));
+ipcMain.handle('cleaner:scan', safeHandler((ids) => macCleaner.scan(ids)));
+ipcMain.handle('cleaner:clean', safeHandler((ids, options) => macCleaner.clean(ids, options)));
+
+ipcMain.handle('ai:providers', safeHandler(async () => ({ providers: await aiHub.listProviders() })));
+ipcMain.handle('ai:configure', safeHandler(async (id, patch) => ({ providers: await aiHub.configure(id, patch) })));
+ipcMain.handle('ai:chat', safeHandler((request) => aiHub.chat(request)));
+ipcMain.handle('ai:test', safeHandler((id) => aiHub.test(id)));
+
+ipcMain.handle('feed:list', safeHandler(async () => ({ feeds: await feedStore.listFeeds() })));
+ipcMain.handle('feed:add', safeHandler(async (feed) => ({ feed: await feedStore.addFeed(feed) })));
+ipcMain.handle('feed:remove', safeHandler(async (id) => ({ removed: await feedStore.removeFeed(id) })));
+ipcMain.handle('feed:refresh', safeHandler(async (id) => ({ summary: await feedService.refresh(id) })));
+ipcMain.handle('feed:items', safeHandler(async (query) => ({ items: await feedStore.listItems(query) })));
+
+ipcMain.handle('inbox:accounts', safeHandler(async () => ({ accounts: await mailBridge.listAccounts() })));
+ipcMain.handle('inbox:add-account', safeHandler((account) => mailBridge.addAccount(account)));
+ipcMain.handle('inbox:remove-account', safeHandler(async (id) => ({ removed: await mailBridge.removeAccount(id) })));
+ipcMain.handle('inbox:sync', safeHandler((id, options) => mailBridge.sync(id, options)));
+ipcMain.handle('inbox:messages', safeHandler(async (id) => ({ messages: await mailBridge.messages(id) })));
+ipcMain.handle('inbox:send', safeHandler((message) => mailBridge.send(message)));
 
 ipcMain.handle('pick-attachments', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
@@ -1430,6 +1553,7 @@ app.whenReady().then(async () => {
   // Initialize services
   await vaultService.initialize();
   await supabaseService.initialize();
+  await clipboardHistory.start();
   await startCallbackServer();
   
   // Request mic permission for voice input
@@ -1498,6 +1622,7 @@ app.on('window-all-closed', () => {
 
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
+  clipboardHistory.stop();
   syncEngine.stop();
   if (tbServer) tbServer.close();
   if (callbackServer) callbackServer.close();

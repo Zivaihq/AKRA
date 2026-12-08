@@ -48,12 +48,11 @@ global.localStorage = localStorageMock;
 // Mock fetch
 global.fetch = vi.fn();
 
-// Mock URL
-Object.defineProperty(globalThis, 'URL', { configurable: true, writable: true, value: class URL {
-  constructor(url) {
-    this.href = url;
-  }
-} });
+// Keep the environment's real URL. A hand-rolled stub with only `href` silently
+// breaks every service that parses a URL (no protocol, no toString).
+if (globalThis.URL) {
+  Object.defineProperty(globalThis, 'URL', { configurable: true, writable: true, value: globalThis.URL });
+}
 
 // Mock CustomEvent
 global.CustomEvent = class CustomEvent {

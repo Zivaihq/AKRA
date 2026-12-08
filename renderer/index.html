@@ -1120,6 +1120,13 @@
 
   .orb-catalog-filters { display: flex; align-items: center; gap: 5px; padding: 8px 11px; flex: 0 0 auto; overflow-x: auto; border-bottom: 1px solid rgba(24,24,27,0.06); }
   .orb-catalog-filters::-webkit-scrollbar { display: none; }
+  /* Clipboard entries reuse the Orbit card grid. */
+  .orb-clip-text { white-space: pre-wrap; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+  .orb-clip-actions { display: flex; gap: 4px; margin-top: 7px; }
+  .orb-clip-btn { appearance: none; border: 1px solid rgba(24,24,27,0.1); background: #fff; color: #3f3f46; border-radius: 6px; font: inherit; font-size: 10.5px; padding: 3px 7px; cursor: pointer; }
+  .orb-clip-btn:hover { background: #f4f4f3; }
+  .orb-clip-btn.on { border-color: rgba(59,130,246,0.35); background: rgba(59,130,246,0.1); color: #1d4ed8; }
+  .orb-clip-btn.danger:hover { color: #dc2626; border-color: rgba(220,38,38,0.3); }
   .orb-chip-catalog {
     flex: 0 0 auto; border: 1px solid rgba(24, 24, 27, 0.1); background: #fff; color: #52525b; font-size: 10.5px; font-weight: 550; padding: 4px 9px; border-radius: 999px; cursor: pointer; white-space: nowrap; font-family: inherit;
   }
@@ -5765,6 +5772,7 @@
   const ORB_FILTERS = [
     { id: 'all', label: 'All' },
     { id: 'starred', label: 'Starred' },
+    { id: 'clipboard', label: 'Clipboard' },
     { id: 'image', label: 'Images' },
     { id: 'video', label: 'Video' },
     { id: 'audio', label: 'Audio' },
@@ -5773,7 +5781,7 @@
     { id: 'link', label: 'Bookmarks' },
     { id: 'post', label: 'Posts' },
   ];
-  const ORB_TYPE = { image: 'Image', video: 'Video', audio: 'Audio', pdf: 'PDF', text: 'Text', link: 'Link', post: 'Post', file: 'File' };
+  const ORB_TYPE = { image: 'Image', video: 'Video', audio: 'Audio', pdf: 'PDF', text: 'Text', link: 'Link', post: 'Post', file: 'File', clipboard: 'Clip' };
   const ORB_SVG = {
     image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="9" r="1.6"/><path d="M21 15l-5-5L5 21"/>',
     video: '<rect x="2" y="5" width="14" height="14" rx="3"/><polygon points="17 10 22 7 22 17 17 14"/>',
@@ -5790,6 +5798,7 @@
     star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
     eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
     copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    clipboard: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
     refresh: '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"/><path d="M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
   };
 
@@ -5804,6 +5813,9 @@
   let orbSort = 'new';
   let orbView = 'grid';
   let orbViewing = null;
+  let orbClipItems = [];
+  let orbClipLoaded = false;
+  let orbClipLoading = false;
   try {
     // Pre-Orbit builds stored view prefs under "wb:v1:libraryView".
     const raw = localStorage.getItem(ORB_VIEW_KEY) || localStorage.getItem('wb:v1:libraryView');
@@ -6458,7 +6470,106 @@
     orbInspector.appendChild(actions);
   }
 
+  function orbClipFiltered() {
+    const q = orbQuery.trim().toLowerCase();
+    if (!q) return orbClipItems;
+    return orbClipItems.filter((clip) => String(clip.text || '').toLowerCase().includes(q));
+  }
+
+  async function orbLoadClipboard(force) {
+    if (orbClipLoading) return;
+    if (!orbHasBridge()) { orbClipLoaded = true; orbRender(); return; }
+    if (orbClipLoaded && !force) return;
+    orbClipLoading = true;
+    const items = await orbInvoke('orbit:clipboard:list');
+    orbClipLoading = false;
+    if (Array.isArray(items)) {
+      orbClipItems = items;
+      orbClipLoaded = true;
+    }
+    if (orbFilter === 'clipboard') orbRender();
+  }
+
+  function orbClipTile(clip) {
+    const tile = document.createElement('div');
+    tile.className = 'orb-tile';
+    tile.dataset.id = clip.id;
+    tile.tabIndex = 0;
+    tile.setAttribute('role', 'button');
+    tile.setAttribute('aria-label', 'Copy clipboard item');
+
+    const body = document.createElement('div');
+    body.className = 'orb-card-body';
+    const kicker = document.createElement('div');
+    kicker.className = 'orb-card-kicker';
+    kicker.append(orbIcon('clipboard'), document.createTextNode(clip.pinned ? 'Clipboard · pinned' : 'Clipboard'));
+    const text = document.createElement('div');
+    text.className = 'orb-card-text orb-clip-text';
+    text.textContent = clip.text || '';
+    text.title = clip.text || '';
+    body.append(kicker, text);
+
+    const actions = document.createElement('div');
+    actions.className = 'orb-clip-actions';
+    const pin = document.createElement('button');
+    pin.type = 'button';
+    pin.className = 'orb-clip-btn' + (clip.pinned ? ' on' : '');
+    pin.textContent = clip.pinned ? 'Unpin' : 'Pin';
+    pin.addEventListener('click', (e) => {
+      e.stopPropagation();
+      orbInvoke('orbit:clipboard:pin', clip.id, !clip.pinned).then(() => orbLoadClipboard(true));
+    });
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'orb-clip-btn danger';
+    remove.textContent = 'Remove';
+    remove.addEventListener('click', (e) => {
+      e.stopPropagation();
+      orbInvoke('orbit:clipboard:remove', clip.id).then(() => orbLoadClipboard(true));
+    });
+    actions.append(pin, remove);
+    body.appendChild(actions);
+    tile.appendChild(body);
+
+    const copy = () => {
+      orbInvoke('orbit:clipboard:copy', clip.id).then((ok) => {
+        if (ok === false) orbToast('Could not copy that item');
+        else orbToast('Copied to clipboard');
+      });
+    };
+    tile.addEventListener('click', copy);
+    tile.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        copy();
+      }
+    });
+    return tile;
+  }
+
+  function orbRenderClipboard() {
+    orbRenderFilters();
+    const items = orbClipFiltered();
+    orbCountEl.textContent = String(orbClipItems.length);
+    orbEl.classList.toggle('empty', items.length === 0);
+    orbEmptyTitle.textContent = orbClipItems.length ? 'Nothing matches in the clipboard' : 'Clipboard is empty';
+    orbEmptyText.textContent = orbClipItems.length
+      ? 'Try another search.'
+      : 'Copy text anywhere on your Mac and it shows up here. Click an item to copy it again.';
+
+    orbEl.classList.remove('has-sel');
+    orbInspector.textContent = '';
+    orbGrid.textContent = '';
+    const frag = document.createDocumentFragment();
+    items.forEach((clip) => frag.appendChild(orbClipTile(clip)));
+    orbGrid.appendChild(frag);
+  }
+
   function orbRender() {
+    if (orbFilter === 'clipboard') {
+      orbRenderClipboard();
+      return;
+    }
     const items = orbFiltered();
     orbCountEl.textContent = String(orbItems.length);
     orbEl.classList.toggle('empty', items.length === 0);
@@ -6487,6 +6598,7 @@
       chip.addEventListener('click', () => {
         orbFilter = filter.id;
         orbTag = '';
+        if (filter.id === 'clipboard') orbLoadClipboard(true);
         orbRender();
       });
       orbFilters.appendChild(chip);
@@ -6509,6 +6621,19 @@
         });
         orbFilters.appendChild(chip);
       });
+    }
+    if (orbFilter === 'clipboard' && orbClipItems.length) {
+      const sep = document.createElement('span');
+      sep.className = 'orb-filter-sep';
+      const clear = document.createElement('button');
+      clear.type = 'button';
+      clear.className = 'orb-chip';
+      clear.textContent = 'Clear all';
+      clear.title = 'Remove every unpinned clipboard item';
+      clear.addEventListener('click', () => {
+        orbInvoke('orbit:clipboard:clear').then(() => orbLoadClipboard(true));
+      });
+      orbFilters.append(sep, clear);
     }
   }
 

@@ -70,6 +70,7 @@ class VaultService extends EventEmitter {
 
   async setConfig(config) {
     const configPath = path.join(process.env.APPDATA || process.env.HOME, 'AKRA', 'vault-config.json');
+    await fs.mkdir(path.dirname(configPath), { recursive: true });
     await fs.writeFile(configPath, JSON.stringify(config, null, 2));
     
     this.backend = config.backend || 'local';
@@ -206,6 +207,9 @@ class VaultService extends EventEmitter {
     
     const data = safeStorage.encryptString(Buffer.from(JSON.stringify(encrypted)).toString('base64'));
     const storePath = this.getLocalStorePath(key);
+    // The vault directory is created lazily: without it every first write
+    // fails with ENOENT and API keys silently never persist.
+    await fs.mkdir(path.dirname(storePath), { recursive: true });
     
     await fs.writeFile(storePath, data);
     
