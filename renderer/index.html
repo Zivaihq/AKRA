@@ -2153,6 +2153,21 @@
     overflow: hidden;
   }
 
+  /* The robot avatar is drawn here instead of inside the bar iframe, whose
+     wrapper clips everything to the bottom strip. The bar streams its head
+     canvas frames over, so the avatar can be dragged anywhere on the canvas. */
+  #akraRobotFloat {
+    position: fixed;
+    z-index: 60;
+    cursor: grab;
+    touch-action: none;
+    filter: drop-shadow(0 10px 20px rgba(0, 0, 0, 0.35));
+    transition: transform 0.15s ease;
+    will-change: left, top;
+  }
+  #akraRobotFloat canvas { display: block; width: 100%; height: 100%; pointer-events: none; }
+  .presentation-mode #akraRobotFloat { display: none !important; }
+
   /* Board controls now live inside the typing bar drawer. The camera panel
      stays mounted (invisible) so its minimap keeps measuring and drawing. */
   #cameraPanel {
@@ -4132,6 +4147,134 @@
   if (tbFrame) tbFrame.src = 'http://localhost:' + tbPort + '/';
 
   /* ============================================================
+     DRAGGABLE ROBOT AVATAR (page level)
+     The bar renders its AI head inside its own 640px iframe, which the bar
+     wrapper clips to the bottom strip. The bar streams the head canvas here
+     as ImageBitmaps so the avatar can live anywhere over the canvas.
+     ============================================================ */
+  const ROBOT_POS_KEY = 'wb:v1:robot-pos';
+  const ROBOT_SIZE = 62;
+  let robotFloatHost = null;
+  let robotFloatCanvas = null;
+  let robotFloatDrag = null;
+  let robotFloatDragged = false;
+  let robotFrameAcked = false;
+
+  function savedRobotPos() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(ROBOT_POS_KEY) || 'null');
+      if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) return saved;
+    } catch (_) {}
+    return null;
+  }
+
+  function clampRobotPos(left, top) {
+    const pad = 6;
+    const maxLeft = Math.max(pad, window.innerWidth - ROBOT_SIZE - pad);
+    const maxTop = Math.max(pad, window.innerHeight - ROBOT_SIZE - pad);
+    return { left: clamp(left, pad, maxLeft), top: clamp(top, pad, maxTop) };
+  }
+
+  function ensureRobotFloat(width, height) {
+    if (!robotFloatHost) {
+      robotFloatHost = document.createElement('div');
+      robotFloatHost.id = 'akraRobotFloat';
+      robotFloatHost.title = 'AI Robot Assistant';
+      robotFloatHost.style.width = ROBOT_SIZE + 'px';
+      robotFloatHost.style.height = ROBOT_SIZE + 'px';
+      robotFloatCanvas = document.createElement('canvas');
+      robotFloatCanvas.style.cssText = 'display:block;width:100%;height:100%;pointer-events:none;';
+      robotFloatHost.appendChild(robotFloatCanvas);
+      const saved = savedRobotPos();
+      const spot = clampRobotPos(
+        saved ? saved.left : window.innerWidth - ROBOT_SIZE - 18,
+        saved ? saved.top : window.innerHeight - ROBOT_SIZE - 18
+      );
+      robotFloatHost.style.left = spot.left + 'px';
+      robotFloatHost.style.top = spot.top + 'px';
+      robotFloatHost.addEventListener('pointerdown', onRobotFloatDown);
+      robotFloatHost.addEventListener('click', onRobotFloatClick);
+      document.body.appendChild(robotFloatHost);
+    }
+    if (robotFloatCanvas.width !== width || robotFloatCanvas.height !== height) {
+      robotFloatCanvas.width = width;
+      robotFloatCanvas.height = height;
+    }
+  }
+
+  function onRobotFloatDown(event) {
+    if (!robotFloatHost) return;
+    if (event.button !== undefined && event.button !== 0) return;
+    // Keep a head drag from also panning or drawing on the canvas underneath.
+    event.stopPropagation();
+    const rect = robotFloatHost.getBoundingClientRect();
+    robotFloatDrag = {
+      offsetX: event.clientX - rect.left,
+      offsetY: event.clientY - rect.top,
+      startX: event.clientX,
+      startY: event.clientY,
+    };
+    robotFloatHost.style.left = rect.left + 'px';
+    robotFloatHost.style.top = rect.top + 'px';
+    robotFloatHost.style.cursor = 'grabbing';
+    robotFloatHost.style.transition = 'none';
+  }
+
+  document.addEventListener('pointermove', (event) => {
+    if (!robotFloatDrag || !robotFloatHost) return;
+    event.stopPropagation();
+    if (Math.abs(event.clientX - robotFloatDrag.startX) + Math.abs(event.clientY - robotFloatDrag.startY) > 4) {
+      robotFloatDragged = true;
+    }
+    const spot = clampRobotPos(event.clientX - robotFloatDrag.offsetX, event.clientY - robotFloatDrag.offsetY);
+    robotFloatHost.style.left = spot.left + 'px';
+    robotFloatHost.style.top = spot.top + 'px';
+  }, true);
+
+  document.addEventListener('pointerup', (event) => {
+    if (!robotFloatDrag || !robotFloatHost) return;
+    event.stopPropagation();
+    robotFloatDrag = null;
+    robotFloatHost.style.cursor = 'grab';
+    robotFloatHost.style.transition = 'transform 0.15s ease';
+    if (robotFloatDragged) {
+      try {
+        localStorage.setItem(ROBOT_POS_KEY, JSON.stringify({
+          left: robotFloatHost.offsetLeft,
+          top: robotFloatHost.offsetTop,
+        }));
+      } catch (_) {}
+      // The click that follows this pointerup still belongs to the drag and is
+      // swallowed there; clear the flag right after so the next click opens
+      // the assistant instead of being ignored.
+      setTimeout(() => { robotFloatDragged = false; }, 0);
+    }
+  }, true);
+
+  function onRobotFloatClick(event) {
+    if (robotFloatDragged) {
+      robotFloatDragged = false;
+      event.stopPropagation();
+      event.preventDefault();
+      return;
+    }
+    if (!tbFrame || !tbFrame.contentWindow) return;
+    try { tbFrame.contentWindow.postMessage({ type: 'tb-robot-click' }, '*'); } catch (_) {}
+  }
+
+  function requestRobotHost() {
+    if (!tbFrame || !tbFrame.contentWindow) return;
+    try { tbFrame.contentWindow.postMessage({ type: 'tb-robot-takeover' }, '*'); } catch (_) {}
+  }
+
+  window.addEventListener('resize', () => {
+    if (!robotFloatHost) return;
+    const spot = clampRobotPos(robotFloatHost.offsetLeft, robotFloatHost.offsetTop);
+    robotFloatHost.style.left = spot.left + 'px';
+    robotFloatHost.style.top = spot.top + 'px';
+  });
+
+  /* ============================================================
      SETTINGS (UI lives in the typing bar drawer, state kept here)
      ============================================================ */
   const SETTINGS_KEY = 'wb:v1:settings';
@@ -4169,6 +4312,10 @@
   });
 
   if (tbFrame) tbFrame.addEventListener('load', sendConfig);
+  if (tbFrame) {
+    tbFrame.addEventListener('load', requestRobotHost);
+    requestRobotHost();
+  }
 
   /* ============================================================
      INFINITE CANVAS + WORLD CAMERA
@@ -9339,6 +9486,23 @@
     if (!tbFrame || e.source !== tbFrame.contentWindow) return;
     const d = e.data;
     if (!d) return;
+    if (d.type === 'tb-robot-frame') {
+      const bitmap = d.bitmap;
+      if (!bitmap) return;
+      ensureRobotFloat(bitmap.width, bitmap.height);
+      const robotCtx = robotFloatCanvas.getContext('2d');
+      if (robotCtx) {
+        robotCtx.clearRect(0, 0, robotFloatCanvas.width, robotFloatCanvas.height);
+        let drew = false;
+        try { robotCtx.drawImage(bitmap, 0, 0); drew = true; } catch (_) {}
+        if (drew && !robotFrameAcked && tbFrame && tbFrame.contentWindow) {
+          robotFrameAcked = true;
+          try { tbFrame.contentWindow.postMessage({ type: 'tb-robot-frame-ack' }, '*'); } catch (_) {}
+        }
+      }
+      try { bitmap.close(); } catch (_) {}
+      return;
+    }
     if (d.type === 'tb-submit') {
       const value = String(d.text || '').trim();
       const files = Array.isArray(d.files) ? d.files : [];

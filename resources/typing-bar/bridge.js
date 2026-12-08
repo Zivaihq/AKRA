@@ -2395,6 +2395,34 @@
       updateStopState();
       return;
     }
+    if (d && d.type === 'tb-robot-takeover') {
+      // The board page can draw the avatar above the whole canvas, where it is
+      // not clipped to the bar's 122px strip. Keep the local float until the
+      // first frame actually reaches the page (see startRobotRelay).
+      robotRelay = true;
+      startRobotRelay();
+      return;
+    }
+    if (d && d.type === 'tb-robot-click') {
+      const node = document.querySelector(ROBOT_SELECTOR);
+      if (node) node.click();
+      // The avatar node is hidden here, and its own handler does not always
+      // fire while hidden, so a click on the page-level head falls back to the
+      // drawer toggle and always opens the assistant.
+      setTimeout(() => {
+        if (drawerIsOpen()) return;
+        if (openDrawer()) {
+          renderAccount();
+          normalizeDrawer();
+        }
+      }, 140);
+      return;
+    }
+    if (d && d.type === 'tb-robot-frame-ack') {
+      // The board page is drawing the head now, so the in-bar copy can go.
+      dropRobotFloat();
+      return;
+    }
     if (d && d.type === 'tb-sim-state') {
       markSim(String(d.provider || ''), String(d.state || 'idle'));
       return;
@@ -2575,6 +2603,10 @@
   let robotSource = null;
   let robotDrag = null;
   let robotDragged = false;
+  let robotRelay = false;
+  let robotRelayStarted = false;
+  let robotRelayPending = false;
+  let robotRelayLast = 0;
 
   function savedRobotPos() {
     try {
@@ -2593,6 +2625,10 @@
     if (node.style.opacity !== '0') {
       node.style.opacity = '0';
       node.style.pointerEvents = 'none';
+    }
+    if (robotRelay) {
+      startRobotRelay();
+      return;
     }
     if (!robotFloat) {
       const rect = source.getBoundingClientRect();
@@ -2638,6 +2674,48 @@
       robotCanvas.width = source.width;
       robotCanvas.height = source.height;
     }
+  }
+
+  // Streaming the head to the board page: small (about 62px) ImageBitmaps at
+  // roughly 30fps, transferred rather than copied. The local float is dropped
+  // only after the page has received a frame, so a page that never answers
+  // keeps the in-bar avatar it had before.
+  function startRobotRelay() {
+    if (robotRelayStarted) return;
+    robotRelayStarted = true;
+    const frame = (now) => {
+      requestAnimationFrame(frame);
+      if (!robotRelay || robotRelayPending) return;
+      if (now - robotRelayLast < 33) return;
+      const source = robotSource;
+      if (!source || !source.width || !source.height) return;
+      robotRelayLast = now;
+      robotRelayPending = true;
+      const done = () => { robotRelayPending = false; };
+      try {
+        createImageBitmap(source).then((bitmap) => {
+          done();
+          try {
+            window.parent.postMessage(
+              { type: 'tb-robot-frame', width: bitmap.width, height: bitmap.height, bitmap },
+              '*',
+              [bitmap]
+            );
+          } catch (_) {
+            try { bitmap.close(); } catch (_) {}
+          }
+        }, done);
+      } catch (_) { done(); }
+    };
+    requestAnimationFrame(frame);
+  }
+
+  function dropRobotFloat() {
+    if (!robotFloat) return;
+    if (robotFloat.parentNode) robotFloat.parentNode.removeChild(robotFloat);
+    robotFloat = null;
+    robotCanvas = null;
+    robotDrag = null;
   }
 
   function startRobotMirror() {
