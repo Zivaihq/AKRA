@@ -3774,6 +3774,7 @@
   import { initVoiceInput, startVoiceRecording, stopVoiceRecording, toggleVoiceRecording, setAgentThinking, getVoiceState, updateVoiceSettings, onPushToTalkKeyDown, onPushToTalkKeyUp, cleanupVoiceInput, voiceInput } from './modules/voice-input.js';
   import { initWidgetRegistry, getAllWidgets, getWidget, isWidgetInstalled, installWidget, uninstallWidget, updateWidget, searchWidgets, getWidgetCategories, galleryMcpTools } from './widgets/registry.js';
   import { mountWidgetGallery, renderWidgetGallery, unmountWidgetGallery } from './widgets/gallery.js';
+  import { handleWidgetInvoke } from './modules/widget-bridge.js';
   import { initTaskManager } from './modules/task-manager.js';
   import { initWalletInstaller } from './modules/wallet-installer.js';
   import { initStartupPerf, optimizeCriticalPath } from './modules/startup-perf.js';
@@ -3803,6 +3804,9 @@
   window.startupPerfModule = { initStartupPerf, optimizeCriticalPath };
   window.widgetRegistryModule = { initWidgetRegistry, getAllWidgets, getWidget, isWidgetInstalled, installWidget, uninstallWidget, updateWidget, searchWidgets, getWidgetCategories, galleryMcpTools };
   window.widgetGalleryModule = { mountWidgetGallery, renderWidgetGallery, unmountWidgetGallery };
+  // The board's message listener lives in the classic script, so the bridge has
+  // to be reachable from window, not just this module's scope.
+  window.widgetBridgeModule = { handleWidgetInvoke };
   // Gallery → board bridge: install a first-party widget as a live canvas card.
   window.akraAddWidget = (widgetId, name, size) => {
     const create = (window.AKRA && window.AKRA.createWidget) || core.createWidget;
@@ -7286,6 +7290,8 @@
   /* First failure each widget frame reports while loading, so a create or an
      update can be answered with the real error instead of "ok". */
   const widgetRuntimeErrors = {};
+  // Widget requests can be retried when an ack is lost; run each id once.
+  const widgetInvokeSeen = new Set();
   function widgetOfSource(source) {
     if (!source) return null;
     const node = objectEls.find((n) => {
@@ -8888,6 +8894,39 @@
       if (!target) return;
       const widget = widgets[target.dataset.id];
       try { e.source.postMessage({ type: 'argon-widget:state', state: (widget && widget.sdkState) || {} }, '*'); } catch (_) {}
+      return;
+    }
+    if (d.type === 'argon-widget:invoke' && e.source) {
+      // Sandboxed widgets ask the board to run an allowlisted IPC channel.
+      const target = objectEls.find((node) => {
+        const frame = node.querySelector && node.querySelector('[data-w-frame]');
+        return frame && frame.contentWindow === e.source;
+      });
+      if (!target) return;
+      const requestId = typeof d.requestId === 'string' ? d.requestId : '';
+      const bridge = window.electronAPI && typeof window.electronAPI.invoke === 'function'
+        ? (channel, ...args) => window.electronAPI.invoke(channel, ...args)
+        : null;
+      const bridgeModule = window.widgetBridgeModule;
+      if (!bridgeModule || typeof bridgeModule.handleWidgetInvoke !== 'function') {
+        // The module script may not have run yet on a freshly restored board.
+        // Stay silent: the widget retries until it gets an ack.
+        return;
+      }
+      // Widgets retry when they never saw an ack, so run each request once.
+      if (requestId) {
+        if (widgetInvokeSeen.has(requestId)) return;
+        widgetInvokeSeen.add(requestId);
+        if (widgetInvokeSeen.size > 500) widgetInvokeSeen.clear();
+      }
+      const reply = (payload) => {
+        try { e.source.postMessage({ type: 'argon-widget:invoke-result', requestId, ...payload }, '*'); } catch (_) {}
+      };
+      // Tell the widget the request landed, so it stops retrying right away.
+      try { e.source.postMessage({ type: 'argon-widget:invoke-ack', requestId }, '*'); } catch (_) {}
+      bridgeModule.handleWidgetInvoke({ channel: d.channel, args: d.args, invoke: bridge })
+        .then((result) => reply({ ok: true, result }))
+        .catch((error) => reply({ ok: false, error: error && error.message ? error.message : String(error) }));
       return;
     }
     if (d.type === 'argon-widget:set-state' && e.source) {

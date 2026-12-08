@@ -1,0 +1,148 @@
+/* renderer/hub.css
+   Shared styles for the AKRA Hub, used by both the standalone window
+   (renderer/hub.html) and the board widget (renderer/widgets/akra-hub). */
+
+:root {
+  --bg: #f6f6f7;
+  --panel: #ffffff;
+  --line: rgba(24, 24, 27, 0.09);
+  --text: #18181b;
+  --muted: #71717a;
+  --accent: #2563eb;
+  --danger: #dc2626;
+  --radius: 10px;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+  display: flex;
+  overflow: hidden;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+
+#hub-root { display: flex; width: 100%; height: 100%; min-height: 0; }
+
+nav {
+  width: 158px;
+  flex: 0 0 158px;
+  background: #fbfbfc;
+  border-right: 1px solid var(--line);
+  padding: 14px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+}
+nav h1 { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 8px 10px; }
+nav button {
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 7px 9px;
+  border-radius: 8px;
+  color: #3f3f46;
+  font-weight: 500;
+}
+nav button:hover { background: rgba(24, 24, 27, 0.05); }
+nav button.on { background: rgba(37, 99, 235, 0.1); color: var(--accent); }
+nav .spacer { flex: 1; }
+nav .hint { font-size: 10.5px; color: var(--muted); padding: 0 8px; line-height: 1.5; }
+
+main { flex: 1; min-width: 0; overflow-y: auto; padding: 18px 20px 32px; }
+section { display: none; max-width: 900px; }
+section.on { display: block; }
+h2 { font-size: 17px; margin: 0 0 3px; letter-spacing: -0.01em; }
+.sub { color: var(--muted); margin: 0 0 14px; line-height: 1.5; font-size: 12px; }
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px;
+  margin-bottom: 12px;
+}
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row.tight { gap: 6px; }
+.grow { flex: 1; min-width: 120px; }
+input[type="text"], input[type="password"], input[type="url"], input[type="number"], select, textarea {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 8px;
+  width: 100%;
+  outline: none;
+}
+input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12); }
+textarea { resize: vertical; min-height: 64px; }
+label.field { display: block; font-size: 11px; color: var(--muted); margin: 0 0 4px; }
+.btn {
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 8px;
+  padding: 6px 11px;
+  font-weight: 500;
+}
+.btn:hover { background: #f4f4f5; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { background: #1d4ed8; }
+.btn.danger { color: var(--danger); }
+.btn.danger:hover { background: rgba(220, 38, 38, 0.08); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+
+.list { display: flex; flex-direction: column; gap: 6px; }
+.item {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+.item .meta { flex: 1; min-width: 0; }
+.item .name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item .note { color: var(--muted); font-size: 11px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.size { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; }
+.sev { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; padding: 2px 6px; border-radius: 5px; background: #f4f4f5; color: var(--muted); }
+.sev.danger { background: rgba(220, 38, 38, 0.1); color: var(--danger); }
+.sev.caution { background: rgba(217, 119, 6, 0.12); color: #b45309; }
+
+.empty { color: var(--muted); padding: 16px; text-align: center; border: 1px dashed var(--line); border-radius: var(--radius); }
+.status { margin-top: 10px; font-size: 12px; color: var(--muted); min-height: 16px; }
+.status.err { color: var(--danger); }
+
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 10px; font-size: 12px; }
+.chip.on { border-color: var(--accent); color: var(--accent); background: rgba(37, 99, 235, 0.08); }
+
+.item-row { display: flex; gap: 10px; padding: 9px; border-radius: 8px; cursor: pointer; align-items: flex-start; }
+.item-row:hover { background: #f8f8f9; }
+.item-row .thumb { width: 46px; height: 46px; border-radius: 7px; object-fit: cover; background: #f4f4f5; flex: 0 0 46px; }
+.item-row .title { font-weight: 500; margin-bottom: 2px; }
+.item-row .snippet { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.item-row .src { color: var(--muted); font-size: 11px; margin-top: 3px; }
+
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.provider { border: 1px solid var(--line); border-radius: 10px; padding: 11px; margin-bottom: 9px; background: #fff; }
+.provider h3 { margin: 0 0 2px; font-size: 13px; }
+.provider .tag { font-size: 10.5px; color: var(--muted); }
+.chat-log { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px; height: 200px; overflow-y: auto; margin-bottom: 9px; }
+.bubble { padding: 7px 9px; border-radius: 10px; margin-bottom: 7px; max-width: 85%; white-space: pre-wrap; line-height: 1.5; }
+.bubble.user { background: rgba(37, 99, 235, 0.1); margin-left: auto; }
+.bubble.assistant { background: #f4f4f5; }
+.bubble.error { background: rgba(220, 38, 38, 0.08); color: var(--danger); }
+
+.msg-detail { border-left: 3px solid var(--accent); padding-left: 10px; margin: 8px 0 12px; }
+.msg-detail pre { white-space: pre-wrap; font-family: inherit; font-size: 12px; line-height: 1.5; color: #3f3f46; }
+.badge { font-size: 10.5px; background: #f4f4f5; border-radius: 5px; padding: 2px 6px; color: var(--muted); }
+
+@media (max-width: 640px) {
+  nav { width: 118px; flex-basis: 118px; padding: 10px 6px; }
+  main { padding: 12px 12px 24px; }
+  .grid2 { grid-template-columns: 1fr; }
+}

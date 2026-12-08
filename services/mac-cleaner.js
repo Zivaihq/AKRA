@@ -22,7 +22,7 @@ const TARGET_DEFS = [
   { id: 'ios-backups', label: 'iOS backups', rel: 'Library/Application Support/MobileSync/Backup', detail: 'Local iPhone/iPad backups — cannot be undone', risk: 'danger' },
 ];
 
-const DU_TIMEOUT_MS = 60000;
+const DU_TIMEOUT_MS = 15000;
 const MAX_DELETE_ENTRIES = 50000;
 
 function expandHome(rel, home) {
@@ -41,6 +41,7 @@ function duBytes(target) {
   return new Promise((resolve) => {
     execFile('du', ['-sk', target], { timeout: DU_TIMEOUT_MS, maxBuffer: 1024 * 1024 }, (error, stdout) => {
       if (error) {
+        // A folder that is too slow behaves like an empty one for this scan.
         resolve(0);
         return;
       }
@@ -75,11 +76,12 @@ function createMacCleaner({ home = require('os').homedir(), measure = duBytes } 
 
   async function scan(ids) {
     const selected = ids && ids.length ? targets.filter((t) => ids.includes(t.id)) : targets;
-    const results = [];
-    for (const target of selected) {
+    // Measure in parallel: these folders are independent, and a sequential du
+    // over ten of them can take minutes (and time out the UI bridge).
+    const results = await Promise.all(selected.map(async (target) => {
       const present = await exists(target.path);
       const bytes = present ? await measure(target.path) : 0;
-      results.push({
+      return {
         id: target.id,
         label: target.label,
         detail: target.detail,
@@ -87,8 +89,8 @@ function createMacCleaner({ home = require('os').homedir(), measure = duBytes } 
         path: target.path,
         exists: present,
         bytes,
-      });
-    }
+      };
+    }));
     return { results, totalBytes: results.reduce((sum, item) => sum + item.bytes, 0) };
   }
 

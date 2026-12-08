@@ -1,0 +1,581 @@
+// renderer/hub-ui.js
+// One implementation of the AKRA Hub interface. The standalone window
+// (hub.html) passes electronAPI.invoke; the board widget passes a postMessage
+// bridge to the board, which forwards only allowlisted channels.
+
+(function () {
+  'use strict';
+
+  const MARKUP = [
+    '<nav>',
+    '  <h1>AKRA Hub</h1>',
+    '  <button data-tab="cleaner" class="on">Mac Cleaner</button>',
+    '  <button data-tab="vault">Vault</button>',
+    '  <button data-tab="ai">ARGON AI</button>',
+    '  <button data-tab="feed">Unified Feed</button>',
+    '  <button data-tab="inbox">Unified Inbox</button>',
+    '  <div class="spacer"></div>',
+    '  <div class="hint">Drag this widget anywhere on the board.</div>',
+    '</nav>',
+    '<main>',
+    '  <section id="tab-cleaner" class="on">',
+    '    <h2>Mac Cleaner</h2>',
+    '    <p class="sub">Scans only known cache and log locations. Nothing outside that list can be removed, and every clean asks first.</p>',
+    '    <div class="row" style="margin-bottom:10px">',
+    '      <button class="btn" id="cleanerScan">Scan</button>',
+    '      <button class="btn danger" id="cleanerClean" disabled>Clean selected</button>',
+    '      <span class="size grow" id="cleanerTotal" style="text-align:right"></span>',
+    '    </div>',
+    '    <div class="list" id="cleanerList"><div class="empty">Scan to see what can be freed.</div></div>',
+    '    <div class="status" id="cleanerStatus"></div>',
+    '  </section>',
+
+    '  <section id="tab-vault">',
+    '    <h2>Vault</h2>',
+    '    <p class="sub">Secrets are encrypted with the macOS Keychain-backed safeStorage.</p>',
+    '    <div class="card">',
+    '      <div class="row">',
+    '        <input class="grow" id="vaultKey" placeholder="Key, e.g. api:openai" />',
+    '        <input class="grow" id="vaultValue" type="password" placeholder="Value" />',
+    '        <button class="btn primary" id="vaultSave">Save</button>',
+    '      </div>',
+    '    </div>',
+    '    <div class="list" id="vaultList"><div class="empty">No secrets saved yet.</div></div>',
+    '    <div class="status" id="vaultStatus"></div>',
+    '  </section>',
+
+    '  <section id="tab-ai">',
+    '    <h2>ARGON AI</h2>',
+    '    <p class="sub">One chat surface over FreeLLMAPI, OpenMausBot, Clove, OpenAI, Anthropic, Ollama or any OpenAI-compatible endpoint.</p>',
+    '    <div id="providers"></div>',
+    '    <div class="card">',
+    '      <label class="field">Chat</label>',
+    '      <div class="row" style="margin-bottom:7px">',
+    '        <select id="aiProvider" class="grow"></select>',
+    '        <input id="aiModel" class="grow" placeholder="Model (optional)" />',
+    '        <button class="btn" id="aiTest">Test</button>',
+    '      </div>',
+    '      <div class="chat-log" id="aiLog"></div>',
+    '      <div class="row">',
+    '        <textarea id="aiPrompt" class="grow" placeholder="Ask anything…" style="min-height:40px"></textarea>',
+    '        <button class="btn primary" id="aiSend">Send</button>',
+    '      </div>',
+    '    </div>',
+    '    <div class="status" id="aiStatus"></div>',
+    '  </section>',
+
+    '  <section id="tab-feed">',
+    '    <h2>Unified Feed</h2>',
+    '    <p class="sub">Articles, videos and social posts in one timeline. Point it at RSSHub for YouTube, Bluesky, X, Instagram or Threads.</p>',
+    '    <div class="card">',
+    '      <div class="row">',
+    '        <input class="grow" id="feedUrl" type="url" placeholder="https://rsshub.app/youtube/user/@handle" />',
+    '        <button class="btn primary" id="feedAdd">Add feed</button>',
+    '        <button class="btn" id="feedRefresh">Refresh</button>',
+    '      </div>',
+    '    </div>',
+    '    <div class="chips" id="feedChips"></div>',
+    '    <div id="feedItems"><div class="empty">Add a feed to start your timeline.</div></div>',
+    '    <div class="status" id="feedStatus"></div>',
+    '  </section>',
+
+    '  <section id="tab-inbox">',
+    '    <h2>Unified Inbox</h2>',
+    '    <p class="sub">IMAP in, SMTP out. Passwords live in the vault, never in the account file.</p>',
+    '    <div class="card">',
+    '      <label class="field">Add an account</label>',
+    '      <div class="grid2" style="margin-bottom:7px">',
+    '        <input id="inLabel" placeholder="Label (Work)" />',
+    '        <input id="inEmail" placeholder="you@example.com" />',
+    '        <input id="inHost" placeholder="IMAP host" />',
+    '        <input id="inPort" type="number" placeholder="993" />',
+    '        <input id="inSmtp" placeholder="SMTP host" />',
+    '        <input id="inSmtpPort" type="number" placeholder="465" />',
+    '      </div>',
+    '      <div class="row">',
+    '        <input class="grow" id="inPassword" type="password" placeholder="App password" />',
+    '        <button class="btn primary" id="inAdd">Add account</button>',
+    '      </div>',
+    '    </div>',
+    '    <div class="list" id="inAccounts"><div class="empty">No mail accounts yet.</div></div>',
+    '    <div class="row" style="margin:10px 0">',
+    '      <select id="inAccount" class="grow"></select>',
+    '      <button class="btn" id="inSync">Sync inbox</button>',
+    '    </div>',
+    '    <div id="inMessages"></div>',
+    '    <div class="status" id="inStatus"></div>',
+    '  </section>',
+    '</main>',
+  ].join('\n');
+
+  function el(tag, props, children) {
+    const node = document.createElement(tag);
+    if (props) {
+      for (const [key, value] of Object.entries(props)) {
+        if (value === undefined || value === null) continue;
+        if (key === 'class') node.className = value;
+        else if (key === 'text') node.textContent = value;
+        else if (key.startsWith('on')) node.addEventListener(key.slice(2).toLowerCase(), value);
+        else node.setAttribute(key, value);
+      }
+    }
+    if (children) {
+      (Array.isArray(children) ? children : [children]).forEach((child) => {
+        if (child === null || child === undefined) return;
+        node.append(child.nodeType ? child : document.createTextNode(String(child)));
+      });
+    }
+    return node;
+  }
+
+  const $ = (id) => document.getElementById(id);
+
+  function formatBytes(bytes) {
+    const value = Number(bytes) || 0;
+    if (value < 1024) return value + ' B';
+    if (value < 1048576) return (value / 1024).toFixed(0) + ' KB';
+    if (value < 1073741824) return (value / 1048576).toFixed(1) + ' MB';
+    return (value / 1073741824).toFixed(2) + ' GB';
+  }
+
+  function setStatus(id, message, isError) {
+    const node = $(id);
+    if (!node) return;
+    node.textContent = message || '';
+    node.className = 'status' + (isError ? ' err' : '');
+  }
+
+  function timeAgo(iso) {
+    if (!iso) return '';
+    const diff = Date.now() - new Date(iso).getTime();
+    if (!Number.isFinite(diff)) return '';
+    const minutes = Math.round(diff / 60000);
+    if (minutes < 1) return 'just now';
+    if (minutes < 60) return minutes + 'm ago';
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return hours + 'h ago';
+    return Math.round(hours / 24) + 'd ago';
+  }
+
+  function init(api) {
+    // ---- tabs ----
+    const tabs = document.querySelectorAll('nav button[data-tab]');
+    tabs.forEach((button) => {
+      button.addEventListener('click', () => {
+        tabs.forEach((other) => other.classList.toggle('on', other === button));
+        document.querySelectorAll('main section').forEach((section) => {
+          section.classList.toggle('on', section.id === 'tab-' + button.dataset.tab);
+        });
+        const tab = button.dataset.tab;
+        if (tab === 'cleaner') loadTargets();
+        if (tab === 'vault') loadVault();
+        if (tab === 'ai') loadProviders();
+        if (tab === 'feed') loadFeeds();
+        if (tab === 'inbox') loadAccounts();
+      });
+    });
+
+    // ---- cleaner ----
+    let cleanerTargets = [];
+
+    async function loadTargets() {
+      let result;
+      try {
+        result = await api('cleaner:targets');
+      } catch (error) {
+        setStatus('cleanerStatus', error && error.message ? error.message : 'Could not reach the cleaner', true);
+        return;
+      }
+      if (!result || !result.ok) { setStatus('cleanerStatus', (result && result.error) || 'Could not read targets', true); return; }
+      cleanerTargets = result.targets || [];
+      if (cleanerTargets.length) await scanCleaner();
+    }
+
+    async function scanCleaner() {
+      setStatus('cleanerStatus', 'Scanning…');
+      let result;
+      try {
+        result = await api('cleaner:scan');
+      } catch (error) {
+        setStatus('cleanerStatus', error && error.message ? error.message : 'Scan failed', true);
+        return;
+      }
+      if (!result || !result.ok) { setStatus('cleanerStatus', (result && result.error) || 'Scan failed', true); return; }
+      renderCleaner(result.results || [], result.totalBytes || 0);
+      setStatus('cleanerStatus', '');
+    }
+
+    function renderCleaner(results, total) {
+      const list = $('cleanerList');
+      list.textContent = '';
+      const rows = results.map((target) => {
+        const checkbox = el('input', { type: 'checkbox', value: target.id });
+        checkbox.checked = target.bytes > 0;
+        checkbox.disabled = !target.bytes;
+        return el('div', { class: 'item' }, [
+          checkbox,
+          el('div', { class: 'meta' }, [
+            el('div', { class: 'name', text: target.label }),
+            el('div', { class: 'note', text: target.exists ? target.path : target.path + ' — not present' }),
+          ]),
+          el('span', { class: 'sev ' + target.risk, text: target.risk }),
+          el('span', { class: 'size', text: target.bytes ? formatBytes(target.bytes) : '—' }),
+        ]);
+      });
+      list.append(...rows);
+      $('cleanerTotal').textContent = total ? formatBytes(total) + ' reclaimable' : '';
+      $('cleanerClean').disabled = total === 0;
+    }
+
+    $('cleanerScan').addEventListener('click', scanCleaner);
+    $('cleanerClean').addEventListener('click', async () => {
+      const ids = Array.from($('cleanerList').querySelectorAll('input:checked')).map((input) => input.value);
+      if (!ids.length) { setStatus('cleanerStatus', 'Select at least one item', true); return; }
+      const risky = cleanerTargets.filter((target) => ids.includes(target.id) && target.risk !== 'safe');
+      const warning = risky.length ? '\n\nThis includes: ' + risky.map((target) => target.label).join(', ') : '';
+      if (!window.confirm('Permanently delete the selected caches?' + warning)) return;
+      setStatus('cleanerStatus', 'Cleaning…');
+      const result = await api('cleaner:clean', ids, { confirm: true });
+      if (!result || !result.ok) { setStatus('cleanerStatus', (result && result.error) || 'Cleanup failed', true); return; }
+      setStatus('cleanerStatus', 'Freed ' + formatBytes(result.freedBytes));
+      await scanCleaner();
+    });
+
+    // ---- vault ----
+    async function loadVault() {
+      const keys = await api('vault:list', '');
+      if (!Array.isArray(keys)) { setStatus('vaultStatus', 'Could not read the vault', true); return; }
+      const list = $('vaultList');
+      list.textContent = '';
+      if (!keys.length) { list.append(el('div', { class: 'empty', text: 'No secrets saved yet.' })); return; }
+      for (const key of keys.slice().sort()) {
+        const reveal = el('button', { class: 'btn', text: 'Reveal' });
+        const remove = el('button', { class: 'btn danger', text: 'Delete' });
+        const value = el('div', { class: 'note', text: '••••••••' });
+        reveal.addEventListener('click', async () => {
+          const stored = await api('vault:get', key, { includeMetadata: true });
+          const secret = stored && stored.value !== undefined ? String(stored.value) : '';
+          value.textContent = secret ? secret.slice(0, 120) : '(empty)';
+          reveal.disabled = true;
+        });
+        remove.addEventListener('click', async () => {
+          if (!window.confirm('Delete ' + key + '?')) return;
+          await api('vault:delete', key);
+          loadVault();
+        });
+        list.append(el('div', { class: 'item' }, [
+          el('div', { class: 'meta' }, [el('div', { class: 'name', text: key }), value]),
+          reveal,
+          remove,
+        ]));
+      }
+    }
+
+    $('vaultSave').addEventListener('click', async () => {
+      const key = $('vaultKey').value.trim();
+      if (!key) { setStatus('vaultStatus', 'A key is required', true); return; }
+      await api('vault:set', key, $('vaultValue').value, { metadata: { type: 'secret' } });
+      $('vaultKey').value = '';
+      $('vaultValue').value = '';
+      setStatus('vaultStatus', 'Saved ' + key);
+      loadVault();
+    });
+
+    // ---- AI ----
+    let providerList = [];
+
+    async function loadProviders() {
+      const result = await api('ai:providers');
+      if (!result || !result.ok) { setStatus('aiStatus', (result && result.error) || 'Could not load providers', true); return; }
+      providerList = result.providers || [];
+      renderProviders();
+      const select = $('aiProvider');
+      const current = select.value;
+      select.textContent = '';
+      providerList.forEach((provider) => select.append(el('option', { value: provider.id, text: provider.label })));
+      if (current) select.value = current;
+    }
+
+    function renderProviders() {
+      const box = $('providers');
+      box.textContent = '';
+      providerList.forEach((provider) => {
+        const baseUrl = el('input', { type: 'url', value: provider.baseUrl || '', placeholder: 'Base URL' });
+        const model = el('input', { type: 'text', value: provider.model || '', placeholder: 'Default model' });
+        const key = el('input', { type: 'password', placeholder: provider.hasKey ? 'Key saved — replace' : 'API key' });
+        const save = el('button', { class: 'btn primary', text: 'Save' });
+        const test = el('button', { class: 'btn', text: 'Test' });
+        save.addEventListener('click', async () => {
+          const patch = { baseUrl: baseUrl.value.trim(), model: model.value.trim() };
+          if (key.value) patch.apiKey = key.value;
+          const result = await api('ai:configure', provider.id, patch);
+          if (!result || !result.ok) { setStatus('aiStatus', (result && result.error) || 'Save failed', true); return; }
+          providerList = result.providers || providerList;
+          setStatus('aiStatus', provider.label + ' saved');
+          renderProviders();
+          loadProviders();
+        });
+        test.addEventListener('click', async () => {
+          setStatus('aiStatus', 'Testing ' + provider.label + '…');
+          const result = await api('ai:test', provider.id);
+          if (result && result.ok && result.reply) setStatus('aiStatus', provider.label + ': ' + result.reply);
+          else setStatus('aiStatus', provider.label + ': ' + ((result && result.error) || 'no reply'), true);
+        });
+        box.append(el('div', { class: 'provider' }, [
+          el('div', { class: 'row', style: 'justify-content:space-between' }, [
+            el('div', {}, [
+              el('h3', { text: provider.label }),
+              el('div', { class: 'tag', text: provider.hint || (provider.local ? 'Local endpoint' : provider.kind) }),
+            ]),
+            el('span', { class: 'badge', text: provider.hasKey ? 'key saved' : provider.requiresKey ? 'key needed' : 'no key' }),
+          ]),
+          el('div', { class: 'grid2', style: 'margin-top:8px' }, [baseUrl, model]),
+          el('div', { class: 'row', style: 'margin-top:7px' }, [el('div', { class: 'grow' }, key), save, test]),
+        ]));
+      });
+    }
+
+    function logBubble(text, kind) {
+      const log = $('aiLog');
+      log.append(el('div', { class: 'bubble ' + kind, text }));
+      log.scrollTop = log.scrollHeight;
+    }
+
+    $('aiSend').addEventListener('click', async () => {
+      const prompt = $('aiPrompt').value.trim();
+      if (!prompt) return;
+      const provider = $('aiProvider').value;
+      const model = $('aiModel').value.trim();
+      logBubble(prompt, 'user');
+      $('aiPrompt').value = '';
+      setStatus('aiStatus', 'Thinking…');
+      const result = await api('ai:chat', {
+        provider,
+        model: model || undefined,
+        messages: [{ role: 'user', content: prompt }],
+      });
+      if (!result || !result.ok) {
+        const message = (result && result.error) || 'The provider did not answer';
+        logBubble(message, 'error');
+        setStatus('aiStatus', message, true);
+        return;
+      }
+      logBubble(result.text, 'assistant');
+      setStatus('aiStatus', result.model || '');
+    });
+
+    $('aiTest').addEventListener('click', async () => {
+      setStatus('aiStatus', 'Testing…');
+      const result = await api('ai:test', $('aiProvider').value);
+      setStatus('aiStatus', result && result.ok ? 'Reply: ' + result.reply : ((result && result.error) || 'failed'), !(result && result.ok));
+    });
+
+    // ---- feed ----
+    let feeds = [];
+    let feedFilter = '';
+
+    async function loadFeeds() {
+      const result = await api('feed:list');
+      if (!result || !result.ok) { setStatus('feedStatus', (result && result.error) || 'Could not load feeds', true); return; }
+      feeds = result.feeds || [];
+      renderFeedChips();
+      loadFeedItems();
+    }
+
+    function renderFeedChips() {
+      const box = $('feedChips');
+      box.textContent = '';
+      const all = el('button', { class: 'chip' + (feedFilter === '' ? ' on' : ''), text: 'All feeds' });
+      all.addEventListener('click', () => { feedFilter = ''; renderFeedChips(); loadFeedItems(); });
+      box.append(all);
+      feeds.forEach((feed) => {
+        const chip = el('button', { class: 'chip' + (feedFilter === feed.id ? ' on' : ''), text: feed.title || feed.url });
+        chip.title = feed.error ? 'Last error: ' + feed.error : feed.url;
+        chip.addEventListener('click', () => { feedFilter = feed.id; renderFeedChips(); loadFeedItems(); });
+        const remove = el('button', { class: 'chip', text: '×', title: 'Remove feed' });
+        remove.addEventListener('click', async (event) => {
+          event.stopPropagation();
+          await api('feed:remove', feed.id);
+          loadFeeds();
+        });
+        box.append(chip, remove);
+      });
+    }
+
+    async function loadFeedItems() {
+      const result = await api('feed:items', { feedId: feedFilter, limit: 200 });
+      const box = $('feedItems');
+      box.textContent = '';
+      if (!result || !result.ok) { setStatus('feedStatus', (result && result.error) || 'Could not load items', true); return; }
+      const items = result.items || [];
+      if (!items.length) {
+        box.append(el('div', { class: 'empty', text: feeds.length ? 'No items yet — press Refresh.' : 'Add a feed to start your timeline.' }));
+        return;
+      }
+      items.forEach((item) => {
+        const row = el('div', { class: 'item-row' }, [
+          item.image ? el('img', { class: 'thumb', src: item.image, alt: '', loading: 'lazy' }) : el('div', { class: 'thumb' }),
+          el('div', { class: 'meta' }, [
+            el('div', { class: 'title', text: item.title }),
+            el('div', { class: 'snippet', text: item.summary || '' }),
+            el('div', { class: 'src', text: [item.author, timeAgo(item.published)].filter(Boolean).join(' · ') }),
+          ]),
+        ]);
+        row.addEventListener('click', () => { if (item.link) api('orbit:open-external', item.link); });
+        box.append(row);
+      });
+    }
+
+    $('feedAdd').addEventListener('click', async () => {
+      const url = $('feedUrl').value.trim();
+      if (!url) return;
+      const result = await api('feed:add', { url });
+      if (!result || !result.ok) { setStatus('feedStatus', (result && result.error) || 'Could not add that feed', true); return; }
+      $('feedUrl').value = '';
+      setStatus('feedStatus', 'Added — refreshing…');
+      await api('feed:refresh', result.feed.id);
+      loadFeeds();
+      setStatus('feedStatus', 'Feed added');
+    });
+
+    $('feedRefresh').addEventListener('click', async () => {
+      if (!feeds.length) { setStatus('feedStatus', 'Add a feed first', true); return; }
+      setStatus('feedStatus', 'Refreshing…');
+      const result = await api('feed:refresh', feedFilter || undefined);
+      if (!result || !result.ok) { setStatus('feedStatus', (result && result.error) || 'Refresh failed', true); return; }
+      const failed = (result.summary || []).filter((entry) => !entry.ok);
+      setStatus(
+        'feedStatus',
+        failed.length ? failed.length + ' feed(s) failed: ' + failed.map((entry) => entry.error).join('; ') : 'Up to date',
+        failed.length > 0,
+      );
+      loadFeeds();
+    });
+
+    // ---- inbox ----
+    let accounts = [];
+
+    async function loadAccounts() {
+      const result = await api('inbox:accounts');
+      if (!result || !result.ok) { setStatus('inStatus', (result && result.error) || 'Could not load accounts', true); return; }
+      accounts = result.accounts || [];
+      const list = $('inAccounts');
+      list.textContent = '';
+      const select = $('inAccount');
+      const current = select.value;
+      select.textContent = '';
+      if (!accounts.length) {
+        list.append(el('div', { class: 'empty', text: 'No mail accounts yet.' }));
+        return;
+      }
+      accounts.forEach((account) => {
+        select.append(el('option', { value: account.id, text: account.label + ' <' + account.email + '>' }));
+        const remove = el('button', { class: 'btn danger', text: 'Remove' });
+        remove.addEventListener('click', async () => {
+          if (!window.confirm('Remove ' + account.email + '?')) return;
+          await api('inbox:remove-account', account.id);
+          loadAccounts();
+        });
+        list.append(el('div', { class: 'item' }, [
+          el('div', { class: 'meta' }, [
+            el('div', { class: 'name', text: account.label }),
+            el('div', { class: 'note', text: account.email + ' · ' + account.host }),
+          ]),
+          remove,
+        ]));
+      });
+      if (current) select.value = current;
+    }
+
+    $('inAdd').addEventListener('click', async () => {
+      const payload = {
+        label: $('inLabel').value.trim(),
+        email: $('inEmail').value.trim(),
+        host: $('inHost').value.trim(),
+        port: Number($('inPort').value) || 993,
+        smtpHost: $('inSmtp').value.trim(),
+        smtpPort: Number($('inSmtpPort').value) || 465,
+        password: $('inPassword').value,
+      };
+      if (!payload.email || !payload.host || !payload.password) {
+        setStatus('inStatus', 'Email, IMAP host and password are required', true);
+        return;
+      }
+      const result = await api('inbox:add-account', payload);
+      if (!result || !result.ok) { setStatus('inStatus', (result && result.error) || 'Could not add the account', true); return; }
+      ['inLabel', 'inEmail', 'inHost', 'inPort', 'inSmtp', 'inSmtpPort', 'inPassword'].forEach((id) => { $(id).value = ''; });
+      setStatus('inStatus', 'Account added');
+      loadAccounts();
+    });
+
+    $('inSync').addEventListener('click', async () => {
+      const id = $('inAccount').value;
+      if (!id) { setStatus('inStatus', 'Add an account first', true); return; }
+      setStatus('inStatus', 'Syncing…');
+      const result = await api('inbox:sync', id, { limit: 30 });
+      if (!result || !result.ok) { setStatus('inStatus', (result && result.error) || 'Sync failed', true); return; }
+      setStatus('inStatus', 'Fetched ' + result.added + ' message(s)');
+      loadMessages(id);
+    });
+
+    $('inAccount').addEventListener('change', () => loadMessages($('inAccount').value));
+
+    async function loadMessages(id) {
+      const box = $('inMessages');
+      box.textContent = '';
+      if (!id) return;
+      const result = await api('inbox:messages', id);
+      if (!result || !result.ok) { setStatus('inStatus', (result && result.error) || 'Could not read messages', true); return; }
+      const messages = result.messages || [];
+      if (!messages.length) { box.append(el('div', { class: 'empty', text: 'No messages synced yet.' })); return; }
+      messages.forEach((message) => {
+        const detail = el('div', { class: 'msg-detail', style: 'display:none' });
+        const replyText = el('textarea', { placeholder: 'Reply…', style: 'min-height:52px' });
+        const send = el('button', { class: 'btn primary', text: 'Send reply' });
+        send.addEventListener('click', async () => {
+          if (!replyText.value.trim()) return;
+          send.disabled = true;
+          const sent = await api('inbox:send', {
+            accountId: id,
+            to: message.from.address,
+            subject: 'Re: ' + message.subject,
+            text: replyText.value,
+          });
+          send.disabled = false;
+          if (!sent || !sent.ok) { setStatus('inStatus', (sent && sent.error) || 'Could not send', true); return; }
+          setStatus('inStatus', 'Reply sent to ' + message.from.address);
+          replyText.value = '';
+        });
+        detail.append(
+          el('pre', { text: message.text || message.snippet || '' }),
+          replyText,
+          el('div', { class: 'row', style: 'margin-top:6px' }, send),
+        );
+        const row = el('div', { class: 'item', style: 'cursor:pointer' }, [
+          el('div', { class: 'meta' }, [
+            el('div', { class: 'name', text: message.subject }),
+            el('div', { class: 'note', text: [message.from.name || message.from.address, timeAgo(message.date)].filter(Boolean).join(' · ') }),
+            el('div', { class: 'snippet', text: message.snippet }),
+          ]),
+        ]);
+        row.addEventListener('click', () => {
+          detail.style.display = detail.style.display === 'none' ? 'block' : 'none';
+        });
+        box.append(row, detail);
+      });
+    }
+
+    loadTargets();
+  }
+
+  window.AKRAHubUI = {
+    mount(api) {
+      const root = document.getElementById('hub-root');
+      if (!root) return;
+      if (typeof api !== 'function') throw new Error('AKRAHubUI.mount needs an api function');
+      root.innerHTML = MARKUP;
+      init(api);
+    },
+    markup: MARKUP,
+  };
+})();

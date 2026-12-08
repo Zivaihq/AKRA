@@ -1,0 +1,23 @@
+{
+  "id": "akra-hub",
+  "name": "AKRA Hub",
+  "version": "1.0.0",
+  "author": "AKRA",
+  "description": "Mac cleaner, vault, ARGON AI chat, unified feed and unified inbox in one board widget",
+  "icon": "layout",
+  "entry": "index.html",
+  "defaultSize": { "w": 900, "h": 620 },
+  "lodCard": {
+    "title": "AKRA Hub",
+    "description": "Cleaner, vault, AI, feed and inbox",
+    "icon": "layout",
+    "color": "blue"
+  },
+  "permissions": [],
+  "stateSchema": {
+    "tab": "string",
+    "feedFilter": "string"
+  },
+  "mcpTools": [],
+  "category": "productivity"
+}

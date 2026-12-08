@@ -42,6 +42,27 @@ describe('Mac cleaner', () => {
     expect(scan.totalBytes).toBe(2048);
   });
 
+  it('measures targets in parallel instead of one by one', async () => {
+    for (const name of ['Library/Caches', 'Library/Logs', '.Trash']) {
+      await fsp.mkdir(path.join(home, name), { recursive: true });
+    }
+    let active = 0;
+    let peak = 0;
+    const cleaner = createMacCleaner({
+      home,
+      measure: async () => {
+        active += 1;
+        peak = Math.max(peak, active);
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        active -= 1;
+        return 10;
+      },
+    });
+    const scan = await cleaner.scan(['user-cache', 'user-logs', 'trash']);
+    expect(scan.results).toHaveLength(3);
+    expect(peak).toBeGreaterThan(1);
+  });
+
   it('refuses to clean without explicit confirmation', async () => {
     const cleaner = createMacCleaner({ home, measure: async () => 0 });
     const result = await cleaner.clean(['user-cache']);
