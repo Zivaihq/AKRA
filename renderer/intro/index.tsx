@@ -7,9 +7,15 @@ import { NeonHello } from './neon-hello';
 const INTRO_ID = 'akra-intro';
 const AUTO_DISMISS_MS = 9000;
 
+// The intro runs in its own full-screen window (see screen.html), which sets this
+// flag before the bundle loads.
+const isOverlay = () => (window as unknown as { __AKRA_INTRO_OVERLAY?: boolean }).__AKRA_INTRO_OVERLAY === true;
+
 function mountIntro() {
-  // Only inside the packaged Electron shell. Browser previews and Playwright skip it.
-  if (!window.electronAPI) return;
+  const overlay = isOverlay();
+  // In the board page it is only shown inside the Electron shell. Browser previews
+  // and Playwright skip it. The full-screen overlay runs without the preload API.
+  if (!overlay && !window.electronAPI) return;
   if (new URLSearchParams(location.search).get('nointro') === '1') return;
   if (document.getElementById(INTRO_ID)) return;
 
@@ -37,6 +43,8 @@ function mountIntro() {
     setTimeout(() => {
       render(null, host);
       host.remove();
+      // Close the full-screen intro window; the app window stays as it is.
+      if (overlay) window.close();
     }, 560);
   };
 

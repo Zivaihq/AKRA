@@ -1,4 +1,4 @@
-const { app, BrowserWindow, session, ipcMain, dialog, shell, clipboard, Menu, Tray, nativeImage, systemPreferences, safeStorage, globalShortcut } = require('electron');
+const { app, BrowserWindow, session, ipcMain, dialog, shell, clipboard, Menu, Tray, nativeImage, systemPreferences, safeStorage, globalShortcut, screen } = require('electron');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
@@ -409,8 +409,8 @@ function createMainWindow() {
     return { action: 'deny' };
   });
 
-  // Load the app
-  const loadUrl = `http://127.0.0.1:${tbPort}/renderer/index.html?tbport=${tbPort}`;
+  // Load the app. The intro now runs in its own full-screen window, above every app.
+  const loadUrl = `http://127.0.0.1:${tbPort}/renderer/index.html?tbport=${tbPort}&nointro=1`;
   mainWindow.loadURL(loadUrl);
 
   mainWindow.once('ready-to-show', () => {
@@ -501,6 +501,59 @@ function startCallbackServer() {
       resolve();
     });
   });
+}
+
+// ============================================================
+// INTRO OVERLAY
+// One frameless window per display, above every other app, so the title card
+// covers the whole Mac screen instead of only the AKRA window.
+// ============================================================
+let introWindows = [];
+
+function createIntroWindows() {
+  if (process.env.AKRA_NO_INTRO === '1' || process.argv.includes('--nointro')) return;
+  const introUrl = `http://127.0.0.1:${tbPort}/renderer/intro/screen.html`;
+
+  for (const display of screen.getAllDisplays()) {
+    const { x, y, width, height } = display.bounds;
+    const win = new BrowserWindow({
+      x,
+      y,
+      width,
+      height,
+      frame: false,
+      transparent: false,
+      backgroundColor: '#000000',
+      hasShadow: false,
+      resizable: false,
+      movable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      show: false,
+      title: 'AKRA',
+      webPreferences: {
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+        backgroundThrottling: false,
+      },
+    });
+
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    win.loadURL(introUrl);
+    win.once('ready-to-show', () => win.show());
+    win.on('closed', () => {
+      introWindows = introWindows.filter((item) => item !== win);
+      if (!introWindows.length && mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.show();
+        mainWindow.focus();
+      }
+    });
+    introWindows.push(win);
+  }
 }
 
 // ============================================================
@@ -1579,6 +1632,7 @@ app.whenReady().then(async () => {
   createMainWindow();
   createMenuBar();
   createTray();
+  createIntroWindows();
 
   // Updates: clean up any half-finished swap, then watch GitHub on launch and
   // every five minutes. The typing bar also asks once a minute.
@@ -1643,6 +1697,10 @@ app.on('window-all-closed', () => {
 
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
+  introWindows.forEach((win) => {
+    if (!win.isDestroyed()) win.destroy();
+  });
+  introWindows = [];
   clipboardHistory.stop();
   syncEngine.stop();
   if (tbServer) tbServer.close();

@@ -10,7 +10,7 @@
     "dev": "npm run build:preload && npm run build:intro && electron .",
     "build:preload": "esbuild preload.js --bundle --platform=node --format=cjs --external:electron --outfile=preload.bundle.js --log-level=warning",
     "build": "npm run build:preload && npm run build:intro && electron-builder --mac",
-    "build:dir": "npm run build:preload && npm run build:info && electron-builder --mac --dir",
+    "build:dir": "npm run build:preload && npm run build:intro && npm run build:info && electron-builder --mac --dir",
     "build:info": "node scripts/build-info.js",
     "postinstall": "electron-builder install-app-deps",
     "test": "vitest run",

@@ -1564,8 +1564,10 @@ void main() {
   // renderer/intro/index.tsx
   var INTRO_ID = "akra-intro";
   var AUTO_DISMISS_MS = 9e3;
+  var isOverlay = () => window.__AKRA_INTRO_OVERLAY === true;
   function mountIntro() {
-    if (!window.electronAPI) return;
+    const overlay = isOverlay();
+    if (!overlay && !window.electronAPI) return;
     if (new URLSearchParams(location.search).get("nointro") === "1") return;
     if (document.getElementById(INTRO_ID)) return;
     const host = document.createElement("div");
@@ -1590,6 +1592,7 @@ void main() {
       setTimeout(() => {
         Q(null, host);
         host.remove();
+        if (overlay) window.close();
       }, 560);
     };
     const enterButton = k(
