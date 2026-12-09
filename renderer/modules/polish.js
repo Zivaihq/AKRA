@@ -48,51 +48,10 @@ export function initPolish() {
 }
 
 export function showOnboardingTour() {
-  if (document.getElementById('akra-tour-overlay')) return;
-  
-  const steps = [
-    { title: 'Welcome to AKRA', desc: 'Your infinite canvas workspace for files, widgets, notes, and AI agents.', target: null },
-    { title: 'The Typing Bar', desc: 'Press any key or use ⌘K to talk to AKRA, search, or run commands.', target: '#typing-bar-wrap' },
-    { title: 'Infinite Canvas & Orbit', desc: 'Pan around, drop files, paste screenshots, and organise your workflow.', target: '#world' },
-    { title: 'Widget Studio', desc: 'Ask AKRA to create live custom apps and interactive widgets on the fly.', target: null }
-  ];
-
-  let currentStep = 0;
-
-  const overlay = document.createElement('div');
-  overlay.id = 'akra-tour-overlay';
-  overlay.innerHTML = `
-    <div class="akra-tour-card">
-      <div class="tour-badge">Step <span id="tourStepNum">1</span> of 4</div>
-      <h3 id="tourTitle">${steps[0].title}</h3>
-      <p id="tourDesc">${steps[0].desc}</p>
-      <div class="tour-actions">
-        <button type="button" class="tour-skip" id="tourSkip">Skip Tour</button>
-        <button type="button" class="tour-next" id="tourNext">Next</button>
-      </div>
-    </div>
-  `;
-  document.body.appendChild(overlay);
-
-  const updateStep = () => {
-    document.getElementById('tourStepNum').textContent = currentStep + 1;
-    document.getElementById('tourTitle').textContent = steps[currentStep].title;
-    document.getElementById('tourDesc').textContent = steps[currentStep].desc;
-    document.getElementById('tourNext').textContent = currentStep === steps.length - 1 ? 'Get Started' : 'Next';
-  };
-
-  document.getElementById('tourSkip').addEventListener('click', () => {
-    localStorage.setItem('argon:onboarded:v1', '1');
-    overlay.remove();
-  });
-
-  document.getElementById('tourNext').addEventListener('click', () => {
-    currentStep++;
-    if (currentStep >= steps.length) {
-      localStorage.setItem('argon:onboarded:v1', '1');
-      overlay.remove();
-    } else {
-      updateStep();
-    }
-  });
+  // The board owns the spotlight tour UI; delegate so there is only one
+  // overlay and one completion key. Fall back silently before board init.
+  if (typeof window.AKRA_START_TOUR === 'function') {
+    try { localStorage.removeItem('wb:v1:tourCompleted'); } catch (_) {}
+    window.AKRA_START_TOUR();
+  }
 }

@@ -1,0 +1,20 @@
+{
+  "id": "mac-cleaner",
+  "name": "Mac Cleaner",
+  "version": "1.0.0",
+  "author": "AKRA",
+  "description": "Scan known cache and log folders, see what each one frees, and remove only what you pick",
+  "icon": "scissors",
+  "entry": "index.html",
+  "defaultSize": { "w": 640, "h": 520 },
+  "lodCard": {
+    "title": "Mac Cleaner",
+    "description": "Reclaim disk space safely",
+    "icon": "scissors",
+    "color": "blue"
+  },
+  "permissions": [],
+  "stateSchema": {},
+  "mcpTools": [],
+  "category": "productivity"
+}

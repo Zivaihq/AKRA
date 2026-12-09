@@ -25,9 +25,9 @@ export default defineConfig({
   ],
   
   webServer: {
-    command: 'npm start',
-    url: 'http://localhost:54321',
+    command: 'node scripts/e2e-server.cjs',
+    url: 'http://127.0.0.1:54321/renderer/index.html',
     reuseExistingServer: !process.env.CI,
-    timeout: 120000,
+    timeout: 30000,
   },
 });

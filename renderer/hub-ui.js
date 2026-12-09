@@ -157,7 +157,7 @@
     return Math.round(hours / 24) + 'd ago';
   }
 
-  function init(api) {
+  function init(api, onlySection) {
     // ---- tabs ----
     const tabs = document.querySelectorAll('nav button[data-tab]');
     tabs.forEach((button) => {
@@ -565,16 +565,40 @@
       });
     }
 
-    loadTargets();
+    const loaders = {
+      cleaner: loadTargets,
+      vault: loadVault,
+      ai: loadProviders,
+      feed: loadFeeds,
+      inbox: loadAccounts,
+    };
+    (loaders[onlySection] || loadTargets)();
   }
 
   window.AKRAHubUI = {
-    mount(api) {
+    // `options.section` mounts one surface alone, for the single-purpose
+    // widgets. Without it the full tabbed Hub is built.
+    mount(api, options) {
       const root = document.getElementById('hub-root');
       if (!root) return;
       if (typeof api !== 'function') throw new Error('AKRAHubUI.mount needs an api function');
+      const section = options && typeof options.section === 'string' ? options.section : '';
       root.innerHTML = MARKUP;
-      init(api);
+      const single = section && document.getElementById('tab-' + section) ? section : '';
+      if (single) root.classList.add('single');
+      // init() wires every section's controls, so the extra sections have to
+      // stay in the DOM until it has run; remove them afterwards.
+      init(api, single);
+      if (single) {
+        document.querySelectorAll('main section').forEach((node) => {
+          if (node.id === 'tab-' + single) node.classList.add('on');
+          else node.remove();
+        });
+        document.querySelectorAll('nav button[data-tab]').forEach((node) => {
+          if (node.dataset.tab === single) node.classList.add('on');
+          else node.remove();
+        });
+      }
     },
     markup: MARKUP,
   };

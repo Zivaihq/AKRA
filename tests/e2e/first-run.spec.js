@@ -5,8 +5,9 @@ import { test, expect } from '@playwright/test';
 
 test.describe('First Run', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/renderer/index.html?tbport=54321');
     await page.waitForLoadState('domcontentloaded');
+    await page.evaluate(() => { document.body.tabIndex = -1; document.body.focus(); });
   });
 
   test('should show onboarding tour on first run', async ({ page }) => {
@@ -15,7 +16,7 @@ test.describe('First Run', () => {
     
     // Should have tour steps
     const steps = page.locator('.tour-step');
-    await expect(steps).toHaveCountGreaterThan(0);
+    expect(await steps.count()).toBeGreaterThan(0);
   });
 
   test('should complete tour when clicking next', async ({ page }) => {

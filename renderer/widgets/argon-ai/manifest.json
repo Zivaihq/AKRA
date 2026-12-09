@@ -1,0 +1,20 @@
+{
+  "id": "argon-ai",
+  "name": "ARGON AI",
+  "version": "1.0.0",
+  "author": "AKRA",
+  "description": "One chat surface over local and hosted model providers, with keys from the vault",
+  "icon": "message-square",
+  "entry": "index.html",
+  "defaultSize": { "w": 760, "h": 640 },
+  "lodCard": {
+    "title": "ARGON AI",
+    "description": "Chat with any provider",
+    "icon": "message-square",
+    "color": "blue"
+  },
+  "permissions": [],
+  "stateSchema": {},
+  "mcpTools": [],
+  "category": "productivity"
+}

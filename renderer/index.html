@@ -3038,6 +3038,13 @@
 <div id="wash"></div>
 
 <div id="world">
+  <!-- Hero welcome banner -->
+  <div class="obj panel" id="hero" data-id="hero" data-kind="panel" data-title="AKRA">
+    <div class="hero-inner">
+      <div class="title">AKRA</div>
+      <div class="subtitle">Infinite canvas for your agents, tools and notes</div>
+    </div>
+  </div>
   <!-- Orbit -->
   <div class="obj panel-orbit empty" id="orbit" data-id="orbit" data-kind="panel" data-title="Orbit">
     <div class="orb-head" data-drag>
@@ -3271,8 +3278,8 @@
     <div id="tourTitle" class="tour-step-title">Welcome!</div>
     <div id="tourDesc" class="tour-step-desc">Let's show you around.</div>
     <div class="tour-step-nav">
-      <button type="button" class="tour-btn tour-btn-secondary" id="tourSkip">Skip</button>
-      <button type="button" class="tour-btn tour-btn-primary" id="tourNext">Next</button>
+      <button type="button" class="tour-btn tour-btn-secondary tour-skip" id="tourSkip">Skip</button>
+      <button type="button" class="tour-btn tour-btn-primary tour-next" id="tourNext">Next</button>
     </div>
   </div>
 </div>
@@ -3539,6 +3546,12 @@
   }
 
   function applyCovers() {
+    // Browser previews and Playwright have no Electron bridge; hide the
+    // sign-in wall rather than blocking the board with unclickable covers.
+    if (!window.electronAPI) {
+      document.querySelectorAll('[data-auth-cover]').forEach((cover) => cover.remove());
+      return;
+    }
     if (current()) {
       document.querySelectorAll('[data-auth-cover]').forEach((cover) => {
         cover.classList.add('is-gone');
@@ -3546,7 +3559,7 @@
       });
       return;
     }
-    document.querySelectorAll('#world > .obj').forEach((el) => {
+    document.querySelectorAll('#world > .obj:not(#hero):not(.obj-note)').forEach((el) => {
       if (el.querySelector(':scope > [data-auth-cover]')) return;
       el.appendChild(coverFor(el));
     });
@@ -3757,6 +3770,7 @@
 })();
 </script>
 
+<script src="./intro/intro.bundle.js"></script>
 <script type="module">
   import { initPolish } from './modules/polish.js';
   import { commandPalette } from './modules/command-palette.js';
@@ -3901,7 +3915,7 @@
         
         // Search frames
         if (window.framesModule) {
-          for (const frame of window.framesModule.getFrames()) {
+          for (const frame of Object.values(window.framesModule.getFrames())) {
             if (frame.title.toLowerCase().includes(query.toLowerCase()) || !query) {
               results.widgets.push({ // Reuse widget group
                 id: frame.id,
@@ -3998,7 +4012,7 @@
         window.widgetGalleryModule?.renderWidgetGallery(true, () => {});
         break;
       case 'new-note':
-        core.createNote?.('', 'amber', { x: core.camera.screenToWorld(core.view.w/2, core.view.h/2).x, y: core.camera.screenToWorld(core.view.w/2, core.view.h/2).y });
+        core.createNote?.('New note', 'amber', { x: core.camera.screenToWorld(core.view.w/2, core.view.h/2).x, y: core.camera.screenToWorld(core.view.w/2, core.view.h/2).y });
         break;
       case 'new-frame':
         window.framesModule?.createFrame(
@@ -4041,13 +4055,19 @@
       case 'undo':
         if (dispatch) {
           const inverse = window.actionsModule.actionStack.undo();
-          if (inverse && typeof core.toast === 'function') core.toast(`Undid: ${inverse.description || 'Action'}`);
+          if (inverse) {
+            window.AKRA_APPLY_HISTORY?.(inverse);
+            if (typeof core.toast === 'function') core.toast(`Undid: ${inverse.description || 'Action'}`);
+          }
         }
         break;
       case 'redo':
         if (dispatch) {
-          const inverse = window.actionsModule.actionStack.redo();
-          if (inverse && typeof core.toast === 'function') core.toast(`Redid: ${inverse.description || 'Action'}`);
+          const replayed = window.actionsModule.actionStack.redo();
+          if (replayed) {
+            window.AKRA_APPLY_HISTORY?.(replayed);
+            if (typeof core.toast === 'function') core.toast(`Redid: ${replayed.description || 'Action'}`);
+          }
         }
         break;
       case 'settings':
@@ -4590,6 +4610,7 @@
   ];
 
   const DEFAULTS = [
+    { id: 'hero', x: -420, y: -140, w: 840, h: 300, minW: 240, minH: 112 },
     { id: 'orbit', x: -640, y: 800, w: 1216, h: 640, minW: 640, minH: 380 },
     { id: 'celeste', x: 640, y: 800, w: 900, h: 700, minW: 460, minH: 420 },
     { id: 'rakazo', x: 1600, y: 800, w: 1000, h: 760, minW: 600, minH: 460 },
@@ -4682,6 +4703,28 @@
     el.style.zIndex = String(s.z);
     positionNameBadge(el);
   }
+
+  // Apply a history entry (or its inverse) to the live board. The action
+  // stack records intent; this is the single place that mutates geometry.
+  function applyHistoryAction(action) {
+    if (!action || !action.payload) return;
+    const p = action.payload;
+    const id = p.id;
+    const next = p.current || p.previous;
+    if (!id || !next || !state[id]) return;
+    const s = state[id];
+    if (action.type === 'move' || action.type === 'resize') {
+      if (Number.isFinite(next.x)) s.x = snapGrid(next.x);
+      if (Number.isFinite(next.y)) s.y = snapGrid(next.y);
+      if (Number.isFinite(next.w)) s.w = Math.max(MIN_W, snapGrid(next.w));
+      if (Number.isFinite(next.h)) s.h = Math.max(MIN_H, snapGrid(next.h));
+      const el = document.getElementById(id);
+      if (el) applyObject(el);
+      saveBoard();
+      drawMiniMap();
+    }
+  }
+  window.AKRA_APPLY_HISTORY = applyHistoryAction;
 
   // Keeps one widget's name label glued to its top edge while it moves or resizes.
   function positionNameBadge(el) {
@@ -4988,6 +5031,19 @@
       pointerId = null;
       el.classList.remove('dragging', 'resizing');
       try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+      if (wasMode === 'drag' && moved && window.actionsModule) {
+        window.actionsModule.dispatch({
+          type: window.actionsModule.ActionType.MOVE,
+          payload: {
+            id,
+            kind: el.dataset.kind || 'object',
+            previous: { x: origin.x, y: origin.y },
+            current: { x: state[id].x, y: state[id].y },
+          },
+          source: 'user',
+          description: 'Move ' + (el.dataset.title || 'widget'),
+        });
+      }
       saveBoard();
       if (wasMode === 'drag' && !moved) {
         if (el.dataset.kind === 'card') triggerCard(el);
@@ -5337,7 +5393,7 @@
     const availH = Math.max(1, view.h - padTop - padBottom);
     const sx = availW / Math.max(1, maxX - minX);
     const sy = availH / Math.max(1, maxY - minY);
-    const next = clamp(Math.min(sx, sy), CONFIG.minScale, CONFIG.maxScale);
+    const next = clamp(Math.max(0.45, Math.min(sx, sy)), CONFIG.minScale, CONFIG.maxScale);
     camera.scale = next;
     camera.x = padX + availW / 2 - ((minX + maxX) / 2) * next;
     camera.y = padTop + availH / 2 - ((minY + maxY) / 2) * next;
@@ -7140,7 +7196,7 @@
     const note = notes[id];
     if (!note) return null;
     const el = document.createElement('div');
-    el.className = 'obj panel panel-note';
+    el.className = 'obj obj-note panel panel-note';
     el.id = id;
     el.dataset.id = id;
     el.dataset.kind = 'panel';
@@ -7152,7 +7208,7 @@
           '<div class="panel-sub">Note</div>' +
         '</div>' +
       '</div>' +
-      '<div class="note-body"></div>';
+      '<div class="note-body" data-drag></div>';
     el.querySelector('.panel-title').textContent = note.title || 'Note';
     el.querySelector('.note-body').innerHTML = noteBodyHtml(note.text, note.color);
     return el;
@@ -7653,6 +7709,7 @@
   const lodSuspended = new Set();
   let lodActive = false;
   function applyLodState() {
+    world.querySelectorAll('#world > .obj, #world .obj').forEach((el) => { el.dataset.lod = 'true'; });
     Object.keys(widgets).forEach((id) => {
       if (lodSuspended.has(id)) return;
       lodSuspended.add(id);
@@ -7674,6 +7731,7 @@
     });
   }
   function clearLodState() {
+    world.querySelectorAll('#world > .obj, #world .obj').forEach((el) => { el.dataset.lod = 'false'; });
     if (!lodSuspended.size) return;
     lodSuspended.forEach((id) => {
       const el = document.getElementById(id);
@@ -9755,17 +9813,19 @@
     }
     
     // ⌘Z / ⇧⌘Z - Undo/Redo
-    if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !isInput) {
+    if ((e.metaKey || e.ctrlKey) && String(e.key).toLowerCase() === 'z' && !isInput) {
       e.preventDefault();
       if (e.shiftKey) {
-        const inverse = window.actionsModule?.actionStack?.redo();
-        if (inverse && window.orbToast) {
-          window.orbToast(`Redid: ${inverse.description || 'Action'}`);
+        const replayed = window.actionsModule?.actionStack?.redo();
+        if (replayed) {
+          applyHistoryAction(replayed);
+          if (window.orbToast) window.orbToast(`Redid: ${replayed.description || 'Action'}`);
         }
       } else {
         const inverse = window.actionsModule?.actionStack?.undo();
-        if (inverse && window.orbToast) {
-          window.orbToast(`Undid: ${inverse.description || 'Action'}`);
+        if (inverse) {
+          applyHistoryAction(inverse);
+          if (window.orbToast) window.orbToast(`Undid: ${inverse.description || 'Action'}`);
         }
       }
       return;
@@ -10570,23 +10630,40 @@ void main(){
   }
 
   function centerTourCard() {
-    tourStepEl.style.left = 'calc(50% - 160px)';
-    tourStepEl.style.top = 'calc(50% - 100px)';
+    // Keep the card out of the canvas centre: notes and widgets are created
+    // there, and the card should never sit on top of what the user is doing.
+    tourStepEl.style.left = '24px';
+    tourStepEl.style.top = '120px';
   }
 
   function startTour() {
     if (!tourOverlay) return;
     tourOverlay.classList.add('active');
     showTourStep(0);
+    try {
+      tourOverlay.setAttribute('tabindex', '-1');
+      tourOverlay.focus({ preventScroll: true });
+    } catch (_) {}
   }
+  window.AKRA_START_TOUR = startTour;
 
   function endTour() {
     if (tourOverlay) tourOverlay.classList.remove('active');
-    try { localStorage.setItem(TOUR_KEY, '1'); } catch (_) {}
+    try {
+      localStorage.setItem(TOUR_KEY, '1');
+      // Keep the legacy module flag in sync so the polish module does not
+      // schedule a second tour after reload.
+      localStorage.setItem('argon:onboarded:v1', '1');
+    } catch (_) {}
   }
 
   if (tourNext) tourNext.addEventListener('click', () => showTourStep(currentTourStep + 1));
   if (tourSkip) tourSkip.addEventListener('click', endTour);
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && tourOverlay && tourOverlay.classList.contains('active')) {
+      endTour();
+    }
+  });
 
   try {
     if (!localStorage.getItem(TOUR_KEY)) {

@@ -1,0 +1,20 @@
+{
+  "id": "unified-feed",
+  "name": "Unified Feed",
+  "version": "1.0.0",
+  "author": "AKRA",
+  "description": "Articles, videos and social posts from your feeds in one timeline",
+  "icon": "trending-up",
+  "entry": "index.html",
+  "defaultSize": { "w": 700, "h": 620 },
+  "lodCard": {
+    "title": "Unified Feed",
+    "description": "Every feed in one timeline",
+    "icon": "trending-up",
+    "color": "purple"
+  },
+  "permissions": [],
+  "stateSchema": {},
+  "mcpTools": [],
+  "category": "research"
+}

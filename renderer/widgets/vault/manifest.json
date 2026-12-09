@@ -1,0 +1,20 @@
+{
+  "id": "vault",
+  "name": "Vault",
+  "version": "1.0.0",
+  "author": "AKRA",
+  "description": "Encrypted secrets with the macOS Keychain-backed safeStorage",
+  "icon": "file-text",
+  "entry": "index.html",
+  "defaultSize": { "w": 620, "h": 460 },
+  "lodCard": {
+    "title": "Vault",
+    "description": "Encrypted keys and secrets",
+    "icon": "file-text",
+    "color": "purple"
+  },
+  "permissions": [],
+  "stateSchema": {},
+  "mcpTools": [],
+  "category": "productivity"
+}

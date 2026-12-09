@@ -242,6 +242,7 @@ class CommandPalette {
       group.items.sort((a, b) => (b.match?.score || 0) - (a.match?.score || 0));
     }
     
+    this.pushAgentGroup();
     this.flattenResults();
   }
 
@@ -260,9 +261,18 @@ class CommandPalette {
   processSearchResults(results) {
     this.groups = [];
     
-    // Commands
-    if (results.commands?.length) {
-      this.groups.push({ group: 'Commands', items: results.commands.map(c => ({ ...c, type: 'command' })) });
+    // Commands. Providers may return their own command set; otherwise fall
+    // back to the palette's built-in commands so plain-text searches like
+    // "new note" still surface runnable actions.
+    let commandItems = results.commands || [];
+    if (!commandItems.length && this.query) {
+      commandItems = this.commands
+        .map((cmd) => ({ ...cmd, match: fuzzyMatch(this.query.toLowerCase(), cmd.label + ' ' + cmd.keywords) }))
+        .filter((cmd) => cmd.match.matched)
+        .sort((a, b) => (b.match?.score || 0) - (a.match?.score || 0));
+    }
+    if (commandItems.length) {
+      this.groups.push({ group: 'Commands', items: commandItems.map(c => ({ ...c, type: 'command' })) });
     }
     
     // Widgets
@@ -290,6 +300,11 @@ class CommandPalette {
       this.groups.push({ group: 'Bookmarks', items: results.bookmarks.map(b => ({ ...b, type: 'bookmark' })) });
     }
     
+    this.pushAgentGroup();
+    this.flattenResults();
+  }
+
+  pushAgentGroup() {
     // Always add "Ask AKRA" as last item
     this.groups.push({
       group: 'AI',
@@ -302,8 +317,6 @@ class CommandPalette {
         action: () => this.executeAskAgent(this.query),
       }]
     });
-    
-    this.flattenResults();
   }
 
   flattenResults() {

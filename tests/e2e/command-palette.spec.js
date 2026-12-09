@@ -5,8 +5,9 @@ import { test, expect } from '@playwright/test';
 
 test.describe('Command Palette (⌘K)', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/renderer/index.html?tbport=54321');
     await page.waitForLoadState('domcontentloaded');
+    await page.evaluate(() => { document.body.tabIndex = -1; document.body.focus(); });
     // Dismiss tour if present
     if (await page.locator('.tour-overlay').isVisible()) {
       await page.keyboard.press('Escape');
@@ -23,9 +24,9 @@ test.describe('Command Palette (⌘K)', () => {
     await page.keyboard.press('Meta+KeyK');
     
     // Should show command groups
-    await expect(page.locator('.palette-group-header')).toContainText('Widgets');
-    await expect(page.locator('.palette-group-header')).toContainText('Boards');
-    await expect(page.locator('.palette-group-header')).toContainText('View');
+    await expect(page.locator('.palette-group-header', { hasText: 'Widgets' })).toBeVisible();
+    await expect(page.locator('.palette-group-header', { hasText: 'Boards' })).toBeVisible();
+    await expect(page.locator('.palette-group-header', { hasText: 'View' })).toBeVisible();
   });
 
   test('should switch to search mode with /', async ({ page }) => {

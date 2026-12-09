@@ -3,10 +3,21 @@
 
 import { test, expect } from '@playwright/test';
 
+async function dragBy(page, locator, dx, dy) {
+  const box = await locator.boundingBox();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y + dy, { steps: 12 });
+  await page.mouse.up();
+}
+
 test.describe('Board Operations', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/renderer/index.html?tbport=54321');
     await page.waitForLoadState('domcontentloaded');
+    await page.evaluate(() => { document.body.tabIndex = -1; document.body.focus(); });
     if (await page.locator('.tour-overlay').isVisible()) {
       await page.keyboard.press('Escape');
     }
@@ -32,11 +43,8 @@ test.describe('Board Operations', () => {
     const note = page.locator('.obj-note').first();
     const initialBox = await note.boundingBox();
     
-    // Drag note
-    await note.dragTo(page.locator('#board'), {
-      sourcePosition: { x: initialBox.width / 2, y: initialBox.height / 2 },
-      targetPosition: { x: initialBox.x + 200, y: initialBox.y + 150 },
-    });
+    // Drag note by a fixed offset
+    await dragBy(page, note, 160, 120);
     
     await page.waitForTimeout(300);
     
@@ -55,9 +63,7 @@ test.describe('Board Operations', () => {
     const initialBox = await note.boundingBox();
     
     // Move it
-    await note.dragTo(page.locator('#board'), {
-      targetPosition: { x: 500, y: 500 },
-    });
+    await dragBy(page, note, 160, 120);
     await page.waitForTimeout(300);
     
     // Undo
@@ -78,9 +84,7 @@ test.describe('Board Operations', () => {
     const initialBox = await note.boundingBox();
     
     // Move it
-    await note.dragTo(page.locator('#board'), {
-      targetPosition: { x: 500, y: 500 },
-    });
+    await dragBy(page, note, 160, 120);
     await page.waitForTimeout(300);
     
     // Undo
@@ -102,7 +106,7 @@ test.describe('Board Operations', () => {
     await page.waitForTimeout(500);
     
     const note = page.locator('.obj-note').first();
-    await note.dragTo(page.locator('#board'), { targetPosition: { x: 500, y: 500 } });
+    await dragBy(page, note, 160, 120);
     await page.waitForTimeout(300);
     
     await page.keyboard.press('Meta+KeyZ');

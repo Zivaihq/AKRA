@@ -5,8 +5,9 @@ import { test, expect } from '@playwright/test';
 
 test.describe('LOD Rendering', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/renderer/index.html?tbport=54321');
     await page.waitForLoadState('domcontentloaded');
+    await page.evaluate(() => { document.body.tabIndex = -1; document.body.focus(); });
     if (await page.locator('.tour-overlay').isVisible()) {
       await page.keyboard.press('Escape');
     }

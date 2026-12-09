@@ -6,10 +6,10 @@
   "main": "main.js",
   "author": "",
   "scripts": {
-    "start": "npm run build:preload && electron .",
-    "dev": "npm run build:preload && electron .",
+    "start": "npm run build:preload && npm run build:intro && electron .",
+    "dev": "npm run build:preload && npm run build:intro && electron .",
     "build:preload": "esbuild preload.js --bundle --platform=node --format=cjs --external:electron --outfile=preload.bundle.js --log-level=warning",
-    "build": "npm run build:preload && npm run build:info && electron-builder --mac",
+    "build": "npm run build:preload && npm run build:intro && electron-builder --mac",
     "build:dir": "npm run build:preload && npm run build:info && electron-builder --mac --dir",
     "build:info": "node scripts/build-info.js",
     "postinstall": "electron-builder install-app-deps",
@@ -19,7 +19,8 @@
     "test:e2e": "playwright test",
     "lint": "eslint . --ext .js,.mjs,.cjs",
     "format": "prettier --write .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:intro": "esbuild renderer/intro/index.tsx --bundle --platform=browser --format=iife --outfile=renderer/intro/intro.bundle.js --alias:react=preact/compat --log-level=warning"
   },
   "license": "MIT",
   "devDependencies": {
