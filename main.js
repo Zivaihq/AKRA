@@ -974,6 +974,7 @@ ipcMain.handle('inbox:add-account', safeHandler((account) => mailBridge.addAccou
 ipcMain.handle('inbox:remove-account', safeHandler(async (id) => ({ removed: await mailBridge.removeAccount(id) })));
 ipcMain.handle('inbox:sync', safeHandler((id, options) => mailBridge.sync(id, options)));
 ipcMain.handle('inbox:messages', safeHandler(async (id) => ({ messages: await mailBridge.messages(id) })));
+ipcMain.handle('inbox:mark-read', safeHandler((id, uid) => mailBridge.markRead(id, uid)));
 ipcMain.handle('inbox:send', safeHandler((message) => mailBridge.send(message)));
 
 ipcMain.handle('pick-attachments', async () => {

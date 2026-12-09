@@ -2,6 +2,9 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createRequire } from 'module';
+import fs from 'fs/promises';
+import os from 'os';
+import path from 'path';
 
 const require = createRequire(import.meta.url);
 const { createMailBridge, normalizeParsedMail, normalizeAddress } = require('../../services/mail-bridge.js');
@@ -99,5 +102,127 @@ describe('Mail bridge', () => {
 
   it('reports an unknown account clearly', async () => {
     await expect(bridge.sync('nope')).rejects.toThrow(/Unknown mail account/);
+  });
+});
+
+// A fake IMAP client that records what the bridge asks it for.
+function fakeMailModules(seed = []) {
+  const state = {
+    ranges: [],
+    flagged: [],
+    list: seed.slice(),
+  };
+  class FakeImapFlow {
+    constructor(options) {
+      this.options = options;
+      this.mailbox = { exists: 0, uidNext: 1 };
+    }
+    async connect() {
+      this.mailbox = {
+        exists: state.list.length,
+        uidNext: state.list.reduce((max, item) => Math.max(max, item.uid), 0) + 1,
+      };
+    }
+    async getMailboxLock() {
+      return { release: () => {} };
+    }
+    async logout() {}
+    async messageFlagsAdd(target, flags, options) {
+      state.flagged.push({ target, flags, options });
+    }
+    async *fetch(range, query, options) {
+      state.ranges.push({ range, options });
+      for (const item of state.list) {
+        if (item.skip) continue;
+        yield item;
+      }
+    }
+  }
+  const simpleParser = async (source) => {
+    const parsed = JSON.parse(source);
+    if (parsed.date) parsed.date = new Date(parsed.date);
+    return parsed;
+  };
+  const nodemailer = { createTransport: () => ({ sendMail: async () => ({ messageId: '<x@y>' }) }) };
+  return { state, modules: { ImapFlow: FakeImapFlow, simpleParser, nodemailer } };
+}
+
+function mailSource(subject, date) {
+  return JSON.stringify({
+    from: { name: 'Ada', address: 'ada@example.com' },
+    to: [{ address: 'me@example.com' }],
+    subject,
+    date,
+    text: 'Body of ' + subject,
+    messageId: '<' + subject + '@example.com>',
+  });
+}
+
+describe('Mail bridge sync', () => {
+  let vault;
+  let storageDir;
+
+  async function makeBridge(messages) {
+    vault = fakeVault();
+    storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'akra-mail-'));
+    const fake = fakeMailModules(messages);
+    const bridge = createMailBridge({ vault, storageDir, modules: fake.modules });
+    await bridge.addAccount({ email: 'me@x.com', host: 'imap.x.com', password: 'p' });
+    const [account] = await bridge.listAccounts();
+    return { bridge, account, fake };
+  }
+
+  it('stores unread from IMAP flags', async () => {
+    const { bridge, account } = await makeBridge([
+      { uid: 10, source: mailSource('Seen one', '2026-12-01T10:00:00Z'), flags: new Set(['\\Seen']) },
+      { uid: 11, source: mailSource('New one', '2026-12-02T10:00:00Z'), flags: new Set([]) },
+    ]);
+    const result = await bridge.sync(account.id);
+    expect(result.added).toBe(2);
+    const messages = await bridge.messages(account.id);
+    const bySubject = Object.fromEntries(messages.map((message) => [message.subject, message.unread]));
+    expect(bySubject['Seen one']).toBe(false);
+    expect(bySubject['New one']).toBe(true);
+  });
+
+  it('asks only for new mail on the second sync', async () => {
+    const { bridge, account, fake } = await makeBridge([
+      { uid: 10, source: mailSource('First', '2026-12-01T10:00:00Z'), flags: new Set(['\\Seen']) },
+    ]);
+    await bridge.sync(account.id);
+    expect(fake.state.ranges[0].range).toBe('1:*');
+
+    // New mail arrives between the two syncs.
+    fake.state.list.push({ uid: 12, source: mailSource('Second', '2026-12-03T10:00:00Z'), flags: new Set([]) });
+    const second = await bridge.sync(account.id);
+    expect(fake.state.ranges[1]).toEqual({ range: '11:*', options: { uid: true } });
+    expect(second.added).toBe(1);
+    const subjects = (await bridge.messages(account.id)).map((message) => message.subject).sort();
+    expect(subjects).toEqual(['First', 'Second']);
+  });
+
+  it('skips the fetch when nothing new arrived', async () => {
+    const { bridge, account, fake } = await makeBridge([
+      { uid: 10, source: mailSource('Only', '2026-12-01T10:00:00Z'), flags: new Set(['\\Seen']) },
+    ]);
+    await bridge.sync(account.id);
+    const before = fake.state.ranges.length;
+    const again = await bridge.sync(account.id);
+    expect(again.added).toBe(0);
+    expect(fake.state.ranges.length).toBe(before);
+  });
+
+  it('marks a message read locally and on the server', async () => {
+    const { bridge, account, fake } = await makeBridge([
+      { uid: 21, source: mailSource('Unread', '2026-12-04T10:00:00Z'), flags: new Set([]) },
+    ]);
+    await bridge.sync(account.id);
+    const result = await bridge.markRead(account.id, 21);
+    expect(result.ok).toBe(true);
+    expect(result.server).toBe(true);
+    expect(fake.state.flagged[0].target).toEqual({ uid: 21 });
+    expect(fake.state.flagged[0].flags).toEqual(['\\Seen']);
+    const [message] = await bridge.messages(account.id);
+    expect(message.unread).toBe(false);
   });
 });

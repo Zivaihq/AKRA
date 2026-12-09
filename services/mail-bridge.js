@@ -19,6 +19,13 @@ function lazyRequire(name) {
   }
 }
 
+// IMAP flags arrive as a Set, an array, or nothing at all.
+function isSeen(flags) {
+  if (!flags) return false;
+  const list = flags instanceof Set ? Array.from(flags) : Array.isArray(flags) ? flags : [];
+  return list.some((flag) => String(flag).toLowerCase() === '\\seen');
+}
+
 function normalizeAddress(value) {
   if (!value) return { name: '', address: '' };
   if (typeof value === 'string') return { name: '', address: value };
@@ -47,14 +54,16 @@ function normalizeParsedMail(parsed, accountId, uid) {
   };
 }
 
-function createMailBridge({ vault, storageDir = '' } = {}) {
-  const modules = {
+function createMailBridge({ vault, storageDir = '', modules: injected = null } = {}) {
+  const modules = injected || {
     ImapFlow: null,
     simpleParser: null,
     nodemailer: null,
   };
+  const injectedModules = Boolean(injected);
 
   function loadModules() {
+    if (injectedModules) return;
     if (!modules.ImapFlow) {
       const imap = lazyRequire('imapflow');
       modules.ImapFlow = imap && imap.ImapFlow;
@@ -144,6 +153,7 @@ function createMailBridge({ vault, storageDir = '' } = {}) {
     if (next.length === accounts.length) return false;
     await writeAccounts(next);
     if (messagesPath(id)) await fsp.rm(messagesPath(id), { force: true }).catch(() => {});
+    if (statePath(id)) await fsp.rm(statePath(id), { force: true }).catch(() => {});
     return true;
   }
 
@@ -171,7 +181,33 @@ function createMailBridge({ vault, storageDir = '' } = {}) {
     await fsp.writeFile(file, JSON.stringify(messages.slice(0, MAX_STORED_MESSAGES)));
   }
 
-  async function sync(id, { limit = 30 } = {}) {
+  // The highest IMAP uid seen so far, so a second sync asks the server only for
+  // what arrived since the last one.
+  function statePath(id) {
+    if (!storageDir) return '';
+    return path.join(storageDir, 'inbox-' + id + '.state.json');
+  }
+
+  async function readState(id) {
+    const file = statePath(id);
+    if (!file) return { lastUid: 0 };
+    try {
+      const parsed = JSON.parse(await fsp.readFile(file, 'utf8'));
+      const lastUid = Number(parsed && parsed.lastUid);
+      return { lastUid: Number.isFinite(lastUid) && lastUid > 0 ? lastUid : 0 };
+    } catch (_) {
+      return { lastUid: 0 };
+    }
+  }
+
+  async function writeState(id, state) {
+    const file = statePath(id);
+    if (!file) return;
+    await fsp.mkdir(path.dirname(file), { recursive: true });
+    await fsp.writeFile(file, JSON.stringify({ lastUid: Number(state.lastUid) || 0 }));
+  }
+
+  async function sync(id, { limit = 30, full = false } = {}) {
     loadModules();
     const accounts = await readAccounts();
     const account = accounts.find((entry) => entry.id === id);
@@ -179,6 +215,8 @@ function createMailBridge({ vault, storageDir = '' } = {}) {
     const secret = await accountSecret(id);
     if (!secret || !secret.password) throw new Error('This account has no stored password');
 
+    const state = await readState(id);
+    const batch = Math.max(1, Math.min(Number(limit) || 30, 300));
     const client = new modules.ImapFlow({
       host: account.host,
       port: account.port,
@@ -188,18 +226,29 @@ function createMailBridge({ vault, storageDir = '' } = {}) {
     });
 
     const fetched = [];
+    let highestUid = full ? 0 : state.lastUid;
     await client.connect();
     try {
       const lock = await client.getMailboxLock('INBOX');
       try {
         const mailbox = client.mailbox;
         const total = mailbox && typeof mailbox.exists === 'number' ? mailbox.exists : 0;
-        const start = Math.max(1, total - Math.max(1, Math.min(Number(limit) || 30, 100)) + 1);
-        if (total > 0) {
-          for await (const message of client.fetch(start + ':*', { source: true, uid: true })) {
+        const uidNext = Number(mailbox && mailbox.uidNext) || 0;
+        // After the first sync only ask for mail that arrived since then.
+        const incremental = !full && state.lastUid > 0;
+        const upToDate = incremental && uidNext > 0 && uidNext <= state.lastUid + 1;
+        if (total > 0 && !upToDate) {
+          const range = incremental ? state.lastUid + 1 + ':*' : Math.max(1, total - batch + 1) + ':*';
+          const options = incremental ? { uid: true } : undefined;
+          for await (const message of client.fetch(range, { source: true, uid: true, flags: true }, options)) {
+            const uid = Number(message.uid) || 0;
+            if (incremental && uid && uid <= state.lastUid) continue;
             try {
               const parsed = await modules.simpleParser(message.source);
-              fetched.push(normalizeParsedMail(parsed, id, String(message.uid || '')));
+              const entry = normalizeParsedMail(parsed, id, String(uid || ''));
+              entry.unread = !isSeen(message.flags);
+              fetched.push(entry);
+              if (uid > highestUid) highestUid = uid;
             } catch (_) {}
           }
         }
@@ -215,7 +264,47 @@ function createMailBridge({ vault, storageDir = '' } = {}) {
     const merged = fetched.concat(previous.filter((message) => !seen.has(message.id)));
     merged.sort((a, b) => String(b.date).localeCompare(String(a.date)));
     await writeMessages(id, merged);
+    if (highestUid > state.lastUid) await writeState(id, { lastUid: highestUid });
     return { ok: true, added: fetched.length, total: merged.length };
+  }
+
+  // Mark one message as read on the server, then in the local copy.
+  async function markRead(id, uid) {
+    loadModules();
+    const accounts = await readAccounts();
+    const account = accounts.find((entry) => entry.id === id);
+    if (!account) throw new Error('Unknown mail account');
+    const secret = await accountSecret(id);
+    if (!secret || !secret.password) throw new Error('This account has no stored password');
+    const target = Number(uid) || 0;
+    if (!target) throw new Error('A message uid is required');
+
+    const stored = await readMessages(id);
+    const match = stored.find((message) => Number(message.uid) === target);
+    if (match) match.unread = false;
+    await writeMessages(id, stored);
+
+    const client = new modules.ImapFlow({
+      host: account.host,
+      port: account.port,
+      secure: account.secure,
+      auth: { user: account.user, pass: secret.password },
+      logger: false,
+    });
+    let serverOk = false;
+    await client.connect();
+    try {
+      const lock = await client.getMailboxLock('INBOX');
+      try {
+        await client.messageFlagsAdd({ uid: target }, ['\\Seen'], { uid: true });
+        serverOk = true;
+      } finally {
+        lock.release();
+      }
+    } finally {
+      await client.logout().catch(() => {});
+    }
+    return { ok: true, local: Boolean(match), server: serverOk };
   }
 
   async function messages(id) {
@@ -247,7 +336,7 @@ function createMailBridge({ vault, storageDir = '' } = {}) {
     return { ok: true, messageId: info.messageId || '' };
   }
 
-  return { listAccounts, addAccount, removeAccount, sync, messages, send, normalizeParsedMail };
+  return { listAccounts, addAccount, removeAccount, sync, messages, markRead, send, normalizeParsedMail };
 }
 
 module.exports = {

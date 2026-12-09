@@ -26,6 +26,7 @@ export const WIDGET_CHANNELS = Object.freeze([
   'inbox:remove-account',
   'inbox:sync',
   'inbox:messages',
+  'inbox:mark-read',
   'inbox:send',
   // Vault + Orbit clipboard and links
   'vault:list',

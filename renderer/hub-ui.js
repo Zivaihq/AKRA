@@ -551,15 +551,24 @@
           replyText,
           el('div', { class: 'row', style: 'margin-top:6px' }, send),
         );
+        const subjectLine = el('div', { class: 'name', text: (message.unread ? '● ' : '') + message.subject });
+        if (message.unread) subjectLine.style.fontWeight = '600';
         const row = el('div', { class: 'item', style: 'cursor:pointer' }, [
           el('div', { class: 'meta' }, [
-            el('div', { class: 'name', text: message.subject }),
+            subjectLine,
             el('div', { class: 'note', text: [message.from.name || message.from.address, timeAgo(message.date)].filter(Boolean).join(' · ') }),
             el('div', { class: 'snippet', text: message.snippet }),
           ]),
         ]);
-        row.addEventListener('click', () => {
+        let markedRead = !message.unread;
+        row.addEventListener('click', async () => {
           detail.style.display = detail.style.display === 'none' ? 'block' : 'none';
+          if (markedRead || !message.uid) return;
+          markedRead = true;
+          subjectLine.textContent = message.subject;
+          subjectLine.style.fontWeight = '';
+          const read = await api('inbox:mark-read', id, message.uid);
+          if (!read || !read.ok) setStatus('inStatus', (read && read.error) || 'Could not mark the message as read', true);
         });
         box.append(row, detail);
       });
