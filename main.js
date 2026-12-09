@@ -1,4 +1,4 @@
-const { app, BrowserWindow, session, ipcMain, dialog, shell, clipboard, Menu, Tray, nativeImage, systemPreferences, safeStorage } = require('electron');
+const { app, BrowserWindow, session, ipcMain, dialog, shell, clipboard, Menu, Tray, nativeImage, systemPreferences, safeStorage, globalShortcut } = require('electron');
 const path = require('path');
 const url = require('url');
 const os = require('os');
@@ -17,6 +17,22 @@ try {
 } catch (error) {
   console.warn('electron-updater unavailable:', error.message);
 }
+
+// Electron pops a modal "A JavaScript error occurred in the main process" box for
+// any uncaught error or rejected promise, which looks like a crash on launch and on
+// quit. Write the error to the user data folder instead, and keep the app running.
+function logMainProcessError(kind, error) {
+  const text = error && error.stack ? error.stack : String(error);
+  try {
+    fs.appendFileSync(
+      path.join(app.getPath('userData'), 'akra-errors.log'),
+      `[${new Date().toISOString()}] ${kind}: ${text}\n`
+    );
+  } catch (_) {}
+  console.error(`[${kind}]`, error);
+}
+process.on('uncaughtException', (error) => logMainProcessError('uncaughtException', error));
+process.on('unhandledRejection', (reason) => logMainProcessError('unhandledRejection', reason));
 
 // ============================================================
 // ENV LOADING
@@ -1597,7 +1613,6 @@ app.whenReady().then(async () => {
   }
   
   // Global shortcuts
-  const { globalShortcut } = require('electron');
   globalShortcut.register('Alt+Space', () => {
     summonWindow();
     // Focus typing bar
