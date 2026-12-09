@@ -1,8 +1,6 @@
 // services/agent-permissions.js
 // Agent permission system with approval modes and tool toggles
 
-const fs = require('fs/promises');
-const path = require('path');
 const { EventEmitter } = require('events');
 
 const PERMISSIONS_KEY = 'wb:v1:agent-permissions';

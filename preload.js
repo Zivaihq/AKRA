@@ -109,6 +109,7 @@ const validEventChannels = [
   'vault:config-changed',
   'vault:migrated',
   'update:event',
+  'widget-load-failed',
 ];
 
 contextBridge.exposeInMainWorld('electronAPI', {

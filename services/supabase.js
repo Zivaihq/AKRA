@@ -3,7 +3,6 @@
 
 const { createClient } = require('@supabase/supabase-js');
 const crypto = require('crypto');
-const { safeStorage } = require('electron');
 const fs = require('fs/promises');
 const path = require('path');
 

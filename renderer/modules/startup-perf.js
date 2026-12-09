@@ -22,6 +22,15 @@ export function initStartupPerf() {
   // Patch module loading to track timing
   const originalImport = window.importShim || (() => {});
   
+  // Record the load milestones as they happen, so the report shows times
+  // instead of "pending" for every run.
+  mark('renderer-start');
+  document.addEventListener('DOMContentLoaded', () => mark('interactive'), { once: true });
+  window.addEventListener('load', () => mark('fully-loaded'), { once: true });
+  if (document.readyState !== 'loading') mark('interactive');
+  if (document.readyState === 'complete') mark('fully-loaded');
+  requestAnimationFrame(() => mark('window-visible'));
+
   // Schedule deferred initializations
   scheduleDeferredInit();
   
@@ -118,7 +127,7 @@ function getReport() {
   return {
     timings,
     milestones: {
-      'window-visible': timings['board-rendered'] || 'pending',
+      'window-visible': timings['window-visible'] || 'pending',
       'interactive': timings['interactive'] || 'pending',
       'fully-loaded': timings['fully-loaded'] || 'pending',
     },

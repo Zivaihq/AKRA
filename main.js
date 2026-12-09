@@ -1,14 +1,9 @@
 const { app, BrowserWindow, session, ipcMain, dialog, shell, clipboard, Menu, Tray, nativeImage, systemPreferences, safeStorage, globalShortcut } = require('electron');
 const path = require('path');
-const url = require('url');
 const os = require('os');
 const fs = require('fs');
-const fsp = require('fs/promises');
-const crypto = require('crypto');
-const { execFile, execFileSync, spawn } = require('child_process');
-const http = require('http');
+const { execFileSync, spawn } = require('child_process');
 const https = require('https');
-const net = require('net');
 const express = require('express');
 let autoUpdater = null;
 try {
@@ -1629,6 +1624,17 @@ app.whenReady().then(async () => {
 }).catch((error) => {
   console.error('AKRA startup failed:', error);
   dialog.showErrorBox('AKRA could not start', String(error && error.stack ? error.stack : error));
+});
+
+// A widget frame whose page does not load keeps Chromium's own error page, which
+// looks like a crash. Tell the board which URL failed so it can show a card.
+app.on('web-contents-created', (_event, contents) => {
+  contents.on('did-fail-load', (_e, code, description, failedUrl, isMainFrame) => {
+    // -3 is ERR_ABORTED: a normal cancel, not a failure.
+    if (isMainFrame || code === -3 || !failedUrl) return;
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents.send('widget-load-failed', { url: failedUrl, code, description });
+  });
 });
 
 app.on('window-all-closed', () => {

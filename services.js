@@ -1138,7 +1138,6 @@ async function osSetupStatus() {
 const E_WALLET_REPO = 'https://github.com/yildizmy/e-wallet.git';
 const WALLET_PORT = 3100;
 const WALLET_ORIGIN = `http://localhost:${WALLET_PORT}`;
-const OPENMAUSBOT_REPO = 'https://github.com/milind-soni/OpenMausBot.git';
 
 function walletDir() {
   return path.join(app.getPath('userData'), 'services', 'e-wallet');

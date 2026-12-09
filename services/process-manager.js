@@ -1,12 +1,9 @@
 // services/process-manager.js
 // Main process: widget/agent/wallet process supervision, metrics, and health checks
 
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
-const { spawn, execFile } = require('child_process');
+const { app, BrowserWindow, ipcMain } = require('electron');
+const { spawn } = require('child_process');
 const path = require('path');
-const fs = require('fs');
-const fsp = require('fs/promises');
-const os = require('os');
 const http = require('http');
 
 class ProcessManager extends require('events').EventEmitter {
