@@ -26,7 +26,7 @@ function mountIntro() {
     'position:fixed',
     'inset:0',
     'z-index:2147483647',
-    'background:#000',
+    'background:transparent',
     'opacity:1',
     'transition:opacity 520ms ease',
     'cursor:pointer',

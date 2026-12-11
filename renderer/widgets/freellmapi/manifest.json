@@ -1,0 +1,20 @@
+{
+  "id": "freellmapi",
+  "name": "FreeLLMAPI",
+  "version": "1.0.0",
+  "author": "AKRA",
+  "description": "The FreeLLMAPI router dashboard, embedded as a board card",
+  "icon": "zap",
+  "entry": "index.html",
+  "defaultSize": { "w": 980, "h": 700 },
+  "lodCard": {
+    "title": "FreeLLMAPI",
+    "description": "Free models behind one endpoint",
+    "icon": "zap",
+    "color": "emerald"
+  },
+  "permissions": ["network:127.0.0.1:31415", "storage"],
+  "stateSchema": { "endpoint": "string" },
+  "mcpTools": [],
+  "category": "developer"
+}

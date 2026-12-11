@@ -1,0 +1,20 @@
+{
+  "id": "puremac",
+  "name": "PureMac",
+  "version": "1.0.0",
+  "author": "AKRA",
+  "description": "PureMac's Overview and Scan results, with the disk and caches on this Mac",
+  "icon": "sparkles",
+  "entry": "index.html",
+  "defaultSize": { "w": 980, "h": 700 },
+  "lodCard": {
+    "title": "PureMac",
+    "description": "Disk space and caches",
+    "icon": "sparkles",
+    "color": "emerald"
+  },
+  "permissions": ["storage"],
+  "stateSchema": {},
+  "mcpTools": [],
+  "category": "developer"
+}

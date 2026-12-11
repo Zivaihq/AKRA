@@ -1,0 +1,20 @@
+{
+  "id": "cloud-pool",
+  "name": "Cloud Pool",
+  "version": "1.0.0",
+  "author": "AKRA",
+  "description": "Drop files once, keep them sorted, and sync them to every free cloud you link",
+  "icon": "cloud",
+  "entry": "index.html",
+  "defaultSize": { "w": 1040, "h": 700 },
+  "lodCard": {
+    "title": "Cloud Pool",
+    "description": "144 GB across your clouds",
+    "icon": "cloud",
+    "color": "blue"
+  },
+  "permissions": ["storage"],
+  "stateSchema": {},
+  "mcpTools": [],
+  "category": "productivity"
+}

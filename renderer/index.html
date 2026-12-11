@@ -455,37 +455,80 @@
   .app-loading.off { display: none; }
 
   /* LOD (Level of Detail) rendering: below lodThreshold zoom, widgets show a
-     lightweight card instead of live iframe content. This suspends timers,
-     polling, and heavy iframes for performance. */
-  #world.lod-low .obj .app-body iframe { display: none !important; }
-  #world.lod-low .obj .app-loading { display: none !important; }
-  #world.lod-low .obj .app-note { display: none !important; }
+     clean static card (icon, title, status dot, last update) instead of live
+     iframe content. This suspends timers, polling, and heavy iframes for
+     performance. The card scales its type with --lod-k (inverse of the camera
+     scale), so a thumbnail at 22% stays readable. */
+  #world { --lod-k: 1; }
+  .lod-card { display: none; }
+  #world.lod-low .obj .app-body > *:not(.lod-card) { display: none !important; }
   #world.lod-low .obj .app-chrome { opacity: 0 !important; pointer-events: none !important; }
-  #world.lod-low .obj .app-body { background: rgba(255,255,255,0.9); }
-  #world.lod-low .obj .app-body::before {
-    content: attr(data-widget-title) ' (' attr(data-widget-kind) ')';
+  #world.lod-low .obj .app-note { display: none !important; }
+  #world.lod-low .obj .app-body { background: #fff; }
+  #world.lod-low .obj .lod-card {
+    display: flex;
     position: absolute;
     inset: 0;
-    display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    font-size: 11px;
-    color: #71717a;
-    font-weight: 500;
-    background: linear-gradient(135deg, rgba(255,255,255,0.95) 0%, rgba(245,245,247,0.95) 100%);
-    border-radius: inherit;
-    padding: 12px;
+    gap: calc(7px * var(--lod-k));
+    padding: calc(10px * var(--lod-k));
+    box-sizing: border-box;
+    overflow: hidden;
     text-align: center;
+    border-radius: inherit;
     pointer-events: none;
     z-index: 2;
+    background: linear-gradient(150deg, #ffffff 0%, #f4f5f8 100%);
   }
-  #world.lod-low .obj[data-widget-kind="computer"] .app-body::before { content: '🖥 My Computer (LOD)'; }
-  #world.lod-low .obj[data-widget-kind="os"] .app-body::before { content: '📱 Virtual OS (LOD)'; }
-  #world.lod-low .obj[data-widget-kind="wallet"] .app-body::before { content: '💳 Wallet (LOD)'; }
-  #world.lod-low .obj[data-widget-kind="page"] .app-body::before { content: '📄 AKRA Page (LOD)'; }
-  #world.lod-low .obj[data-widget-kind="url"] .app-body::before { content: '🌐 Website (LOD)'; }
-  #world.lod-low .obj[data-widget-kind="html"] .app-body::before { content: '⚙️ HTML Widget (LOD)'; }
-  #world.lod-low .obj[data-widget-kind="openmausbot"] .app-body::before { content: '🤖 OpenMausBot (LOD)'; }
+  .lod-icon {
+    width: calc(34px * var(--lod-k));
+    height: calc(34px * var(--lod-k));
+    flex: 0 0 auto;
+    border-radius: calc(10px * var(--lod-k));
+    display: grid;
+    place-items: center;
+    background: #fff;
+    border: 1px solid rgba(24, 24, 27, 0.1);
+    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.06), 0 calc(6px * var(--lod-k)) calc(14px * var(--lod-k)) calc(-8px * var(--lod-k)) rgba(24, 24, 27, 0.25);
+    color: #3f3f46;
+  }
+  .lod-icon svg { width: calc(17px * var(--lod-k)); height: calc(17px * var(--lod-k)); }
+  .lod-title {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-size: calc(13px * var(--lod-k));
+    font-weight: 600;
+    line-height: 1.25;
+    color: #18181b;
+  }
+  .lod-meta {
+    display: flex;
+    align-items: center;
+    gap: calc(5px * var(--lod-k));
+    max-width: 100%;
+    font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-size: calc(10px * var(--lod-k));
+    font-weight: 500;
+    line-height: 1;
+    color: #71717a;
+  }
+  .lod-dot {
+    width: calc(6px * var(--lod-k));
+    height: calc(6px * var(--lod-k));
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: #a1a1aa;
+  }
+  .lod-dot.live { background: #22c55e; box-shadow: 0 0 0 calc(3px * var(--lod-k)) rgba(34, 197, 94, 0.16); }
+  .lod-dot.idle { background: #f59e0b; }
+  .lod-dot.error { background: #ef4444; }
+  .lod-sep { color: #d4d4d8; }
+  .lod-meta .lod-time { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   /* Skeleton shimmer loading state */
   .skeleton {
@@ -4549,6 +4592,9 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     world.style.transform = 'translate(' + camera.x + 'px, ' + camera.y + 'px) scale(' + s + ')';
+    // LOD cards keep their type readable at low zoom: size them in inverse
+    // camera units, capped so a 5% view does not draw a huge card.
+    if (lodActive) world.style.setProperty('--lod-k', String(Math.max(1, Math.min(1 / s, 4))));
     zoomPct.textContent = Math.round(s * 100) + '%';
     drawMiniMap();
     syncNameBadges();
@@ -7470,6 +7516,67 @@
       : 'ok';
   }
 
+  /* LOD card: a small static face for a widget that is zoomed out. It carries
+     only what a thumbnail can show: icon, title, status and last update. */
+  const LOD_ICONS = {
+    computer: '<rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>',
+    os: '<rect x="6" y="2" width="12" height="20" rx="2"/><line x1="10" y1="18" x2="14" y2="18"/>',
+    wallet: '<rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>',
+    page: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>',
+    url: '<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15 15 0 0 1 0 20a15 15 0 0 1 0-20z"/>',
+    html: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
+    openmausbot: '<rect x="4" y="8" width="16" height="12" rx="2"/><circle cx="9" cy="14" r="1.2"/><circle cx="15" cy="14" r="1.2"/><path d="M12 8V4"/>',
+    widget: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  };
+  function lodIconSvg(widget) {
+    const kind = widget && widget.kind;
+    const body = LOD_ICONS[kind] || LOD_ICONS.widget;
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
+      'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + '</svg>';
+  }
+  function lodCardMarkup(widget) {
+    return '<div class="lod-card" data-w-lod aria-hidden="true">' +
+      '<div class="lod-icon">' + lodIconSvg(widget) + '</div>' +
+      '<div class="lod-title">' + escapeHtml(widget.name || widgetKindLabel(widget.kind)) + '</div>' +
+      '<div class="lod-meta">' +
+        '<span class="lod-dot idle" data-w-lod-dot></span>' +
+        '<span data-w-lod-status>Idle</span>' +
+        '<span class="lod-sep">·</span>' +
+        '<span class="lod-time" data-w-lod-time>—</span>' +
+      '</div>' +
+    '</div>';
+  }
+  function lodAgo(ts) {
+    const then = Number(ts) || 0;
+    if (!then) return 'not opened yet';
+    const sec = Math.max(0, Math.round((Date.now() - then) / 1000));
+    if (sec < 45) return 'just now';
+    const min = Math.round(sec / 60);
+    if (min < 60) return min + 'm ago';
+    const hr = Math.round(min / 60);
+    if (hr < 24) return hr + 'h ago';
+    return Math.round(hr / 24) + 'd ago';
+  }
+  /* Refresh one LOD card from the widget state. Cheap: called only when the
+     board enters LOD, never per frame. */
+  function refreshLodCard(id) {
+    const el = document.getElementById(id);
+    const widget = widgets[id];
+    const card = el && el.querySelector('[data-w-lod]');
+    if (!widget || !card) return;
+    const failed = !!widgetRuntimeErrors[id];
+    const seen = Number(widget.lastSeen) || 0;
+    const live = !failed && seen && (Date.now() - seen < 15 * 60 * 1000);
+    const status = failed ? 'error' : live ? 'live' : 'idle';
+    const dot = card.querySelector('[data-w-lod-dot]');
+    if (dot) dot.className = 'lod-dot ' + status;
+    const label = card.querySelector('[data-w-lod-status]');
+    if (label) label.textContent = failed ? 'Error' : live ? 'Live' : 'Idle';
+    const time = card.querySelector('[data-w-lod-time]');
+    if (time) time.textContent = lodAgo(seen || widget.createdAt);
+    card.dataset.status = status;
+  }
+
   function saveWidgets() {
     try { localStorage.setItem(WIDGETS_KEY, JSON.stringify(widgets)); } catch (_) {}
   }
@@ -7543,6 +7650,8 @@
     el.dataset.widgetTitle = widget.name || widgetKindLabel(widget.kind);
     if (native) {
       el.innerHTML = nativeWidgetMarkup(widget);
+      const nativeBody = el.querySelector('.app-body');
+      if (nativeBody) nativeBody.insertAdjacentHTML('afterbegin', lodCardMarkup(widget));
       return el;
     }
     const sandbox = (widget.kind === 'url' || widget.kind === 'widget')
@@ -7588,6 +7697,8 @@
         '<button type="button" class="app-btn" data-w-close title="Delete widget" aria-label="Delete widget">✕</button>' +
       '</div>' +
       '<div class="rz" data-rz></div>';
+    const body = el.querySelector('.app-body');
+    if (body) body.insertAdjacentHTML('afterbegin', lodCardMarkup(widget));
     return el;
   }
 
@@ -7595,6 +7706,7 @@
     const widget = widgets[id];
     const el = document.getElementById(id);
     if (!widget || !el) return;
+    if (!lodActive) widget.lastSeen = Date.now();
     if (widget.kind === 'computer' || widget.kind === 'os' || widget.kind === 'wallet' || widget.kind === 'openmausbot') {
       mountNativeWidget(id);
       return;
@@ -7717,6 +7829,7 @@
       const el = document.getElementById(id);
       if (el) el.dataset.lod = 'true';
       if (widgets[id]) widgets[id].lod = true;
+      refreshLodCard(id);
       // CSS alone only hides an iframe; its document keeps running timers,
       // media and GPU layers. Point it at about:blank so Chromium destroys the
       // nested browsing context, then let clearLodState() remount it from the
@@ -8518,6 +8631,7 @@
       accent: source.accent || (kind === 'html' ? 'violet' : kind === 'page' ? 'sky' : kind === 'computer' ? 'red' : kind === 'os' ? 'amber' : kind === 'wallet' ? 'green' : kind === 'openmausbot' ? 'emerald' : 'ok'),
       native: source.native && typeof source.native === 'object' ? source.native : {},
       createdAt: Date.now(),
+      lastSeen: Date.now(),
     };
     const node = buildWidgetElement(id);
     if (!node) return null;
@@ -8589,12 +8703,36 @@
           accent: w.accent || 'sky',
           native: w.native && typeof w.native === 'object' ? w.native : {},
           createdAt: Number(w.createdAt) || Date.now(),
+          lastSeen: Number(w.lastSeen) || 0,
         };
         // The virtual devices simulators widget was renamed; keep the old card's label current.
         if (kind === 'os' && /^virtual os$/i.test(String(widgets[id].name).trim())) {
           widgets[id].name = 'Virtual devices simulators';
         }
       });
+      // The feed and inbox cards were merged into one Unified widget. Point the
+      // saved cards at the new widget and keep only the first one, so a board
+      // saved before the merge does not load two dead frames.
+      let keptUnified = '';
+      Object.keys(widgets).forEach((id) => {
+        const card = widgets[id];
+        if (!card || card.kind !== 'widget') return;
+        const saved = String(card.widgetId || '').toLowerCase();
+        if (saved !== 'unified-feed' && saved !== 'unified-inbox') return;
+        if (!keptUnified) {
+          keptUnified = id;
+          card.widgetId = 'unified';
+          card.name = 'Unified';
+          return;
+        }
+        delete widgets[id];
+        delete widgetDrafts[id];
+        delete savedGeometry[id];
+        delete state[id];
+        delete byId[id];
+        delete hiddenObjects[id];
+      });
+      if (keptUnified) localStorage.setItem(WIDGETS_KEY, JSON.stringify(widgets));
     }
   } catch (_) {}
 
@@ -8951,6 +9089,7 @@
       });
       if (!target) return;
       const widget = widgets[target.dataset.id];
+      if (widget) { widget.lastSeen = Date.now(); saveWidgets(); }
       try { e.source.postMessage({ type: 'argon-widget:state', state: (widget && widget.sdkState) || {} }, '*'); } catch (_) {}
       return;
     }
@@ -8996,6 +9135,7 @@
       const widget = widgets[target.dataset.id];
       if (!widget) return;
       widget.sdkState = d.state && typeof d.state === 'object' ? d.state : {};
+      widget.lastSeen = Date.now();
       saveWidgets();
       return;
     }
@@ -9606,12 +9746,226 @@
   setTimeout(refreshUpdateStatus, 1200);
   setInterval(refreshUpdateStatus, 60000);
 
+  /* ============================================================
+     COMMAND PALETTE (⌘K)
+     The palette UI lives in the typing bar drawer. This side supplies the
+     fuzzy matches and runs the chosen item.
+     ============================================================ */
+  const PALETTE_COMMANDS = [
+    { id: 'new-widget', label: 'New Widget', icon: 'grid', keywords: 'create add widget studio', run: () => openWidgetStudio() },
+    { id: 'arrange-widgets', label: 'Auto Arrange Widgets', icon: 'grid', keywords: 'tidy organize layout grid clean sort', run: () => autoArrangeWidgets() },
+    { id: 'new-note', label: 'New Note', icon: 'note', keywords: 'create add note sticky', run: () => { const p = camera.screenToWorld(view.w / 2, view.h / 2); createNote('New note', 'amber', { x: p.x, y: p.y }); } },
+    { id: 'new-frame', label: 'New Frame', icon: 'frame', keywords: 'create add frame section', run: () => { const p = camera.screenToWorld(view.w / 2, view.h / 2); window.framesModule?.createFrame(p.x - 200, p.y - 150, 400, 300, 'New Frame'); } },
+    { id: 'browse-widgets', label: 'Browse Widgets', icon: 'grid', keywords: 'gallery marketplace install widget', run: () => window.widgetGalleryModule?.renderWidgetGallery(true, () => {}) },
+    { id: 'toggle-theme', label: 'Toggle Theme', icon: 'bolt', keywords: 'dark light mode appearance', run: () => window.themeModule?.setTheme(window.themeModule.getTheme().mode === 'dark' ? 'light' : 'dark') },
+    { id: 'presentation', label: 'Start Presentation', icon: 'frame', keywords: 'present slideshow', run: () => window.presentationModule?.startPresentation() },
+    { id: 'lock-view', label: 'Lock View', icon: 'check', keywords: 'lock pan zoom move', run: () => window.AKRA?.toggleLayoutLock?.() },
+    { id: 'undo', label: 'Undo', icon: 'bolt', keywords: 'back undo history', run: () => { const inverse = window.actionsModule?.actionStack?.undo?.(); if (inverse) window.AKRA_APPLY_HISTORY?.(inverse); } },
+    { id: 'redo', label: 'Redo', icon: 'bolt', keywords: 'forward redo history', run: () => { const replayed = window.actionsModule?.actionStack?.redo?.(); if (replayed) window.AKRA_APPLY_HISTORY?.(replayed); } },
+    { id: 'save-bookmark', label: 'Save Camera Bookmark', icon: 'bookmark', keywords: 'camera bookmark save view', run: () => window.cameraBookmarksModule?.saveCameraBookmark() },
+  ];
+  const paletteItemsById = new Map();
+
+  function paletteScore(query, text) {
+    if (!query) return 1;
+    const q = String(query).toLowerCase();
+    const t = String(text || '').toLowerCase();
+    if (!t) return 0;
+    if (t === q) return 100;
+    if (t.startsWith(q)) return 80;
+    if (t.includes(q)) return 60;
+    let qi = 0;
+    let score = 0;
+    let prev = -2;
+    for (let i = 0; i < t.length && qi < q.length; i += 1) {
+      if (t[i] === q[qi]) { score += prev === i - 1 ? 5 : 2; prev = i; qi += 1; }
+    }
+    return qi === q.length ? Math.min(50, score) : 0;
+  }
+
+  function paletteMatches(query, label, keywords) {
+    return Math.max(paletteScore(query, label), paletteScore(query, keywords) - 10);
+  }
+
+  function paletteGroup(name, items) {
+    const sorted = items.filter((item) => item.score > 0).sort((a, b) => b.score - a.score).slice(0, 6);
+    return sorted.length ? { group: name, items: sorted } : null;
+  }
+
+  function buildPaletteGroups(query) {
+    const q = String(query || '').trim();
+    const groups = [];
+    const commands = PALETTE_COMMANDS.map((cmd) => ({
+      id: 'cmd:' + cmd.id,
+      kind: 'command',
+      label: cmd.label,
+      description: 'Command',
+      icon: cmd.icon,
+      score: paletteMatches(q, cmd.label, cmd.keywords),
+    }));
+    const widgetItems = Object.entries(widgets).map(([id, widget]) => ({
+      id: 'widget:' + id,
+      kind: 'widget',
+      targetId: id,
+      label: widget.name || 'Widget',
+      description: 'Widget',
+      icon: 'grid',
+      score: paletteMatches(q, widget.name || '', widget.kind || ''),
+    }));
+    const noteItems = Object.entries(notes).map(([id, note]) => ({
+      id: 'note:' + id,
+      kind: 'note',
+      targetId: id,
+      label: note.title || String(note.text || '').slice(0, 40) || 'Note',
+      description: 'Note',
+      icon: 'note',
+      score: paletteMatches(q, note.title || note.text || '', 'note'),
+    }));
+    let frames = [];
+    try {
+      frames = Object.values(window.framesModule?.getFrames?.() || {}).map((frame) => ({
+        id: 'frame:' + frame.id,
+        kind: 'frame',
+        targetId: frame.id,
+        label: frame.title || 'Frame',
+        description: 'Frame',
+        icon: 'frame',
+        score: paletteMatches(q, frame.title || '', 'frame'),
+      }));
+    } catch (_) {}
+    let boards = [];
+    try {
+      const current = window.boardsModule?.getCurrentBoardId?.();
+      boards = (window.boardsModule?.getBoards?.() || []).map((board) => ({
+        id: 'board:' + board.id,
+        kind: 'board',
+        targetId: board.id,
+        label: board.name || 'Board',
+        description: board.id === current ? 'Current board' : 'Board',
+        icon: 'board',
+        score: paletteMatches(q, board.name || '', 'board'),
+      }));
+    } catch (_) {}
+    let bookmarks = [];
+    try {
+      bookmarks = (window.cameraBookmarksModule?.getBookmarks?.() || []).map((bookmark) => ({
+        id: 'bookmark:' + bookmark.id,
+        kind: 'bookmark',
+        targetId: bookmark.id,
+        label: bookmark.name || 'Bookmark',
+        description: 'Camera bookmark',
+        icon: 'bookmark',
+        score: paletteMatches(q, bookmark.name || '', 'bookmark camera'),
+      }));
+    } catch (_) {}
+
+    paletteItemsById.clear();
+    // An empty query shows just the commands, so the drawer stays short.
+    const sources = q
+      ? [['Commands', commands], ['Widgets', widgetItems], ['Notes', noteItems], ['Frames', frames], ['Boards', boards], ['Bookmarks', bookmarks]]
+      : [['Commands', commands]];
+    sources.forEach(([name, items]) => {
+      const group = paletteGroup(name, items);
+      if (!group) return;
+      group.items.forEach((item) => {
+        delete item.score;
+        paletteItemsById.set(item.id, item);
+      });
+      groups.push(group);
+    });
+    return groups;
+  }
+
+  function postPaletteResults(query) {
+    if (!tbFrame || !tbFrame.contentWindow) return;
+    try {
+      tbFrame.contentWindow.postMessage({ type: 'tb-palette-results', query: String(query || ''), groups: buildPaletteGroups(query) }, '*');
+    } catch (_) {}
+  }
+
+  function openBarPalette() {
+    if (!tbFrame || !tbFrame.contentWindow) return;
+    try {
+      tbFrame.contentWindow.postMessage({ type: 'tb-open-drawer' }, '*');
+      tbFrame.contentWindow.postMessage({ type: 'tb-palette-open' }, '*');
+    } catch (_) {}
+  }
+
+  function focusPaletteObject(id) {
+    if (!id) return;
+    // focusObject already pans the camera to the object and picks a readable zoom.
+    focusObject(id);
+  }
+
+  function runPaletteItem(id) {
+    const item = paletteItemsById.get(id);
+    if (!item) return;
+    if (item.kind === 'command') {
+      const cmd = PALETTE_COMMANDS.find((entry) => 'cmd:' + entry.id === id);
+      if (cmd) cmd.run();
+    } else if (item.kind === 'widget' || item.kind === 'note' || item.kind === 'frame') {
+      focusPaletteObject(item.targetId);
+    } else if (item.kind === 'board') {
+      window.boardsModule?.switchBoard?.(item.targetId);
+    } else if (item.kind === 'bookmark') {
+      window.cameraBookmarksModule?.gotoBookmark?.(item.targetId);
+    }
+  }
+
+  /* One-click tidy: pack every widget into a grid that keeps each column as
+     narrow as its widest card, then save and redraw the map. */
+  function autoArrangeWidgets() {
+    const ids = Object.keys(widgets).filter((id) => state[id]);
+    if (!ids.length) {
+      orbToast('No widgets to arrange');
+      return 0;
+    }
+    const gap = GRID * 2;
+    ids.sort((a, b) => (state[a].y - state[b].y) || (state[a].x - state[b].x));
+    let x0 = Infinity;
+    let y0 = Infinity;
+    ids.forEach((id) => {
+      x0 = Math.min(x0, state[id].x);
+      y0 = Math.min(y0, state[id].y);
+    });
+    const cols = Math.max(1, Math.ceil(Math.sqrt(ids.length)));
+    const colW = new Array(cols).fill(0);
+    ids.forEach((id, index) => {
+      const col = index % cols;
+      colW[col] = Math.max(colW[col], state[id].w);
+    });
+    let y = y0;
+    for (let row = 0; row * cols < ids.length; row += 1) {
+      const rowIds = ids.slice(row * cols, row * cols + cols);
+      let x = x0;
+      let rowH = 0;
+      rowIds.forEach((id, col) => {
+        state[id].x = snapGrid(x);
+        state[id].y = snapGrid(y);
+        x += colW[col] + gap;
+        rowH = Math.max(rowH, state[id].h);
+        const el = document.getElementById(id);
+        if (el) applyObject(el);
+      });
+      y += rowH + gap;
+    }
+    saveBoard();
+    drawMiniMap();
+    orbToast('Arranged ' + ids.length + (ids.length === 1 ? ' widget' : ' widgets'));
+    return ids.length;
+  }
+
   function handleOrbitControl(action) {
     const click = (id) => {
       const el = document.getElementById(id);
       if (el) el.click();
     };
-    if (action === 'zoom-in') click('zoomIn');
+    if (action === 'arrange') {
+      autoArrangeWidgets();
+      // Reveal the tidy board: the drawer is no longer needed.
+      try { tbFrame.contentWindow.postMessage({ type: 'tb-close-drawer' }, '*'); } catch (_) {}
+    }
+    else if (action === 'zoom-in') click('zoomIn');
     else if (action === 'zoom-out') click('zoomOut');
     else if (action === 'zoom-reset') click('zoomPct');
     else if (action === 'fit') click('zoomFit');
@@ -9752,6 +10106,8 @@
       })();
     }
     else if (d.type === 'tb-state-request') postOrbitState();
+    else if (d.type === 'tb-palette-search') postPaletteResults(d.query);
+    else if (d.type === 'tb-palette-run') runPaletteItem(String(d.id || ''));
     else if (d.type === 'tb-height') applyBarHeight(d.height);
     else if (d.type === 'tb-drawer') {
       if (d.open) {
@@ -9801,14 +10157,10 @@
     // Don't intercept shortcuts when typing in inputs
     const isInput = e.target.matches('input, textarea, [contenteditable="true"]');
     
-    // ⌘K - Command Palette
+    // ⌘K - Command Palette, in the typing bar drawer.
     if ((e.metaKey || e.ctrlKey) && String(e.key).toLowerCase() === 'k') {
       e.preventDefault();
-      if (window.commandPaletteModule?.commandPalette) {
-        window.commandPaletteModule.commandPalette.toggle();
-      } else {
-        try { tbFrame.contentWindow.postMessage({ type: 'tb-prompt', prompt: '' }, '*'); } catch (_) {}
-      }
+      openBarPalette();
       return;
     }
     

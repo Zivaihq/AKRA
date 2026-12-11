@@ -1,0 +1,20 @@
+{
+  "id": "unified",
+  "name": "Unified",
+  "version": "1.0.0",
+  "author": "AKRA",
+  "description": "Messages and feeds in one place, in the Relay style",
+  "icon": "inbox",
+  "entry": "index.html",
+  "defaultSize": { "w": 900, "h": 640 },
+  "lodCard": {
+    "title": "Unified",
+    "description": "Messages and feeds together",
+    "icon": "inbox",
+    "color": "blue"
+  },
+  "permissions": [],
+  "stateSchema": {},
+  "mcpTools": [],
+  "category": "productivity"
+}

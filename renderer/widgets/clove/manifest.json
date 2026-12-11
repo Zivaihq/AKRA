@@ -1,0 +1,20 @@
+{
+  "id": "clove",
+  "name": "Clove",
+  "version": "1.0.0",
+  "author": "AKRA",
+  "description": "Clove's Home and Skills screens, with the skills on this Mac",
+  "icon": "leaf",
+  "entry": "index.html",
+  "defaultSize": { "w": 980, "h": 700 },
+  "lodCard": {
+    "title": "Clove",
+    "description": "Agent skills on this Mac",
+    "icon": "leaf",
+    "color": "violet"
+  },
+  "permissions": ["storage"],
+  "stateSchema": {},
+  "mcpTools": [],
+  "category": "developer"
+}

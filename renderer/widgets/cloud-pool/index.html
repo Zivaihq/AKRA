@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cloud Pool</title>
+<style>
+  :root {
+    --win: #f5f5f7;
+    --card: #ffffff;
+    --line: rgba(0, 0, 0, 0.09);
+    --line-strong: rgba(0, 0, 0, 0.16);
+    --text: #1c1c1e;
+    --text-soft: #3a3a3c;
+    --muted: #6c6c70;
+    --dim: #98989d;
+    --accent: #5856d6;
+    --accent-deep: #4340b8;
+    --accent-soft: #eeeefb;
+    --green: #248a3d;
+    --green-soft: #e8f8ec;
+    --amber: #b25000;
+    --amber-soft: #fff3e0;
+    --red: #c22f2f;
+    --red-soft: #fdecec;
+    --radius: 13px;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    --mono: "SF Mono", ui-monospace, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: var(--font);
+    background: var(--win);
+    color: var(--text);
+    font-size: 13px;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; }
+  input { font: inherit; color: inherit; }
+  #app { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+
+  /* ---------- titlebar ---------- */
+  .titlebar {
+    flex: 0 0 auto; height: 40px; display: flex; align-items: center; gap: 10px;
+    padding: 0 12px; border-bottom: 1px solid var(--line);
+    background: rgba(250, 250, 252, 0.92);
+  }
+  .dots { display: flex; gap: 7px; }
+  .dots i { width: 11px; height: 11px; border-radius: 50%; display: block; }
+  .dots i:nth-child(1) { background: #ff5f57; }
+  .dots i:nth-child(2) { background: #febc2e; }
+  .dots i:nth-child(3) { background: #28c840; }
+  body.standalone .dots { display: none; }
+  .tb-title { font-size: 12px; font-weight: 600; color: var(--dim); letter-spacing: 0.01em; }
+  .spacer { flex: 1; }
+  .tb-btn {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 9px; border-radius: 7px; font-size: 11.5px; color: var(--muted);
+    transition: background 120ms ease, color 120ms ease;
+  }
+  .tb-btn:hover { background: rgba(0, 0, 0, 0.06); color: var(--text); }
+
+  /* ---------- shell ---------- */
+  .wrap { flex: 1; min-height: 0; display: flex; }
+  .side {
+    flex: 0 0 226px; display: flex; flex-direction: column; min-height: 0;
+    background: rgba(246, 246, 248, 0.96); border-right: 1px solid var(--line);
+    padding: 14px 10px 10px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 14px; }
+  .logo {
+    width: 34px; height: 34px; border-radius: 10px; flex: 0 0 auto;
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(150deg, #6f6cf0, #4b48c9);
+    color: #fff; font-size: 17px;
+    box-shadow: 0 2px 6px rgba(72, 68, 200, 0.28);
+  }
+  .brand b { display: block; font-size: 13px; letter-spacing: -0.01em; }
+  .brand span { display: block; font-size: 10.5px; color: var(--muted); margin-top: 1px; }
+  nav { flex: 1; min-height: 0; overflow: auto; }
+  .nav {
+    display: flex; align-items: center; gap: 9px; width: 100%;
+    padding: 7px 9px; border-radius: 8px; font-size: 12.5px; color: var(--text-soft);
+    text-align: left; margin-bottom: 2px; transition: background 120ms ease;
+  }
+  .nav:hover { background: rgba(0, 0, 0, 0.045); }
+  .nav.on { background: #e7e7ea; color: var(--text); font-weight: 600; }
+  .nav svg { width: 15px; height: 15px; flex: 0 0 auto; stroke: currentColor; fill: none; stroke-width: 1.7; opacity: 0.8; }
+  .nav .n {
+    margin-left: auto; font-size: 10px; font-weight: 600; color: var(--dim);
+    background: rgba(0, 0, 0, 0.05); padding: 1px 6px; border-radius: 999px;
+  }
+  .nav.on .n { background: rgba(0, 0, 0, 0.08); color: var(--muted); }
+  .side-foot { flex: 0 0 auto; border-top: 1px solid var(--line); padding-top: 9px; margin-top: 8px; }
+  .linked {
+    display: flex; align-items: center; gap: 8px; margin: 0 4px 6px;
+    background: #ececee; border-radius: 9px; padding: 8px 10px;
+  }
+  .linked i { width: 7px; height: 7px; border-radius: 50%; background: #8e8e93; flex: 0 0 auto; }
+  .linked i.ok { background: #34c759; }
+  .linked i.warn { background: #ff9f0a; }
+  .linked b { display: block; font-size: 11.5px; font-weight: 600; }
+  .linked span { display: block; font-size: 10px; color: var(--muted); margin-top: 1px; }
+
+  /* ---------- main ---------- */
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--card); }
+  .content { flex: 1; min-height: 0; overflow: auto; padding: 24px 28px 28px; }
+  h1 { font-size: 23px; font-weight: 700; letter-spacing: -0.025em; margin: 0 0 3px; }
+  h2 { font-size: 14px; font-weight: 600; margin: 0 0 2px; letter-spacing: -0.01em; }
+  p.sub { font-size: 12.5px; color: var(--muted); margin: 0 0 20px; line-height: 1.5; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 15px 16px; margin-bottom: 12px;
+  }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .grow { flex: 1; min-width: 0; }
+  .rule { height: 1px; background: var(--line); margin: 16px 0; }
+
+  /* ---------- buttons ---------- */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 7px 14px; border-radius: 9px; font-size: 12.5px; font-weight: 500;
+    background: #efeff1; color: var(--text-soft); white-space: nowrap;
+    transition: background 120ms ease, opacity 120ms ease;
+  }
+  .btn:hover { background: #e6e6e9; }
+  .btn:disabled { opacity: 0.55; cursor: default; }
+  .btn.primary { background: var(--accent); color: #fff; box-shadow: 0 1px 2px rgba(72, 68, 200, 0.25); }
+  .btn.primary:hover { background: var(--accent-deep); }
+  .btn.ghost { background: transparent; border: 1px solid var(--line-strong); }
+  .btn.ghost:hover { background: rgba(0, 0, 0, 0.03); }
+  .btn.small { padding: 4px 10px; font-size: 11.5px; border-radius: 7px; }
+  .btn.wide { width: 100%; padding: 11px 14px; font-size: 13.5px; font-weight: 600; }
+
+  /* ---------- drop zone ---------- */
+  .dropzone {
+    border: 1.6px dashed #c7c7cc; border-radius: 16px; background: #fbfbfd;
+    padding: 26px 20px 22px; text-align: center; margin-bottom: 14px;
+    transition: border-color 130ms ease, background 130ms ease, transform 130ms ease;
+    cursor: pointer;
+  }
+  .dropzone:hover { border-color: #b6b6bd; background: #f8f8fb; }
+  .dropzone.over {
+    border-color: var(--accent); background: var(--accent-soft);
+    transform: scale(1.002);
+  }
+  .dz-icon {
+    width: 44px; height: 44px; margin: 0 auto 10px; border-radius: 13px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--accent-soft); color: var(--accent); font-size: 20px;
+    transition: background 130ms ease, color 130ms ease;
+  }
+  .dropzone.over .dz-icon { background: var(--accent); color: #fff; }
+  .dz-title { font-size: 14.5px; font-weight: 600; letter-spacing: -0.01em; }
+  .dz-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+  .dz-actions { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 12px; }
+  .dz-link { font-size: 11.5px; color: var(--accent); font-weight: 500; padding: 3px 5px; border-radius: 6px; }
+  .dz-link:hover { background: var(--accent-soft); }
+
+  /* ---------- banner ---------- */
+  .banner {
+    display: flex; align-items: center; gap: 10px; padding: 10px 13px;
+    background: linear-gradient(120deg, #f2f1ff, #f7f7fd);
+    border: 1px solid #dedcf9; border-radius: 11px; margin-bottom: 14px;
+  }
+  .banner .spark { font-size: 15px; }
+  .banner b { font-size: 12.5px; display: block; }
+  .banner span { font-size: 11px; color: var(--muted); display: block; margin-top: 1px; }
+
+  /* ---------- chips ---------- */
+  .chips { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px; }
+  .chip {
+    background: var(--card); border: 1px solid var(--line); border-radius: 11px;
+    padding: 10px 11px 9px; min-width: 0;
+  }
+  .chip .top { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--muted); }
+  .chip .n { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .chip .sz { font-size: 9.5px; color: var(--dim); margin-top: 1px; }
+
+  /* ---------- capacity ---------- */
+  .cap-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 11px; }
+  .cap-head .big { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+  .cap-head .note { font-size: 11px; color: var(--muted); }
+  .cap-head .right { margin-left: auto; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .bar { display: flex; gap: 2px; height: 10px; margin-bottom: 11px; }
+  .bar i { display: block; height: 100%; border-radius: 3px; min-width: 3px; }
+  .bar i:first-child { border-radius: 5px 3px 3px 5px; }
+  .bar i:last-child { border-radius: 3px 5px 5px 3px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--muted); }
+  .legend i { width: 7px; height: 7px; border-radius: 50%; display: block; }
+  .legend b { color: var(--text-soft); font-weight: 500; }
+
+  /* ---------- sync ---------- */
+  .sync-head { display: flex; align-items: center; gap: 12px; }
+  .sync-list { margin: 12px 0 0; border-top: 1px solid var(--line); }
+  .sync-row {
+    display: flex; align-items: center; gap: 8px; padding: 7px 2px;
+    border-bottom: 1px solid var(--line); font-size: 11.5px;
+  }
+  .sync-row:last-child { border-bottom: 0; padding-bottom: 0; }
+  .sync-row .name { flex: 0 0 120px; font-weight: 500; color: var(--text-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sync-row .note { flex: 1; min-width: 0; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; }
+  .state { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 600; color: var(--dim); }
+  .state i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .state.waiting { color: var(--dim); }
+  .state.syncing { color: var(--accent); }
+  .state.syncing i { animation: pulse 1s ease-in-out infinite; }
+  .state.done { color: var(--green); }
+  .state.error { color: var(--red); }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.25; } }
+
+  /* ---------- files ---------- */
+  .file-row {
+    display: flex; align-items: center; gap: 9px; padding: 7px 2px;
+    border-bottom: 1px solid var(--line); font-size: 12px;
+  }
+  .file-row:last-child { border-bottom: 0; }
+  .file-row .ico { width: 22px; text-align: center; font-size: 12px; flex: 0 0 auto; }
+  .file-row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file-row .cat { flex: 0 0 auto; font-size: 10px; color: var(--dim); }
+  .file-row .size { flex: 0 0 64px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 11px; }
+  .file-row .when { flex: 0 0 62px; text-align: right; color: var(--dim); font-size: 10px; }
+  .empty { padding: 16px 2px 10px; color: var(--dim); font-size: 12px; }
+
+  /* ---------- clouds ---------- */
+  .prov {
+    display: flex; align-items: center; gap: 10px; padding: 9px 2px;
+    border-bottom: 1px solid var(--line);
+  }
+  .prov:last-child { border-bottom: 0; }
+  .prov .dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; }
+  .prov .who { flex: 1 1 auto; min-width: 0; }
+  .prov .who b { font-size: 12.5px; font-weight: 600; display: block; }
+  .prov .who span { font-size: 10.5px; color: var(--dim); display: block; margin-top: 1px; }
+  .prov .usage { flex: 0 0 auto; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
+    border-radius: 999px; font-size: 10px; font-weight: 600; white-space: nowrap;
+  }
+  .badge.ok { background: var(--green-soft); color: var(--green); }
+  .badge.off { background: var(--amber-soft); color: var(--amber); }
+  .badge.web { background: #f2f2f4; color: var(--muted); }
+  .prov-actions { display: flex; gap: 6px; flex: 0 0 auto; }
+
+  /* ---------- setup ---------- */
+  .progress-head { display: flex; align-items: center; gap: 12px; }
+  .progress-head b { font-size: 13px; }
+  .progress-head span { font-size: 11px; color: var(--muted); display: block; margin-top: 1px; }
+  .progress-head .pct { margin-left: auto; font-size: 18px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .track { height: 7px; border-radius: 999px; background: #ececee; margin-top: 10px; overflow: hidden; }
+  .track i { display: block; height: 100%; border-radius: 999px; background: var(--accent); transition: width 300ms ease; }
+  .step { display: flex; align-items: flex-start; gap: 11px; }
+  .stepnum {
+    width: 24px; height: 24px; flex: 0 0 auto; border-radius: 50%;
+    background: var(--accent-soft); color: var(--accent-deep);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 700; margin-top: 1px;
+  }
+  .step.done .stepnum { background: var(--green-soft); color: var(--green); }
+  .step .grow p { font-size: 11.5px; color: var(--muted); margin: 3px 0 9px; line-height: 1.45; }
+  .step .acts { display: flex; gap: 7px; flex-wrap: wrap; }
+  .setup-row {
+    display: flex; align-items: center; gap: 9px; padding: 7px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .setup-row:last-child { border-bottom: 0; }
+  .setup-row .nm { flex: 1; min-width: 0; font-size: 12px; }
+  .setup-row .nm b { font-weight: 600; }
+  .setup-row .nm span { color: var(--dim); font-size: 10.5px; margin-left: 5px; }
+  .setup-row .acts { display: flex; gap: 6px; align-items: center; }
+
+  /* ---------- toast ---------- */
+  .toast {
+    position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%) translateY(8px);
+    background: rgba(28, 28, 30, 0.92); color: #fff; font-size: 11.5px;
+    padding: 7px 14px; border-radius: 999px; opacity: 0; pointer-events: none;
+    transition: opacity 160ms ease, transform 160ms ease; max-width: 80%;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+  }
+  .toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  .spin { display: inline-block; width: 11px; height: 11px; border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.35); border-top-color: #fff;
+    animation: rot 0.7s linear infinite; }
+  @keyframes rot { to { transform: rotate(360deg); } }
+
+  @media (max-width: 860px) {
+    .side { flex-basis: 190px; }
+    .chips { grid-template-columns: repeat(3, 1fr); }
+    .content { padding: 18px 18px 22px; }
+  }
+  @media (max-width: 660px) {
+    .side { display: none; }
+    .chips { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="titlebar">
+    <div class="dots"><i></i><i></i><i></i></div>
+    <div class="tb-title">Cloud Pool</div>
+    <div class="spacer"></div>
+    <button class="tb-btn" id="tbFolder" title="Open the pool folder in Finder">Open folder</button>
+    <button class="tb-btn" id="tbRefresh" title="Read the pool and linked clouds again">↻ Refresh</button>
+  </div>
+  <div class="wrap">
+    <aside class="side">
+      <div class="brand">
+        <div class="logo">☁</div>
+        <div><b>Cloud Pool</b><span id="brandSub">144 GB · 8 clouds</span></div>
+      </div>
+      <nav id="nav"></nav>
+      <div class="side-foot">
+        <div class="linked">
+          <i id="linkedDot"></i>
+          <div>
+            <b id="linkedLabel">0 of 8 linked</b>
+            <span id="linkedSub">Link a cloud to start</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+    <section class="main">
+      <div class="content" id="content"></div>
+    </section>
+  </div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<script src="/renderer/widgets/akra-widget-bridge.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var api = function (channel) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    return window.AKRAWidgetBridge.invoke.apply(window.AKRAWidgetBridge, [channel].concat(args));
+  };
+  var $ = function (id) { return document.getElementById(id); };
+
+  if (/standalone=1/.test(location.search)) document.body.classList.add('standalone');
+
+  var PROVIDER_COLORS = {
+    Blomp: '#6366f1',
+    TeraBox: '#0ea5e9',
+    Drime: '#f59e0b',
+    'Google Drive': '#10b981',
+    kDrive: '#ef4444',
+    Filen: '#8b5cf6',
+    Icedrive: '#14b8a6',
+    pCloud: '#f43f5e',
+  };
+  var CAT_ICON = { Photos: '🖼', Videos: '🎬', Docs: '📄', Archives: '🗜', Other: '📦' };
+  var CAT_ORDER = ['Photos', 'Videos', 'Docs', 'Archives', 'Other'];
+
+  var ICON = {
+    overview: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2.5"></rect><path d="M8 21h8"></path></svg>',
+    clouds: '<svg viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9z"></path></svg>',
+    setup: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1"></circle><path d="M12 3v2M12 19v2M4.5 4.5l1.5 1.5M18 18l1.5 1.5M3 12h2M19 12h2M4.5 19.5L6 18M18 6l1.5-1.5"></path></svg>',
+  };
+
+  var state = {
+    view: 'overview',
+    data: null,
+    loading: true,
+    syncing: false,
+    syncStatus: {},
+    syncNotes: {},
+    usage: {},
+    lastSync: 0,
+    busy: '',
+  };
+
+  /* ---------------- helpers ---------------- */
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = text;
+    return node;
+  }
+  function fmt(bytes) {
+    var value = Number(bytes) || 0;
+    if (value >= 1024 * 1024 * 1024) return (value / (1024 * 1024 * 1024)).toFixed(1) + ' GB';
+    if (value >= 1024 * 1024) return (value / (1024 * 1024)).toFixed(1) + ' MB';
+    if (value >= 1024) return Math.round(value / 1024) + ' KB';
+    return value + ' B';
+  }
+  function timeAgo(ms) {
+    if (!ms) return '';
+    var mins = Math.round((Date.now() - ms) / 60000);
+    if (mins < 1) return 'now';
+    if (mins < 60) return mins + 'm ago';
+    var hours = Math.round(mins / 60);
+    if (hours < 24) return hours + 'h ago';
+    return Math.round(hours / 24) + 'd ago';
+  }
+  function toast(text) {
+    var node = $('toast');
+    node.textContent = text;
+    node.classList.add('on');
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(function () { node.classList.remove('on'); }, 2200);
+  }
+  function providerOf(remote) {
+    var list = (state.data && state.data.providers) || [];
+    for (var i = 0; i < list.length; i += 1) {
+      if (list[i].remote && list[i].remote.toLowerCase() === String(remote).toLowerCase()) return list[i];
+    }
+    return null;
+  }
+  function linkedCount() {
+    return ((state.data && state.data.providers) || []).filter(function (p) { return p.linked; }).length;
+  }
+  function totalProviders() {
+    return ((state.data && state.data.providers) || []).length || 8;
+  }
+  function stepsDone() {
+    return (state.data && state.data.installed ? 1 : 0) + linkedCount();
+  }
+  function stepsTotal() { return totalProviders() + 1; }
+
+  /* ---------------- data ---------------- */
+  async function load(silent) {
+    if (!silent) state.loading = !state.data;
+    try {
+      var data = await api('cloudpool:overview');
+      if (data && data.ok === false) throw new Error(data.error || 'Could not read the pool');
+      state.data = data || state.data;
+    } catch (error) {
+      toast(error.message || 'Could not read the pool');
+    }
+    state.loading = false;
+    render();
+  }
+
+  async function addFiles(mode) {
+    if (state.busy) return;
+    try {
+      var result = await api('cloudpool:add-files', mode || 'files');
+      if (result && result.ok === false) throw new Error(result.error || 'Could not add files');
+      var count = (result && result.added && result.added.length) || 0;
+      if (count) toast('Added ' + count + ' file' + (count === 1 ? '' : 's') + ' to the pool');
+      if (result && result.stats && state.data) state.data.stats = result.stats;
+      await load(true);
+    } catch (error) {
+      toast(error.message || 'Could not add files');
+    }
+  }
+
+  async function addDropped(files) {
+    var list = Array.prototype.slice.call(files || []);
+    if (!list.length || state.busy) return;
+    var parentApi = null;
+    try {
+      parentApi = window.parent && window.parent !== window ? window.parent.electronAPI : window.electronAPI;
+    } catch (_) {
+      parentApi = null;
+    }
+    var served = false;
+
+    // Preferred: resolve real paths and let the main process copy them.
+    if (parentApi && typeof parentApi.getPathForFile === 'function') {
+      try {
+        var paths = [];
+        for (var i = 0; i < list.length; i += 1) {
+          var path = parentApi.getPathForFile(list[i]);
+          if (path) paths.push(path);
+        }
+        if (paths.length === list.length && paths.length) {
+          var result = await api('cloudpool:add-paths', paths);
+          if (result && result.ok === false) throw new Error(result.error || 'Could not add files');
+          if (result && result.stats && state.data) state.data.stats = result.stats;
+          toast('Added ' + paths.length + ' item' + (paths.length === 1 ? '' : 's') + ' to the pool');
+          served = true;
+        }
+      } catch (error) {
+        served = false;
+      }
+    }
+
+    // Fallback: stream the dropped file into the pool in chunks.
+    if (!served) {
+      try {
+        for (var f = 0; f < list.length; f += 1) {
+          var file = list[f];
+          if (file.size === 0) continue;
+          state.busy = 'Adding ' + file.name + '…';
+          renderBusy();
+          var begin = await api('cloudpool:drop-begin', { name: file.name, size: file.size });
+          if (begin && begin.ok === false) throw new Error(begin.error || 'Could not start the upload');
+          var chunkSize = 4 * 1024 * 1024;
+          for (var offset = 0; offset < file.size; offset += chunkSize) {
+            var slice = file.slice(offset, Math.min(file.size, offset + chunkSize));
+            var buffer = await slice.arrayBuffer();
+            await api('cloudpool:drop-chunk', begin.id, buffer);
+            var pct = Math.min(99, Math.round(((offset + buffer.byteLength) / file.size) * 100));
+            state.busy = 'Adding ' + file.name + ' — ' + pct + '%';
+            renderBusy();
+          }
+          var finished = await api('cloudpool:drop-finish', begin.id);
+          if (finished && finished.stats && state.data) state.data.stats = finished.stats;
+        }
+        toast('Files added to the pool');
+      } catch (error) {
+        toast(error.message || 'Could not add those files');
+      } finally {
+        state.busy = '';
+      }
+    }
+    await load(true);
+  }
+
+  async function syncAll() {
+    if (state.syncing) return;
+    var remotes = (state.data && state.data.remotes) || [];
+    if (!remotes.length) {
+      toast('Link a cloud first — Setup has the one-click flow');
+      setView('setup');
+      return;
+    }
+    if (!state.data.stats || !state.data.stats.files) {
+      toast('Drop a file into the pool first');
+      return;
+    }
+    state.syncing = true;
+    state.syncStatus = {};
+    state.syncNotes = {};
+    remotes.forEach(function (remote) { state.syncStatus[remote] = 'waiting'; });
+    renderSyncPanel();
+
+    var ok = 0;
+    var bad = 0;
+    for (var i = 0; i < remotes.length; i += 1) {
+      var remote = remotes[i];
+      state.syncStatus[remote] = 'syncing';
+      renderSyncPanel();
+      try {
+        var result = await api('cloudpool:sync-one', remote);
+        if (result && result.ok === false && !result.remote) throw new Error(result.error || 'Sync failed');
+        state.syncStatus[remote] = result.remote && result.ok === false ? 'error' : (result.ok ? 'done' : 'error');
+        if (result.notes && result.notes.length) state.syncNotes[remote] = result.notes[result.notes.length - 1];
+        if (result.stats && state.data) state.data.stats = result.stats;
+        if (state.syncStatus[remote] === 'done') ok += 1; else bad += 1;
+      } catch (error) {
+        state.syncStatus[remote] = 'error';
+        state.syncNotes[remote] = error.message || 'Sync failed';
+        bad += 1;
+      }
+      renderSyncPanel();
+    }
+    state.syncing = false;
+    state.lastSync = Date.now();
+    toast(bad ? ok + ' synced · ' + bad + ' had trouble' : 'Synced to ' + ok + ' cloud' + (ok === 1 ? '' : 's'));
+    render();
+  }
+
+  async function linkProvider(provider) {
+    try {
+      var result = await api('cloudpool:link', provider.key, provider.name, provider.backend || '');
+      if (result && result.ok === false) throw new Error(result.error || 'Could not open Terminal');
+      if (result && result.webOnly) toast(result.message || 'That cloud links through the web');
+      else toast('Terminal opened — finish the sign-in, then press Refresh');
+    } catch (error) {
+      toast(error.message || 'Could not link that cloud');
+    }
+  }
+
+  async function openSite(url) {
+    try { await api('cloudpool:open-site', url); } catch (_) {}
+  }
+
+  async function openFolder() {
+    try { await api('cloudpool:open'); } catch (error) { toast('Could not open the folder'); }
+  }
+
+  async function loadUsage() {
+    var list = (state.data && state.data.providers) || [];
+    for (var i = 0; i < list.length; i += 1) {
+      var provider = list[i];
+      if (!provider.linked || !provider.remote) continue;
+      try {
+        var usage = await api('cloudpool:usage', provider.remote);
+        if (usage && usage.total) {
+          state.usage[provider.remote] = usage;
+          paintUsage(provider.remote);
+        }
+      } catch (_) {}
+    }
+  }
+  function paintUsage(remote) {
+    var node = document.getElementById('usage-' + remote);
+    var usage = state.usage[remote];
+    if (!node || !usage) return;
+    node.textContent = [usage.used, usage.total].filter(Boolean).join(' of ');
+  }
+
+  /* ---------------- views ---------------- */
+  function setView(view) {
+    state.view = view;
+    render();
+    if (view === 'clouds') loadUsage();
+  }
+
+  function buildNav() {
+    var items = [
+      { id: 'overview', label: 'Drop & Sync', icon: 'overview' },
+      { id: 'clouds', label: 'Clouds', icon: 'clouds', count: linkedCount() + '/' + totalProviders() },
+      { id: 'setup', label: 'Set Up', icon: 'setup', count: stepsDone() + '/' + stepsTotal() },
+    ];
+    var nav = $('nav');
+    nav.textContent = '';
+    items.forEach(function (item) {
+      var button = el('button', 'nav' + (state.view === item.id ? ' on' : ''));
+      button.innerHTML = ICON[item.icon] + '<span>' + item.label + '</span>';
+      if (item.count) button.append(el('span', 'n', item.count));
+      button.addEventListener('click', function () { setView(item.id); });
+      nav.append(button);
+    });
+    var linked = linkedCount();
+    var dot = $('linkedDot');
+    dot.className = linked === totalProviders() ? 'ok' : linked ? 'warn' : '';
+    $('linkedLabel').textContent = linked + ' of ' + totalProviders() + ' linked';
+    $('linkedSub').textContent = linked === totalProviders()
+      ? 'Every cloud is wired up'
+      : linked ? 'Some clouds still to link' : 'Link a cloud to start';
+    $('brandSub').textContent = (state.data ? state.data.totalGb || 144 : 144) + ' GB · ' + totalProviders() + ' clouds';
+  }
+
+  function render() {
+    buildNav();
+    var content = $('content');
+    var scroll = content.scrollTop;
+    content.textContent = '';
+    content.scrollTop = scroll;
+    if (state.loading) {
+      content.append(el('div', 'empty', 'Reading your pool…'));
+      return;
+    }
+    if (state.view === 'clouds') content.append(viewClouds());
+    else if (state.view === 'setup') content.append(viewSetup());
+    else content.append(viewOverview());
+  }
+  function renderBusy() {
+    var node = document.getElementById('busyNote');
+    if (node) node.textContent = state.busy;
+  }
+  function renderSyncPanel() {
+    var list = document.getElementById('syncRows');
+    if (list) {
+      list.textContent = '';
+      list.append.apply(list, syncRowNodes());
+    }
+    var button = document.getElementById('syncBtn');
+    if (button) {
+      button.disabled = state.syncing;
+      button.innerHTML = state.syncing ? '<span class="spin"></span> Syncing…' : '↑  Sync to all clouds';
+    }
+  }
+
+  function syncRowNodes() {
+    var remotes = (state.data && state.data.remotes) || [];
+    return remotes.map(function (remote) {
+      var provider = providerOf(remote);
+      var status = state.syncStatus[remote] || '';
+      var row = el('div', 'sync-row');
+      row.append(el('span', 'name', provider ? provider.name : remote));
+      row.append(el('span', 'note', state.syncNotes[remote] || (status === 'syncing' ? 'Uploading…' : '')));
+      var kind = status === 'done' ? 'done' : status === 'error' ? 'error' : status === 'syncing' ? 'syncing' : 'waiting';
+      var label = kind === 'done' ? 'Synced' : kind === 'error' ? 'Trouble' : kind === 'syncing' ? 'Syncing' : 'Waiting';
+      var stateNode = el('span', 'state ' + kind);
+      stateNode.append(el('i'), document.createTextNode(label));
+      row.append(stateNode);
+      return row;
+    });
+  }
+
+  function viewOverview() {
+    var box = document.createDocumentFragment();
+    var data = state.data || { stats: { counts: {}, files: 0, bytes: 0, recent: [] }, providers: [], remotes: [] };
+    var stats = data.stats || { counts: {}, files: 0, bytes: 0, recent: [] };
+
+    var head = el('div', 'row');
+    var headText = el('div', 'grow');
+    headText.append(el('h1', '', 'Your pool'));
+    headText.append(el('p', 'sub', 'Drop files anywhere — they get sorted by type, then copied to every cloud you link.'));
+    head.append(headText);
+    box.append(head);
+
+    // setup nudge
+    if (!data.installed || linkedCount() === 0) {
+      var banner = el('div', 'banner');
+      banner.append(el('span', 'spark', '✨'));
+      var bannerText = el('div', 'grow');
+      bannerText.append(el('b', '', data.installed ? 'Link your first cloud — two minutes' : 'Finish setup to turn on syncing'));
+      bannerText.append(el('span', '', data.installed
+        ? 'Free accounts, one sign-in each. The setup screen walks through it.'
+        : 'Install the pool and link your clouds. One button does both.'));
+      banner.append(bannerText);
+      var setupBtn = el('button', 'btn primary small', 'Set up →');
+      setupBtn.addEventListener('click', function () { setView('setup'); });
+      banner.append(setupBtn);
+      box.append(banner);
+    }
+
+    // drop zone
+    var zone = el('div', 'dropzone');
+    zone.id = 'drop';
+    var icon = el('div', 'dz-icon');
+    icon.textContent = '↓';
+    zone.append(icon);
+    zone.append(el('div', 'dz-title', 'Drop files or folders here'));
+    zone.append(el('div', 'dz-sub', 'They are sorted into Photos, Videos, Docs, Archives and Other'));
+    var actions = el('div', 'dz-actions');
+    var browse = el('button', 'btn small', 'Browse files…');
+    browse.addEventListener('click', function (event) { event.stopPropagation(); addFiles('files'); });
+    var folder = el('button', 'btn small ghost', 'Add a folder');
+    folder.addEventListener('click', function (event) { event.stopPropagation(); addFiles('folder'); });
+    actions.append(browse, folder);
+    zone.append(actions);
+    var busyNote = el('div', 'dz-sub');
+    busyNote.id = 'busyNote';
+    busyNote.style.marginTop = '8px';
+    busyNote.style.color = 'var(--accent)';
+    busyNote.textContent = state.busy;
+    zone.append(busyNote);
+    zone.addEventListener('click', function () { addFiles('files'); });
+    box.append(zone);
+
+    function wireZone(dz) {
+      ['dragenter', 'dragover'].forEach(function (name) {
+        dz.addEventListener(name, function (event) {
+          event.preventDefault();
+          event.stopPropagation();
+          dz.classList.add('over');
+        });
+      });
+      ['dragleave', 'dragend'].forEach(function (name) {
+        dz.addEventListener(name, function (event) {
+          event.preventDefault();
+          dz.classList.remove('over');
+        });
+      });
+      dz.addEventListener('drop', function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        dz.classList.remove('over');
+        addDropped(event.dataTransfer.files);
+      });
+    }
+    wireZone(zone);
+
+    // chips
+    var chips = el('div', 'chips');
+    CAT_ORDER.forEach(function (category) {
+      var chip = el('div', 'chip');
+      var top = el('div', 'top');
+      top.append(el('span', '', CAT_ICON[category]), el('span', '', category));
+      chip.append(top);
+      chip.append(el('div', 'n', String((stats.counts && stats.counts[category]) || 0)));
+      chip.append(el('div', 'sz', category === 'Other' ? 'everything else' : 'sorted for you'));
+      chips.append(chip);
+    });
+    box.append(chips);
+
+    // capacity
+    var cap = el('div', 'card');
+    var capHead = el('div', 'cap-head');
+    capHead.append(el('span', 'big', String(data.totalGb || 144) + ' GB'));
+    capHead.append(el('span', 'note', 'pool across ' + totalProviders() + ' clouds'));
+    capHead.append(el('span', 'right', stats.files + ' file' + (stats.files === 1 ? '' : 's') + ' · ' + fmt(stats.bytes)));
+    cap.append(capHead);
+    var bar = el('div', 'bar');
+    (data.providers || []).forEach(function (provider) {
+      var segment = el('i');
+      segment.style.width = ((provider.gb / (data.totalGb || 144)) * 100) + '%';
+      segment.style.background = PROVIDER_COLORS[provider.name] || '#8e8e93';
+      segment.style.opacity = provider.linked ? '1' : '0.28';
+      segment.title = provider.name + ' · ' + provider.gb + ' GB' + (provider.linked ? '' : ' (not linked)');
+      bar.append(segment);
+    });
+    cap.append(bar);
+    var legend = el('div', 'legend');
+    (data.providers || []).forEach(function (provider) {
+      var item = el('span');
+      var dot = el('i');
+      dot.style.background = PROVIDER_COLORS[provider.name] || '#8e8e93';
+      dot.style.opacity = provider.linked ? '1' : '0.35';
+      item.append(dot);
+      item.append(el('b', '', provider.name));
+      item.append(document.createTextNode(provider.gb + ' GB'));
+      legend.append(item);
+    });
+    cap.append(legend);
+    box.append(cap);
+
+    // sync card
+    var sync = el('div', 'card');
+    var syncHead = el('div', 'sync-head');
+    var syncText = el('div', 'grow');
+    syncText.append(el('h2', '', 'Send the pool everywhere'));
+    syncText.append(el('p', 'sub', state.lastSync
+      ? 'Last run ' + timeAgo(state.lastSync) + '. Copies into <cloud>:/CloudPool.'
+      : 'Copies into a CloudPool folder on every linked cloud. Nothing is ever deleted.'));
+    syncText.lastChild.style.margin = '4px 0 0';
+    syncHead.append(syncText);
+    var connected = (data.remotes || []).length;
+    var syncBtn = el('button', 'btn' + (connected ? ' primary' : ' ghost'));
+    syncBtn.id = 'syncBtn';
+    syncBtn.disabled = state.syncing;
+    syncBtn.innerHTML = state.syncing ? '<span class="spin"></span> Syncing…' : '↑  Sync to all clouds';
+    syncBtn.addEventListener('click', syncAll);
+    syncHead.append(syncBtn);
+    sync.append(syncHead);
+    if (connected) {
+      var list = el('div', 'sync-list');
+      list.id = 'syncRows';
+      list.append.apply(list, syncRowNodes());
+      sync.append(list);
+    } else {
+      var hint = el('div', 'empty');
+      hint.textContent = 'No clouds linked yet. The Setup screen links them with one sign-in each.';
+      sync.append(hint);
+    }
+    box.append(sync);
+
+    // recent files
+    var files = el('div', 'card');
+    var filesHead = el('div', 'row');
+    filesHead.append(el('h2', 'grow', 'In the pool'));
+    var openBtn = el('button', 'btn small ghost', 'Open folder');
+    openBtn.addEventListener('click', openFolder);
+    filesHead.append(openBtn);
+    files.append(filesHead);
+    var recent = stats.recent || [];
+    if (!recent.length) {
+      files.append(el('div', 'empty', 'Empty for now — drop something above.'));
+    } else {
+      recent.forEach(function (file) {
+        var row = el('div', 'file-row');
+        row.append(el('span', 'ico', CAT_ICON[file.category] || '📦'));
+        row.append(el('span', 'name', file.name));
+        row.append(el('span', 'cat', file.category));
+        row.append(el('span', 'size', fmt(file.bytes)));
+        row.append(el('span', 'when', timeAgo(file.modified)));
+        files.append(row);
+      });
+    }
+    box.append(files);
+    return box;
+  }
+
+  function viewClouds() {
+    var box = document.createDocumentFragment();
+    var data = state.data || { providers: [], remotes: [] };
+    var head = el('div', 'row');
+    var headText = el('div', 'grow');
+    headText.append(el('h1', '', 'Clouds'));
+    headText.append(el('p', 'sub', 'One free account per cloud. Link copies the sign-in into rclone; the app never sees a password.'));
+    head.append(headText);
+    var refresh = el('button', 'btn small ghost', '↻ Refresh');
+    refresh.addEventListener('click', function () { load(true); toast('Checked linked clouds'); });
+    head.append(refresh);
+    box.append(head);
+
+    var card = el('div', 'card');
+    (data.providers || []).forEach(function (provider) {
+      var row = el('div', 'prov');
+      var dot = el('span', 'dot');
+      dot.style.background = PROVIDER_COLORS[provider.name] || '#8e8e93';
+      row.append(dot);
+      var who = el('div', 'who');
+      who.append(el('b', '', provider.name));
+      var sub = provider.linked ? 'linked as ' + provider.remote + ':' : provider.gb + ' GB plan · not linked';
+      who.append(el('span', '', sub));
+      row.append(who);
+      var usage = el('span', 'usage');
+      usage.id = 'usage-' + (provider.remote || provider.key);
+      if (provider.linked) row.append(usage);
+      var badge = el('span', 'badge ' + (provider.linked ? 'ok' : provider.backend ? 'off' : 'web'),
+        provider.linked ? '✓ linked' : provider.backend ? 'not linked' : 'web only');
+      row.append(badge);
+      var acts = el('div', 'prov-actions');
+      var open = el('button', 'btn small ghost', 'Open ↗');
+      open.addEventListener('click', function () { openSite(provider.url); });
+      acts.append(open);
+      if (provider.backend) {
+        var link = el('button', 'btn small', provider.linked ? 'Re-link' : 'Link');
+        link.addEventListener('click', function () { linkProvider(provider); });
+        acts.append(link);
+      }
+      row.append(acts);
+      card.append(row);
+      if (provider.linked && provider.remote) {
+        setTimeout(function () { paintUsage(provider.remote); }, 0);
+      }
+    });
+    box.append(card);
+
+    var tools = el('div', 'card');
+    tools.append(el('h2', '', 'More control'));
+    tools.append(el('p', 'sub', 'rclone does the talking. This opens a terminal with the exact commands filled in.'));
+    var toolRow = el('div', 'row');
+    var cfg = el('button', 'btn', '⌨  Open rclone config');
+    cfg.addEventListener('click', async function () {
+      try { await api('cloudpool:rclone-config'); toast('Terminal opened with rclone config'); }
+      catch (error) { toast('Could not open Terminal'); }
+    });
+    var docs = el('button', 'btn ghost', 'rclone docs ↗');
+    docs.addEventListener('click', function () { api('cloudpool:open-docs').catch(function () {}); });
+    toolRow.append(cfg, docs);
+    tools.append(toolRow);
+    box.append(tools);
+
+    var note = el('p', 'sub');
+    note.textContent = 'TeraBox and Icedrive have no official rclone backend yet — they open on the web instead. Blomp, Drime, Google Drive, kDrive, Filen and pCloud link directly.';
+    box.append(note);
+    return box;
+  }
+
+  function viewSetup() {
+    var box = document.createDocumentFragment();
+    var data = state.data || { installed: false, providers: [] };
+    var head = el('div', 'row');
+    var headText = el('div', 'grow');
+    headText.append(el('h1', '', 'Set up'));
+    headText.append(el('p', 'sub', 'Two minutes, once. Then Cloud Pool keeps itself in sync.'));
+    head.append(headText);
+    box.append(head);
+
+    // progress
+    var done = stepsDone();
+    var total = stepsTotal();
+    var progress = el('div', 'card');
+    var pHead = el('div', 'progress-head');
+    var pText = el('div', 'grow');
+    pText.append(el('b', '', done === total ? '✓ Everything is wired up' : 'Getting things ready'));
+    pText.append(el('span', '', done === total
+      ? 'Drop a file and press Sync — you are done.'
+      : (total - done) + ' step' + (total - done === 1 ? '' : 's') + ' to go. Start with step 1.'));
+    pHead.append(pText);
+    pHead.append(el('span', 'pct', Math.round((done / total) * 100) + '%'));
+    progress.append(pHead);
+    var track = el('div', 'track');
+    var fill = el('i');
+    fill.style.width = Math.round((done / total) * 100) + '%';
+    track.append(fill);
+    progress.append(track);
+    box.append(progress);
+
+    // one click
+    var quick = el('div', 'card');
+    var qHead = el('div', 'row');
+    var qSpark = el('span', '', '⚡');
+    qSpark.style.fontSize = '20px';
+    qSpark.style.flex = '0 0 auto';
+    qHead.append(qSpark);
+    var qText = el('div', 'grow');
+    qText.append(el('h2', '', 'One-click setup'));
+    qText.append(el('p', 'sub', 'Installs the pool, then opens rclone so you can sign in to each cloud — all in one Terminal window.'));
+    qText.lastChild.style.margin = '4px 0 9px';
+    var qRow = el('div', 'row');
+    var oneClick = el('button', 'btn primary', '▶  Run one-click setup');
+    oneClick.addEventListener('click', async function () {
+      try { await api('cloudpool:one-click'); toast('Terminal opened — follow the prompts there'); }
+      catch (error) { toast(error.message || 'Could not open Terminal'); }
+    });
+    qRow.append(oneClick);
+    qText.append(qRow);
+    qHead.append(qText);
+    quick.append(qHead);
+    box.append(quick);
+
+    // step 1
+    var step1 = el('div', 'card');
+    var s1 = el('div', 'step' + (data.installed ? ' done' : ''));
+    s1.append(el('span', 'stepnum', data.installed ? '✓' : '1'));
+    var s1Body = el('div', 'grow');
+    s1Body.append(el('h2', '', 'Install the pool'));
+    s1Body.append(el('p', '', data.installed
+      ? 'Installed — the sync script is ready.'
+      : 'Creates ~/CloudPool and the sync helper. Needs rclone; the installer sets it up.'));
+    var s1Acts = el('div', 'acts');
+    var install = el('button', 'btn primary small', 'Run installer');
+    install.addEventListener('click', async function () {
+      try {
+        var result = await api('cloudpool:install');
+        if (result && result.command) {
+          await navigator.clipboard.writeText(result.command).catch(function () {});
+          toast('Installer not found — the command was copied');
+        } else toast('Terminal opened — installing the pool');
+      } catch (error) { toast(error.message || 'Could not start the installer'); }
+    });
+    s1Acts.append(install);
+    var docsBtn = el('button', 'btn small ghost', 'rclone docs ↗');
+    docsBtn.addEventListener('click', function () { api('cloudpool:open-docs').catch(function () {}); });
+    s1Acts.append(docsBtn);
+    s1Body.append(s1Acts);
+    s1.append(s1Body);
+    step1.append(s1);
+    box.append(step1);
+
+    // step 2
+    var step2 = el('div', 'card');
+    var s2 = el('div', 'step' + (linkedCount() === totalProviders() ? ' done' : ''));
+    s2.append(el('span', 'stepnum', linkedCount() === totalProviders() ? '✓' : '2'));
+    var s2Body = el('div', 'grow');
+    s2Body.append(el('h2', '', 'Link your clouds · ' + linkedCount() + ' of ' + totalProviders()));
+    s2Body.append(el('p', '', 'Open the site, create the free account, then hit Link. rclone opens a browser sign-in.'));
+    var provList = el('div', '');
+    (data.providers || []).forEach(function (provider) {
+      var row = el('div', 'setup-row');
+      var dot = el('span', 'dot');
+      dot.style.width = '8px';
+      dot.style.height = '8px';
+      dot.style.borderRadius = '50%';
+      dot.style.display = 'inline-block';
+      dot.style.background = PROVIDER_COLORS[provider.name] || '#8e8e93';
+      dot.style.flex = '0 0 auto';
+      row.append(dot);
+      var nm = el('div', 'nm');
+      nm.append(el('b', '', provider.name));
+      nm.append(el('span', '', provider.gb + ' GB'));
+      row.append(nm);
+      row.append(el('span', 'badge ' + (provider.linked ? 'ok' : provider.backend ? 'off' : 'web'),
+        provider.linked ? '✓ linked' : provider.backend ? 'not linked' : 'web only'));
+      var acts = el('div', 'acts');
+      var open = el('button', 'btn small ghost', 'Open ↗');
+      open.addEventListener('click', function () { openSite(provider.url); });
+      acts.append(open);
+      if (provider.backend) {
+        var link = el('button', 'btn small', provider.linked ? 'Re-link' : 'Link');
+        link.addEventListener('click', function () { linkProvider(provider); });
+        acts.append(link);
+      }
+      row.append(acts);
+      provList.append(row);
+    });
+    s2Body.append(provList);
+    var s2Acts = el('div', 'acts');
+    s2Acts.style.marginTop = '10px';
+    var refreshLink = el('button', 'btn small ghost', '↻ Refresh linked status');
+    refreshLink.addEventListener('click', function () { load(true); toast('Checked linked clouds'); });
+    s2Acts.append(refreshLink);
+    var cfgBtn = el('button', 'btn small ghost', '⌨ Open rclone config');
+    cfgBtn.addEventListener('click', async function () {
+      try { await api('cloudpool:rclone-config'); toast('Terminal opened'); } catch (_) {}
+    });
+    s2Acts.append(cfgBtn);
+    s2Body.append(s2Acts);
+    s2.append(s2Body);
+    step2.append(s2);
+    box.append(step2);
+
+    // step 3
+    var step3 = el('div', 'card');
+    var s3 = el('div', 'step');
+    s3.append(el('span', 'stepnum', '3'));
+    var s3Body = el('div', 'grow');
+    s3Body.append(el('h2', '', 'Drop a file & sync'));
+    s3Body.append(el('p', '', 'That is the whole flow. Drop on the first screen, press Sync, and every linked cloud gets a CloudPool folder with your files.'));
+    var s3Acts = el('div', 'acts');
+    var go = el('button', 'btn primary small', 'Go to Drop & Sync →');
+    go.addEventListener('click', function () { setView('overview'); });
+    s3Acts.append(go);
+    s3Body.append(s3Acts);
+    s3.append(s3Body);
+    step3.append(s3);
+    box.append(step3);
+    return box;
+  }
+
+  /* ---------------- wire frame ---------------- */
+  function wireFrame() {
+    $('tbRefresh').addEventListener('click', function () { load(); toast('Refreshed'); });
+    $('tbFolder').addEventListener('click', openFolder);
+    document.addEventListener('dragover', function (event) { event.preventDefault(); });
+    document.addEventListener('drop', function (event) {
+      var zone = event.target && event.target.closest ? event.target.closest('.dropzone') : null;
+      if (zone) return; // handled by the dropzone
+      event.preventDefault();
+      addDropped(event.dataTransfer.files);
+    });
+  }
+
+  wireFrame();
+  render();
+  load();
+  try { parent.postMessage({ type: 'argon-widget:ready', title: 'Cloud Pool' }, '*'); } catch (_) {}
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FreeLLMAPI</title>
+<style>
+  :root {
+    --bg: #fafafa;
+    --panel: #ffffff;
+    --line: rgba(24, 24, 27, 0.09);
+    --line-strong: rgba(24, 24, 27, 0.14);
+    --text: #18181b;
+    --muted: #71717a;
+    --soft: #f4f4f5;
+    --accent: #2563eb;
+    --ok: #16a34a;
+    --bad: #dc2626;
+    --radius: 22px;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "DM Sans", "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    overflow: hidden;
+  }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  #app { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 11px;
+    margin: 10px 10px 0;
+    border-radius: var(--radius);
+    background: rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(18px) saturate(1.2);
+    border: 1px solid var(--line);
+    box-shadow: 0 8px 24px rgba(24, 24, 27, 0.05);
+    flex: 0 0 auto;
+  }
+  .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .brand .mark {
+    width: 30px; height: 30px; border-radius: 11px;
+    display: flex; align-items: center; justify-content: center;
+    background: #18181b; color: #fff; font-weight: 700; font-size: 12px;
+    letter-spacing: -0.02em;
+  }
+  .brand h1 { font-size: 13.5px; margin: 0; letter-spacing: -0.01em; }
+  .brand p { margin: 1px 0 0; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  .status {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 9px; border-radius: 999px;
+    background: var(--soft); color: var(--muted);
+    font-size: 11px; font-weight: 500; white-space: nowrap;
+  }
+  .status i { width: 7px; height: 7px; border-radius: 50%; background: #a1a1aa; display: block; }
+  .status.on { background: rgba(22, 163, 74, 0.1); color: #15803d; }
+  .status.on i { background: var(--ok); }
+  .status.off { background: rgba(220, 38, 38, 0.08); color: #b91c1c; }
+  .status.off i { background: var(--bad); }
+
+  .spacer { flex: 1; }
+  .btn {
+    border: 1px solid var(--line);
+    background: #fff;
+    border-radius: 10px;
+    padding: 6px 10px;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: #3f3f46;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .btn:hover { background: var(--soft); }
+  .btn.primary { background: #18181b; border-color: #18181b; color: #fff; }
+  .btn.primary:hover { background: #27272a; }
+  .btn.icon { padding: 6px 8px; color: var(--muted); }
+
+  .addrbar {
+    display: flex; align-items: center; gap: 8px;
+    margin: 8px 10px 0; padding: 8px 10px;
+    border-radius: 14px; background: #fff; border: 1px solid var(--line);
+  }
+  .addrbar[hidden] { display: none; }
+  .addrbar label { font-size: 11px; color: var(--muted); }
+  .addrbar input {
+    flex: 1; min-width: 0;
+    border: 1px solid var(--line); border-radius: 9px;
+    padding: 6px 9px; font-size: 12px; background: var(--bg);
+  }
+  .addrbar input:focus { outline: none; border-color: var(--accent); background: #fff; }
+
+  .stage { position: relative; flex: 1; min-height: 0; display: flex; margin: 10px; border-radius: var(--radius); overflow: hidden; background: #fff; border: 1px solid var(--line); }
+  .stage iframe { flex: 1; width: 100%; height: 100%; border: 0; display: block; background: #fff; }
+  .stage iframe[hidden] { display: none; }
+
+  .empty {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; padding: 28px; text-align: center; background: var(--bg); color: var(--muted);
+  }
+  .empty[hidden] { display: none; }
+  .empty b { color: var(--text); font-size: 14px; }
+  .empty p { margin: 0; max-width: 380px; line-height: 1.55; font-size: 12px; }
+  .empty code { background: var(--soft); border-radius: 5px; padding: 1px 5px; font-size: 11px; color: #3f3f46; }
+  .empty .tiny { font-size: 11px; color: #a1a1aa; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top">
+    <div class="brand">
+      <div class="mark">FL</div>
+      <div>
+        <h1>FreeLLMAPI</h1>
+        <p id="addr">127.0.0.1:31415</p>
+      </div>
+    </div>
+    <span class="status" id="status"><i></i><span id="statusText">Checking…</span></span>
+    <div class="spacer"></div>
+    <button class="btn" id="reload" title="Load the dashboard again">Reload</button>
+    <button class="btn" id="open" title="Open the dashboard in your browser">Open</button>
+    <button class="btn icon" id="gear" title="Change the server address">⚙</button>
+  </div>
+
+  <div class="addrbar" id="addrbar" hidden>
+    <label for="input">Server</label>
+    <input id="input" spellcheck="false" autocomplete="off" placeholder="http://127.0.0.1:31415">
+    <button class="btn primary" id="connect">Connect</button>
+  </div>
+
+  <div class="stage">
+    <iframe id="frame" title="FreeLLMAPI dashboard" hidden></iframe>
+    <div class="empty" id="empty">
+      <b>FreeLLMAPI is not running</b>
+      <p>This card shows the FreeLLMAPI dashboard. Start the FreeLLMAPI app on this Mac, then press Retry.</p>
+      <p class="tiny">Desktop app: <code>http://127.0.0.1:31415</code> · Server install: <code>http://127.0.0.1:3001</code></p>
+      <button class="btn primary" id="retry">Retry</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var KEY = 'akra:freellmapi:v1';
+  var DEFAULT_ENDPOINT = 'http://127.0.0.1:31415';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var frame = $('frame');
+  var empty = $('empty');
+  var statusEl = $('status');
+  var statusText = $('statusText');
+  var addrEl = $('addr');
+  var addrBar = $('addrbar');
+  var input = $('input');
+  var endpoint = DEFAULT_ENDPOINT;
+
+  function post(type, payload) {
+    try { parent.postMessage(Object.assign({ type: type }, payload || {}), '*'); } catch (_) {}
+  }
+
+  function normalize(value) {
+    var raw = String(value || '').trim();
+    if (!raw) return '';
+    if (!/^https?:\/\//i.test(raw)) raw = 'http://' + raw.replace(/^\/+/, '');
+    try {
+      var url = new URL(raw);
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') return '';
+      return url.origin;
+    } catch (_) { return ''; }
+  }
+
+  function load() {
+    try {
+      var data = JSON.parse(localStorage.getItem(KEY) || '{}') || {};
+      var saved = normalize(data.endpoint);
+      if (saved) endpoint = saved;
+    } catch (_) {}
+  }
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify({ endpoint: endpoint })); } catch (_) {}
+  }
+
+  function paint() {
+    var label = endpoint.replace(/^https?:\/\//i, '');
+    addrEl.textContent = label;
+    input.value = endpoint;
+    post('argon-widget:set-state', { state: { endpoint: endpoint } });
+  }
+
+  function setStatus(kind, text) {
+    statusEl.classList.toggle('on', kind === 'on');
+    statusEl.classList.toggle('off', kind === 'off');
+    statusText.textContent = text;
+  }
+
+  function showFrame(on) {
+    frame.hidden = !on;
+    empty.hidden = on;
+  }
+
+  function connect() {
+    var base = endpoint;
+    setStatus('', 'Checking…');
+    var settled = false;
+    var done = function (ok) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (ok) {
+        setStatus('on', 'Connected');
+        showFrame(true);
+        if (frame.getAttribute('src') !== base + '/') frame.src = base + '/';
+        post('argon-widget:title', { title: 'FreeLLMAPI' });
+      } else {
+        setStatus('off', 'Not running');
+        showFrame(false);
+        frame.removeAttribute('src');
+      }
+    };
+    var timer = setTimeout(function () { done(false); }, 4000);
+    // no-cors: any HTTP answer means the server is up, and it needs no CORS
+    // headers from the FreeLLMAPI server.
+    fetch(base + '/api/auth/status', { mode: 'no-cors', cache: 'no-store' })
+      .then(function () { done(true); })
+      .catch(function () { done(false); });
+  }
+
+  function reload() {
+    frame.removeAttribute('src');
+    connect();
+  }
+
+  $('reload').addEventListener('click', reload);
+  $('retry').addEventListener('click', reload);
+  $('open').addEventListener('click', function () {
+    post('argon-widget:open', { url: endpoint + '/' });
+  });
+  $('gear').addEventListener('click', function () {
+    addrBar.hidden = !addrBar.hidden;
+    if (!addrBar.hidden) { input.value = endpoint; input.focus(); input.select(); }
+  });
+  $('connect').addEventListener('click', function () {
+    var next = normalize(input.value);
+    if (!next) { input.focus(); return; }
+    endpoint = next;
+    save();
+    paint();
+    addrBar.hidden = true;
+    reload();
+  });
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') $('connect').click();
+    if (e.key === 'Escape') addrBar.hidden = true;
+  });
+
+  window.addEventListener('message', function (e) {
+    var data = e.data || {};
+    if (data.type !== 'argon-widget:state' || !data.state) return;
+    var next = normalize(data.state.endpoint);
+    if (next && next !== endpoint) { endpoint = next; save(); paint(); reload(); }
+  });
+
+  load();
+  paint();
+  connect();
+  post('argon-widget:ready', { title: 'FreeLLMAPI' });
+})();
+</script>
+</body>
+</html>

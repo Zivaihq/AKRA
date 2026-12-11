@@ -2,20 +2,44 @@
   "version": 1,
   "updatedAt": "2026-12-06",
   "widgets": {
-    "calendar-tasks": {
-      "id": "calendar-tasks",
-      "name": "Calendar & Tasks",
+    "ai-image": {
+      "id": "ai-image",
+      "name": "AI Image Generation",
       "version": "1.0.0",
       "author": "AKRA",
-      "description": "Month/week/agenda view with Google Calendar sync, tasks and due dates",
-      "icon": "calendar",
-      "entry": "/renderer/widgets/calendar-tasks/index.html",
-      "defaultSize": { "w": 600, "h": 500 },
-      "lodCard": { "title": "Calendar & Tasks", "description": "Upcoming events and tasks", "icon": "calendar", "color": "blue" },
-      "permissions": ["network:calendar.google.com", "storage", "orbit:read", "orbit:write", "notifications"],
-      "stateSchema": { "view": "string", "calendars": "array", "tasks": "array" },
-      "mcpTools": ["calendar_list", "calendar_create_event", "tasks_create", "tasks_update"],
-      "category": "productivity"
+      "description": "Prompt box, provider interface (OpenAI Images / Replicate / local), history grid, Save to Orbit, Use as reference. Keys from the vault.",
+      "icon": "image",
+      "entry": "/renderer/widgets/ai-image/index.html",
+      "defaultSize": {
+        "w": 600,
+        "h": 500
+      },
+      "lodCard": {
+        "title": "AI Image",
+        "description": "Generate images from prompts",
+        "icon": "image",
+        "color": "emerald"
+      },
+      "permissions": [
+        "network:api.openai.com",
+        "network:api.replicate.com",
+        "storage",
+        "orbit:read",
+        "orbit:write"
+      ],
+      "stateSchema": {
+        "history": "array",
+        "provider": "string",
+        "model": "string",
+        "prompt": "string",
+        "settings": "object"
+      },
+      "mcpTools": [
+        "ai_image_generate",
+        "ai_image_save",
+        "ai_image_history"
+      ],
+      "category": "ai"
     },
     "akra-hub": {
       "id": "akra-hub",
@@ -25,12 +49,347 @@
       "description": "Mac cleaner, vault, ARGON AI chat, unified feed and unified inbox in one board widget",
       "icon": "layout",
       "entry": "/renderer/widgets/akra-hub/index.html",
-      "defaultSize": { "w": 900, "h": 620 },
-      "lodCard": { "title": "AKRA Hub", "description": "Cleaner, vault, AI, feed and inbox", "icon": "layout", "color": "blue" },
+      "defaultSize": {
+        "w": 900,
+        "h": 620
+      },
+      "lodCard": {
+        "title": "AKRA Hub",
+        "description": "Cleaner, vault, AI, feed and inbox",
+        "icon": "layout",
+        "color": "blue"
+      },
       "permissions": [],
-      "stateSchema": { "tab": "string", "feedFilter": "string" },
+      "stateSchema": {
+        "tab": "string",
+        "feedFilter": "string"
+      },
       "mcpTools": [],
       "category": "productivity"
+    },
+    "argon-ai": {
+      "id": "argon-ai",
+      "name": "ARGON AI",
+      "version": "1.0.0",
+      "author": "AKRA",
+      "description": "One chat surface over local and hosted model providers, with keys from the vault",
+      "icon": "message-square",
+      "entry": "/renderer/widgets/argon-ai/index.html",
+      "defaultSize": {
+        "w": 760,
+        "h": 640
+      },
+      "lodCard": {
+        "title": "ARGON AI",
+        "description": "Chat with any provider",
+        "icon": "message-square",
+        "color": "blue"
+      },
+      "permissions": [],
+      "stateSchema": {},
+      "mcpTools": [],
+      "category": "productivity"
+    },
+    "calendar-tasks": {
+      "id": "calendar-tasks",
+      "name": "Calendar & Tasks",
+      "version": "1.0.0",
+      "author": "AKRA",
+      "description": "Month/week/agenda view with Google Calendar sync, tasks with due dates, check-off, drag to reschedule",
+      "icon": "calendar",
+      "entry": "/renderer/widgets/calendar-tasks/index.html",
+      "defaultSize": {
+        "w": 600,
+        "h": 500
+      },
+      "lodCard": {
+        "title": "Calendar & Tasks",
+        "description": "Upcoming events and tasks",
+        "icon": "calendar",
+        "color": "blue"
+      },
+      "permissions": [
+        "network:calendar.google.com",
+        "network:oauth2.googleapis.com",
+        "storage",
+        "orbit:read",
+        "orbit:write",
+        "notifications"
+      ],
+      "stateSchema": {
+        "view": "string",
+        "currentDate": "string",
+        "calendars": "array",
+        "tasks": "array",
+        "syncToken": "string",
+        "settings": "object"
+      },
+      "mcpTools": [
+        "calendar_list",
+        "calendar_create_event",
+        "tasks_create",
+        "tasks_update"
+      ],
+      "category": "productivity"
+    },
+    "charts": {
+      "id": "charts",
+      "name": "Charts & Dashboard",
+      "version": "1.0.0",
+      "author": "AKRA",
+      "description": "Multi-panel charts with live updates - line, bar, area, pie, scatter, KPI tiles. Agent can feed data via charts_set_data.",
+      "icon": "bar-chart",
+      "entry": "/renderer/widgets/charts/index.html",
+      "defaultSize": {
+        "w": 800,
+        "h": 600
+      },
+      "lodCard": {
+        "title": "Charts",
+        "description": "Data visualization panels",
+        "icon": "bar-chart",
+        "color": "cyan"
+      },
+      "permissions": [
+        "storage",
+        "board:read"
+      ],
+      "stateSchema": {
+        "panels": "array",
+        "theme": "string",
+        "autoRefresh": "boolean"
+      },
+      "mcpTools": [
+        "charts_set_data",
+        "charts_add_panel",
+        "charts_remove_panel",
+        "charts_update_panel"
+      ],
+      "category": "analytics"
+    },
+    "chat-embed": {
+      "id": "chat-embed",
+      "name": "Chat Embed",
+      "version": "1.0.0",
+      "author": "AKRA",
+      "description": "Slack/Discord embed with persistent partitions so logins stick",
+      "icon": "message-square",
+      "entry": "/renderer/widgets/chat-embed/index.html",
+      "defaultSize": {
+        "w": 500,
+        "h": 600
+      },
+      "lodCard": {
+        "title": "Chat",
+        "description": "Team chat embed",
+        "icon": "message-square",
+        "color": "violet"
+      },
+      "permissions": [
+        "network:slack.com",
+        "network:discord.com",
+        "storage"
+      ],
+      "stateSchema": {
+        "workspace": "string",
+        "channel": "string",
+        "platform": "string"
+      },
+      "mcpTools": [],
+      "category": "communication"
+    },
+    "cloud-pool": {
+      "id": "cloud-pool",
+      "name": "Cloud Pool",
+      "version": "1.0.0",
+      "author": "AKRA",
+      "description": "Drop files once, keep them sorted, and sync them to every free cloud you link",
+      "icon": "cloud",
+      "entry": "/renderer/widgets/cloud-pool/index.html",
+      "defaultSize": {
+        "w": 1040,
+        "h": 700
+      },
+      "lodCard": {
+        "title": "Cloud Pool",
+        "description": "144 GB across your clouds",
+        "icon": "cloud",
+        "color": "blue"
+      },
+      "permissions": [
+        "storage"
+      ],
+      "stateSchema": {},
+      "mcpTools": [],
+      "category": "productivity"
+    },
+    "clove": {
+      "id": "clove",
+      "name": "Clove",
+      "version": "1.0.0",
+      "author": "AKRA",
+      "description": "Clove's Home and Skills screens, with the skills on this Mac",
+      "icon": "leaf",
+      "entry": "/renderer/widgets/clove/index.html",
+      "defaultSize": {
+        "w": 980,
+        "h": 700
+      },
+      "lodCard": {
+        "title": "Clove",
+        "description": "Agent skills on this Mac",
+        "icon": "leaf",
+        "color": "violet"
+      },
+      "permissions": [
+        "storage"
+      ],
+      "stateSchema": {},
+      "mcpTools": [],
+      "category": "developer"
+    },
+    "email-preview": {
+      "id": "email-preview",
+      "name": "Email Preview",
+      "version": "1.0.0",
+      "author": "AKRA",
+      "description": "Gmail inbox preview (read-only) with thread preview, unread count, OAuth with minimal scopes (gmail.readonly)",
+      "icon": "mail",
+      "entry": "/renderer/widgets/email-preview/index.html",
+      "defaultSize": {
+        "w": 500,
+        "h": 500
+      },
+      "lodCard": {
+        "title": "Email",
+        "description": "Inbox preview and unread count",
+        "icon": "mail",
+        "color": "red"
+      },
+      "permissions": [
+        "network:gmail.googleapis.com",
+        "network:oauth2.googleapis.com",
+        "storage",
+        "orbit:read"
+      ],
+      "stateSchema": {
+        "emails": "array",
+        "unreadCount": "number",
+        "syncToken": "string",
+        "selectedThread": "object"
+      },
+      "mcpTools": [
+        "email_list",
+        "email_get_thread",
+        "email_mark_read"
+      ],
+      "category": "communication"
+    },
+    "freellmapi": {
+      "id": "freellmapi",
+      "name": "FreeLLMAPI",
+      "version": "1.0.0",
+      "author": "AKRA",
+      "description": "The FreeLLMAPI router dashboard, embedded as a board card",
+      "icon": "zap",
+      "entry": "/renderer/widgets/freellmapi/index.html",
+      "defaultSize": {
+        "w": 980,
+        "h": 700
+      },
+      "lodCard": {
+        "title": "FreeLLMAPI",
+        "description": "Free models behind one endpoint",
+        "icon": "zap",
+        "color": "emerald"
+      },
+      "permissions": [
+        "network:127.0.0.1:31415",
+        "storage"
+      ],
+      "stateSchema": {
+        "endpoint": "string"
+      },
+      "mcpTools": [],
+      "category": "developer"
+    },
+    "kanban": {
+      "id": "kanban",
+      "name": "Kanban Board",
+      "version": "1.0.0",
+      "author": "AKRA",
+      "description": "Columns, cards, drag-drop, labels, due dates. Agent tools for creating and moving cards.",
+      "icon": "layout",
+      "entry": "/renderer/widgets/kanban/index.html",
+      "defaultSize": {
+        "w": 800,
+        "h": 500
+      },
+      "lodCard": {
+        "title": "Kanban",
+        "description": "Project board with cards",
+        "icon": "layout",
+        "color": "indigo"
+      },
+      "permissions": [
+        "storage",
+        "orbit:read",
+        "orbit:write"
+      ],
+      "stateSchema": {
+        "columns": "array",
+        "cards": "array"
+      },
+      "mcpTools": [
+        "kanban_create_card",
+        "kanban_move_card",
+        "kanban_create_column",
+        "kanban_update_card"
+      ],
+      "category": "productivity"
+    },
+    "live-data": {
+      "id": "live-data",
+      "name": "Live Data",
+      "version": "1.0.0",
+      "author": "AKRA",
+      "description": "Stocks, crypto prices, weather, and news with sparkline charts, refresh intervals, and offline caching",
+      "icon": "trending-up",
+      "entry": "/renderer/widgets/live-data/index.html",
+      "defaultSize": {
+        "w": 500,
+        "h": 400
+      },
+      "lodCard": {
+        "title": "Live Data",
+        "description": "Real-time market & weather data",
+        "icon": "trending-up",
+        "color": "green"
+      },
+      "permissions": [
+        "network:finnhub.io",
+        "network:api.coingecko.com",
+        "network:api.open-meteo.com",
+        "storage"
+      ],
+      "stateSchema": {
+        "symbols": "array",
+        "crypto": "array",
+        "weatherLocation": "string",
+        "newsFeeds": "array",
+        "refreshInterval": "number",
+        "lastUpdate": "string"
+      },
+      "mcpTools": [
+        "live_data_add_symbol",
+        "live_data_remove_symbol",
+        "live_data_add_crypto",
+        "live_data_remove_crypto",
+        "live_data_set_weather",
+        "live_data_add_feed",
+        "live_data_remove_feed"
+      ],
+      "category": "finance"
     },
     "mac-cleaner": {
       "id": "mac-cleaner",
@@ -40,8 +399,204 @@
       "description": "Scan known cache and log folders, see what each one frees, and remove only what you pick",
       "icon": "scissors",
       "entry": "/renderer/widgets/mac-cleaner/index.html",
-      "defaultSize": { "w": 640, "h": 520 },
-      "lodCard": { "title": "Mac Cleaner", "description": "Reclaim disk space safely", "icon": "scissors", "color": "blue" },
+      "defaultSize": {
+        "w": 640,
+        "h": 520
+      },
+      "lodCard": {
+        "title": "Mac Cleaner",
+        "description": "Reclaim disk space safely",
+        "icon": "scissors",
+        "color": "blue"
+      },
+      "permissions": [],
+      "stateSchema": {},
+      "mcpTools": [],
+      "category": "productivity"
+    },
+    "media-player": {
+      "id": "media-player",
+      "name": "Media Player",
+      "version": "1.0.0",
+      "author": "AKRA",
+      "description": "Local files from Orbit, mini-player controls, waveform, Now Playing; optional Spotify/Apple Music embed",
+      "icon": "music",
+      "entry": "/renderer/widgets/media-player/index.html",
+      "defaultSize": {
+        "w": 400,
+        "h": 300
+      },
+      "lodCard": {
+        "title": "Media Player",
+        "description": "Audio playback with waveform",
+        "icon": "music",
+        "color": "purple"
+      },
+      "permissions": [
+        "storage",
+        "orbit:read",
+        "network:api.spotify.com"
+      ],
+      "stateSchema": {
+        "playlist": "array",
+        "currentIndex": "number",
+        "volume": "number",
+        "source": "string",
+        "repeat": "boolean",
+        "shuffle": "boolean"
+      },
+      "mcpTools": [
+        "media_play",
+        "media_pause",
+        "media_next",
+        "media_prev",
+        "media_add_to_queue",
+        "media_set_volume"
+      ],
+      "category": "media"
+    },
+    "pdf-reader": {
+      "id": "pdf-reader",
+      "name": "PDF Reader",
+      "version": "1.0.0",
+      "author": "AKRA",
+      "description": "PDF.js with highlights, notes, ink annotations; annotations saved alongside Orbit item and exportable",
+      "icon": "file-text",
+      "entry": "/renderer/widgets/pdf-reader/index.html",
+      "defaultSize": {
+        "w": 700,
+        "h": 600
+      },
+      "lodCard": {
+        "title": "PDF Reader",
+        "description": "Annotate PDF documents",
+        "icon": "file-text",
+        "color": "orange"
+      },
+      "permissions": [
+        "storage",
+        "orbit:read",
+        "orbit:write"
+      ],
+      "stateSchema": {
+        "pdfUrl": "string",
+        "annotations": "array",
+        "viewport": "object",
+        "currentPage": "number"
+      },
+      "mcpTools": [
+        "pdf_open",
+        "pdf_add_annotation",
+        "pdf_get_annotations"
+      ],
+      "category": "productivity"
+    },
+    "puremac": {
+      "id": "puremac",
+      "name": "PureMac",
+      "version": "1.0.0",
+      "author": "AKRA",
+      "description": "PureMac's Overview and Scan results, with the disk and caches on this Mac",
+      "icon": "sparkles",
+      "entry": "/renderer/widgets/puremac/index.html",
+      "defaultSize": {
+        "w": 980,
+        "h": 700
+      },
+      "lodCard": {
+        "title": "PureMac",
+        "description": "Disk space and caches",
+        "icon": "sparkles",
+        "color": "emerald"
+      },
+      "permissions": [
+        "storage"
+      ],
+      "stateSchema": {},
+      "mcpTools": [],
+      "category": "developer"
+    },
+    "rowel": {
+      "id": "rowel",
+      "name": "Rowel",
+      "version": "1.0.0",
+      "author": "AKRA",
+      "description": "Rowel's lock screen, with the vault on this Mac",
+      "icon": "key",
+      "entry": "/renderer/widgets/rowel/index.html",
+      "defaultSize": {
+        "w": 760,
+        "h": 560
+      },
+      "lodCard": {
+        "title": "Rowel",
+        "description": "Locked vault on this Mac",
+        "icon": "key",
+        "color": "rose"
+      },
+      "permissions": [
+        "storage"
+      ],
+      "stateSchema": {},
+      "mcpTools": [],
+      "category": "developer"
+    },
+    "terminal-editor": {
+      "id": "terminal-editor",
+      "name": "Terminal + Editor",
+      "version": "1.0.0",
+      "author": "AKRA",
+      "description": "Monaco editor with language modes, themes, file open/save to sandboxed workspace; terminal via node-pty + xterm.js with explicit permission prompt",
+      "icon": "terminal",
+      "entry": "/renderer/widgets/terminal-editor/index.html",
+      "defaultSize": {
+        "w": 800,
+        "h": 600
+      },
+      "lodCard": {
+        "title": "Terminal + Editor",
+        "description": "Code editor and terminal",
+        "icon": "terminal",
+        "color": "amber"
+      },
+      "permissions": [
+        "storage",
+        "board:read",
+        "network:localhost"
+      ],
+      "stateSchema": {
+        "files": "object",
+        "activeFile": "string",
+        "theme": "string",
+        "terminalArmed": "boolean",
+        "workspacePath": "string"
+      },
+      "mcpTools": [
+        "terminal_exec",
+        "editor_open",
+        "editor_save",
+        "editor_list_files"
+      ],
+      "category": "developer"
+    },
+    "unified": {
+      "id": "unified",
+      "name": "Unified",
+      "version": "1.0.0",
+      "author": "AKRA",
+      "description": "Messages and feeds in one place, in the Relay style",
+      "icon": "inbox",
+      "entry": "/renderer/widgets/unified/index.html",
+      "defaultSize": {
+        "w": 900,
+        "h": 640
+      },
+      "lodCard": {
+        "title": "Unified",
+        "description": "Messages and feeds together",
+        "icon": "inbox",
+        "color": "blue"
+      },
       "permissions": [],
       "stateSchema": {},
       "mcpTools": [],
@@ -55,53 +610,16 @@
       "description": "Encrypted secrets with the macOS Keychain-backed safeStorage",
       "icon": "file-text",
       "entry": "/renderer/widgets/vault/index.html",
-      "defaultSize": { "w": 620, "h": 460 },
-      "lodCard": { "title": "Vault", "description": "Encrypted keys and secrets", "icon": "file-text", "color": "purple" },
-      "permissions": [],
-      "stateSchema": {},
-      "mcpTools": [],
-      "category": "productivity"
-    },
-    "argon-ai": {
-      "id": "argon-ai",
-      "name": "ARGON AI",
-      "version": "1.0.0",
-      "author": "AKRA",
-      "description": "One chat surface over local and hosted model providers, with keys from the vault",
-      "icon": "message-square",
-      "entry": "/renderer/widgets/argon-ai/index.html",
-      "defaultSize": { "w": 760, "h": 640 },
-      "lodCard": { "title": "ARGON AI", "description": "Chat with any provider", "icon": "message-square", "color": "blue" },
-      "permissions": [],
-      "stateSchema": {},
-      "mcpTools": [],
-      "category": "productivity"
-    },
-    "unified-feed": {
-      "id": "unified-feed",
-      "name": "Unified Feed",
-      "version": "1.0.0",
-      "author": "AKRA",
-      "description": "Articles, videos and social posts from your feeds in one timeline",
-      "icon": "trending-up",
-      "entry": "/renderer/widgets/unified-feed/index.html",
-      "defaultSize": { "w": 700, "h": 620 },
-      "lodCard": { "title": "Unified Feed", "description": "Every feed in one timeline", "icon": "trending-up", "color": "purple" },
-      "permissions": [],
-      "stateSchema": {},
-      "mcpTools": [],
-      "category": "research"
-    },
-    "unified-inbox": {
-      "id": "unified-inbox",
-      "name": "Unified Inbox",
-      "version": "1.0.0",
-      "author": "AKRA",
-      "description": "IMAP in and SMTP out for every account, with passwords held in the vault",
-      "icon": "mail",
-      "entry": "/renderer/widgets/unified-inbox/index.html",
-      "defaultSize": { "w": 780, "h": 660 },
-      "lodCard": { "title": "Unified Inbox", "description": "All accounts, one inbox", "icon": "mail", "color": "blue" },
+      "defaultSize": {
+        "w": 620,
+        "h": 460
+      },
+      "lodCard": {
+        "title": "Vault",
+        "description": "Encrypted keys and secrets",
+        "icon": "file-text",
+        "color": "purple"
+      },
       "permissions": [],
       "stateSchema": {},
       "mcpTools": [],
@@ -112,165 +630,73 @@
       "name": "Web Clipper",
       "version": "1.0.0",
       "author": "AKRA",
-      "description": "Clip URLs into Orbit with a clean reader mode",
+      "description": "Clip URLs into Orbit with reader mode, typography controls, dark mode, and Open original toggle",
       "icon": "scissors",
       "entry": "/renderer/widgets/web-clipper/index.html",
-      "defaultSize": { "w": 500, "h": 400 },
-      "lodCard": { "title": "Web Clipper", "description": "Save and read articles", "icon": "scissors", "color": "purple" },
-      "permissions": ["network:*", "storage", "orbit:read", "orbit:write", "clipboard"],
-      "stateSchema": { "clips": "array", "readerMode": "boolean" },
-      "mcpTools": ["clipper_clip", "clipper_get_reader"],
-      "category": "research"
-    },
-    "live-data": {
-      "id": "live-data",
-      "name": "Live Data",
-      "version": "1.0.0",
-      "author": "AKRA",
-      "description": "Stocks, crypto, weather and news with sparklines",
-      "icon": "trending-up",
-      "entry": "/renderer/widgets/live-data/index.html",
-      "defaultSize": { "w": 500, "h": 400 },
-      "lodCard": { "title": "Live Data", "description": "Real-time market & weather data", "icon": "trending-up", "color": "green" },
-      "permissions": ["network:finnhub.io", "network:api.coingecko.com", "network:api.open-meteo.com", "storage"],
-      "stateSchema": { "symbols": "array", "crypto": "array", "weatherLocation": "string" },
-      "mcpTools": ["live_data_add_symbol", "live_data_add_crypto", "live_data_set_weather", "live_data_add_feed"],
-      "category": "finance"
-    },
-    "terminal-editor": {
-      "id": "terminal-editor",
-      "name": "Terminal + Editor",
-      "version": "1.0.0",
-      "author": "AKRA",
-      "description": "Code editor and terminal in one panel",
-      "icon": "terminal",
-      "entry": "/renderer/widgets/terminal-editor/index.html",
-      "defaultSize": { "w": 800, "h": 600 },
-      "lodCard": { "title": "Terminal + Editor", "description": "Code editor and terminal", "icon": "terminal", "color": "amber" },
-      "permissions": ["storage", "board:read", "network:localhost"],
-      "stateSchema": { "files": "object", "activeFile": "string" },
-      "mcpTools": ["terminal_exec", "editor_open", "editor_save"],
-      "category": "developer"
+      "defaultSize": {
+        "w": 500,
+        "h": 400
+      },
+      "lodCard": {
+        "title": "Web Clipper",
+        "description": "Save and read articles",
+        "icon": "scissors",
+        "color": "purple"
+      },
+      "permissions": [
+        "network:*",
+        "storage",
+        "orbit:read",
+        "orbit:write",
+        "clipboard"
+      ],
+      "stateSchema": {
+        "clips": "array",
+        "readerMode": "boolean",
+        "fontSize": "number",
+        "theme": "string",
+        "currentClip": "object"
+      },
+      "mcpTools": [
+        "clipper_clip",
+        "clipper_get_reader",
+        "clipper_list"
+      ],
+      "category": "productivity"
     },
     "whiteboard": {
       "id": "whiteboard",
       "name": "Whiteboard",
       "version": "1.0.0",
       "author": "AKRA",
-      "description": "Infinite mini-whiteboard with pen, shapes, text and sticky notes",
+      "description": "Standalone infinite mini-whiteboard with pen, shapes, text, sticky notes, connectors, and layers",
       "icon": "pen-tool",
       "entry": "/renderer/widgets/whiteboard/index.html",
-      "defaultSize": { "w": 600, "h": 500 },
-      "lodCard": { "title": "Whiteboard", "description": "Sketch and diagram", "icon": "pen-tool", "color": "rose" },
-      "permissions": ["storage", "board:read"],
-      "stateSchema": { "strokes": "array", "notes": "array" },
+      "defaultSize": {
+        "w": 600,
+        "h": 500
+      },
+      "lodCard": {
+        "title": "Whiteboard",
+        "description": "Sketch and diagram",
+        "icon": "pen-tool",
+        "color": "rose"
+      },
+      "permissions": [
+        "storage",
+        "board:read"
+      ],
+      "stateSchema": {
+        "strokes": "array",
+        "shapes": "array",
+        "texts": "array",
+        "viewport": "object",
+        "tool": "string",
+        "color": "string",
+        "strokeWidth": "number"
+      },
       "mcpTools": [],
-      "category": "creation"
-    },
-    "charts": {
-      "id": "charts",
-      "name": "Charts & Dashboard",
-      "version": "1.0.0",
-      "author": "AKRA",
-      "description": "Multi-panel line, bar, area and pie charts with KPI tiles",
-      "icon": "bar-chart",
-      "entry": "/renderer/widgets/charts/index.html",
-      "defaultSize": { "w": 800, "h": 600 },
-      "lodCard": { "title": "Charts", "description": "Data visualization panels", "icon": "bar-chart", "color": "cyan" },
-      "permissions": ["storage", "board:read"],
-      "stateSchema": { "panels": "array", "theme": "string" },
-      "mcpTools": ["charts_set_data", "charts_add_panel"],
-      "category": "analytics"
-    },
-    "kanban": {
-      "id": "kanban",
-      "name": "Kanban Board",
-      "version": "1.0.0",
-      "author": "AKRA",
-      "description": "Columns, cards, drag-drop, labels and due dates",
-      "icon": "layout",
-      "entry": "/renderer/widgets/kanban/index.html",
-      "defaultSize": { "w": 800, "h": 500 },
-      "lodCard": { "title": "Kanban", "description": "Project board with cards", "icon": "layout", "color": "indigo" },
-      "permissions": ["storage", "orbit:read", "orbit:write"],
-      "stateSchema": { "columns": "array" },
-      "mcpTools": ["kanban_create_card", "kanban_move_card", "kanban_create_column"],
-      "category": "productivity"
-    },
-    "media-player": {
-      "id": "media-player",
-      "name": "Media Player",
-      "version": "1.0.0",
-      "author": "AKRA",
-      "description": "Local audio playback with waveform and queue",
-      "icon": "music",
-      "entry": "/renderer/widgets/media-player/index.html",
-      "defaultSize": { "w": 400, "h": 300 },
-      "lodCard": { "title": "Media Player", "description": "Audio playback with waveform", "icon": "music", "color": "purple" },
-      "permissions": ["storage", "orbit:read"],
-      "stateSchema": { "playlist": "array", "currentIndex": "number", "volume": "number" },
-      "mcpTools": ["media_play", "media_pause", "media_add_to_queue"],
-      "category": "media"
-    },
-    "email-preview": {
-      "id": "email-preview",
-      "name": "Email Preview",
-      "version": "1.0.0",
-      "author": "AKRA",
-      "description": "Read-only Gmail inbox preview",
-      "icon": "mail",
-      "entry": "/renderer/widgets/email-preview/index.html",
-      "defaultSize": { "w": 500, "h": 500 },
-      "lodCard": { "title": "Email", "description": "Inbox preview and unread count", "icon": "mail", "color": "red" },
-      "permissions": ["network:gmail.googleapis.com", "storage", "orbit:read"],
-      "stateSchema": { "emails": "array", "unreadCount": "number" },
-      "mcpTools": ["email_list", "email_get_thread"],
-      "category": "communication"
-    },
-    "chat-embed": {
-      "id": "chat-embed",
-      "name": "Chat Embed",
-      "version": "1.0.0",
-      "author": "AKRA",
-      "description": "Slack or Discord embed with a persistent session",
-      "icon": "message-square",
-      "entry": "/renderer/widgets/chat-embed/index.html",
-      "defaultSize": { "w": 500, "h": 600 },
-      "lodCard": { "title": "Chat", "description": "Team chat embed", "icon": "message-square", "color": "violet" },
-      "permissions": ["network:slack.com", "network:discord.com", "storage"],
-      "stateSchema": { "workspace": "string", "channel": "string" },
-      "mcpTools": [],
-      "category": "communication"
-    },
-    "pdf-reader": {
-      "id": "pdf-reader",
-      "name": "PDF Reader",
-      "version": "1.0.0",
-      "author": "AKRA",
-      "description": "Read PDFs with zoom, highlights and notes",
-      "icon": "file-text",
-      "entry": "/renderer/widgets/pdf-reader/index.html",
-      "defaultSize": { "w": 700, "h": 600 },
-      "lodCard": { "title": "PDF Reader", "description": "Annotate PDF documents", "icon": "file-text", "color": "orange" },
-      "permissions": ["storage", "orbit:read", "orbit:write"],
-      "stateSchema": { "pdfUrl": "string", "annotations": "array" },
-      "mcpTools": ["pdf_open", "pdf_add_annotation"],
-      "category": "research"
-    },
-    "ai-image": {
-      "id": "ai-image",
-      "name": "AI Image Generation",
-      "version": "1.0.0",
-      "author": "AKRA",
-      "description": "Prompt, style presets, history grid and Save to Orbit",
-      "icon": "image",
-      "entry": "/renderer/widgets/ai-image/index.html",
-      "defaultSize": { "w": 600, "h": 500 },
-      "lodCard": { "title": "AI Image", "description": "Generate images from prompts", "icon": "image", "color": "emerald" },
-      "permissions": ["network:api.openai.com", "network:api.replicate.com", "storage", "orbit:read", "orbit:write"],
-      "stateSchema": { "history": "array", "provider": "string" },
-      "mcpTools": ["ai_image_generate", "ai_image_save"],
-      "category": "creation"
+      "category": "creative"
     }
   }
 }

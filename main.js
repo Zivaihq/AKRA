@@ -2,7 +2,7 @@ const { app, BrowserWindow, session, ipcMain, dialog, shell, clipboard, Menu, Tr
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
-const { execFileSync, spawn } = require('child_process');
+const { execFile, execFileSync, spawn } = require('child_process');
 const https = require('https');
 const express = require('express');
 let autoUpdater = null;
@@ -522,14 +522,18 @@ function createIntroWindows() {
       width,
       height,
       frame: false,
-      transparent: false,
-      backgroundColor: '#000000',
+      // Transparent window with the lightest macOS blur ('titlebar'), so the
+      // intro animation sits over a very slightly softened desktop.
+      transparent: true,
+      backgroundColor: '#00000000',
+      vibrancy: 'titlebar',
+      visualEffectState: 'active',
       hasShadow: false,
       resizable: false,
       movable: false,
       minimizable: false,
       maximizable: false,
-      fullscreenable: false,
+      fullscreenable: true,
       skipTaskbar: true,
       show: false,
       title: 'AKRA',
@@ -544,7 +548,17 @@ function createIntroWindows() {
     win.setAlwaysOnTop(true, 'screen-saver');
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     win.loadURL(introUrl);
-    win.once('ready-to-show', () => win.show());
+    win.once('ready-to-show', () => {
+      // macOS can re-place a frameless window on show, which left part of the
+      // screen uncovered. Pin the exact display bounds before and after showing.
+      win.setBounds({ x, y, width, height });
+      win.show();
+      win.setBounds({ x, y, width, height });
+      // macOS keeps normal windows below the menu bar. Simple full screen hides
+      // the menu bar and the Dock without moving to another Space, so the intro
+      // covers every pixel of the display.
+      win.setSimpleFullScreen(true);
+    });
     win.on('closed', () => {
       introWindows = introWindows.filter((item) => item !== win);
       if (!introWindows.length && mainWindow && !mainWindow.isDestroyed()) {
@@ -591,6 +605,7 @@ function createMenuBar() {
       label: 'View',
       submenu: [
         { label: 'AKRA Hub', accelerator: 'Cmd+Shift+H', click: () => openHub() },
+        { label: 'Cloud Pool', accelerator: 'Cmd+Shift+K', click: () => openCloudPool() },
         { type: 'separator' },
         { label: 'Toggle Theme', accelerator: 'Ctrl+Cmd+T', click: () => mainWindow?.webContents.send('menu:toggle-theme') },
         { label: 'Zoom In', accelerator: 'Cmd+=', click: () => mainWindow?.webContents.send('menu:zoom-in') },
@@ -690,10 +705,26 @@ ipcMain.handle('hub:open', async () => openHub());
 // TRAY ICON
 // ============================================================
 function createTray() {
-  const iconPath = path.join(assetsDir, 'tray-icon.png');
-  const trayIcon = nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 });
-  
+  if (tray) return tray;
+
+  // Menu bar mark: a monochrome template image of the AKRA logo, so macOS
+  // draws it black on a light menu bar and white on a dark one. The @2x file
+  // next to it gives the retina resolution.
+  const templatePath = path.join(assetsDir, 'trayTemplate.png');
+  let trayIcon = nativeImage.createFromPath(templatePath);
+  if (trayIcon.isEmpty()) {
+    console.warn('[tray] template icon missing at', templatePath);
+    trayIcon = appIcon ? appIcon.resize({ width: 18, height: 18 }) : nativeImage.createEmpty();
+  } else if (process.platform === 'darwin') {
+    trayIcon.setTemplateImage(true);
+  }
+  if (process.platform === 'darwin' && trayIcon.getSize().height > 22) {
+    trayIcon = trayIcon.resize({ width: 22, height: 22 });
+    trayIcon.setTemplateImage(true);
+  }
+
   tray = new Tray(trayIcon);
+  console.log('[tray] menu bar icon ready', JSON.stringify(tray.getBounds()));
   tray.setToolTip('AKRA');
   
   const contextMenu = Menu.buildFromTemplate([
@@ -707,6 +738,7 @@ function createTray() {
   
   tray.setContextMenu(contextMenu);
   tray.on('double-click', summonWindow);
+  return tray;
 }
 
 function summonWindow() {
@@ -976,6 +1008,703 @@ ipcMain.handle('inbox:sync', safeHandler((id, options) => mailBridge.sync(id, op
 ipcMain.handle('inbox:messages', safeHandler(async (id) => ({ messages: await mailBridge.messages(id) })));
 ipcMain.handle('inbox:mark-read', safeHandler((id, uid) => mailBridge.markRead(id, uid)));
 ipcMain.handle('inbox:send', safeHandler((message) => mailBridge.send(message)));
+
+// ============================================================
+// CLOVE: the Clove board card
+// A Mac app window cannot open inside another app, so the card draws the same
+// screens from the Clove repo, with the data Clove reads on this Mac.
+// ============================================================
+const CLOVE_APP = '/Applications/Clove.app';
+const CLOVE_SKILL_ROOTS = [
+  { id: 'agents', label: 'Agents', dir: path.join(os.homedir(), '.agents', 'skills') },
+  { id: 'claude', label: 'Claude', dir: path.join(os.homedir(), '.claude', 'skills') },
+  { id: 'cursor', label: 'Cursor', dir: path.join(os.homedir(), '.cursor', 'skills') },
+  { id: 'codex', label: 'Codex', dir: path.join(os.homedir(), '.codex', 'skills') },
+];
+const CLOVE_INSTRUCTION_FILES = [
+  'CLAUDE.md',
+  'AGENTS.md',
+  'GEMINI.md',
+  '.cursorrules',
+  path.join('.github', 'copilot-instructions.md'),
+  path.join('.cursor', 'rules'),
+];
+
+function cloveRunning() {
+  try {
+    return Boolean(execFileSync('pgrep', ['-x', 'Clove'], { encoding: 'utf8' }).trim());
+  } catch (_) {
+    return false;
+  }
+}
+
+function readSkillFrontMatter(file) {
+  let text = '';
+  try {
+    text = fs.readFileSync(file, 'utf8').slice(0, 8000);
+  } catch (_) {
+    return {};
+  }
+  const meta = {};
+  const block = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  if (block) {
+    block[1].split(/\r?\n/).forEach((line) => {
+      const pair = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
+      if (!pair) return;
+      meta[pair[1].toLowerCase()] = pair[2].replace(/^["']|["']$/g, '').trim();
+    });
+  }
+  if (!meta.description) {
+    const line = text
+      .split(/\r?\n/)
+      .find((item) => item.trim() && !item.startsWith('---') && !item.startsWith('#'));
+    if (line) meta.description = line.trim();
+  }
+  return meta;
+}
+
+function countFiles(dir, filter) {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => (filter ? filter(entry.name) : true))
+      .length;
+  } catch (_) {
+    return 0;
+  }
+}
+
+function cloveSkills() {
+  const skills = [];
+  const sources = [];
+  const seen = new Set();
+  CLOVE_SKILL_ROOTS.forEach((root) => {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(root.dir, { withFileTypes: true });
+    } catch (_) {
+      return;
+    }
+    let count = 0;
+    entries.forEach((entry) => {
+      if (!entry.isDirectory() && !entry.isSymbolicLink()) return;
+      const dir = path.join(root.dir, entry.name);
+      const file = path.join(dir, 'SKILL.md');
+      if (!fs.existsSync(file)) return;
+      // One skill linked into several folders shows once, under the first root.
+      let real = file;
+      try {
+        real = fs.realpathSync(file);
+      } catch (_) {}
+      if (seen.has(real)) return;
+      seen.add(real);
+      const meta = readSkillFrontMatter(file);
+      skills.push({
+        name: meta.name || entry.name,
+        description: meta.description || '',
+        source: root.label,
+        path: dir,
+        file,
+      });
+      count += 1;
+    });
+    if (count) sources.push({ id: root.id, label: root.label, count });
+  });
+  skills.sort((a, b) => a.name.localeCompare(b.name));
+  return { skills, sources };
+}
+
+function cloveMcpCount() {
+  const names = new Set();
+  const files = [
+    path.join(os.homedir(), '.claude.json'),
+    path.join(os.homedir(), '.cursor', 'mcp.json'),
+    path.join(os.homedir(), 'Library', 'Application Support', 'Claude', 'claude_desktop_config.json'),
+  ];
+  files.forEach((file) => {
+    try {
+      const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+      Object.keys((data && data.mcpServers) || {}).forEach((name) => names.add(name));
+    } catch (_) {}
+  });
+  try {
+    const toml = fs.readFileSync(path.join(os.homedir(), '.codex', 'config.toml'), 'utf8');
+    const found = toml.match(/^\[mcp_servers\.([^\]]+)\]/gm) || [];
+    found.forEach((line) => names.add(line.replace(/^\[mcp_servers\.|\]$/g, '').trim()));
+  } catch (_) {}
+  return names.size;
+}
+
+function cloveOverview() {
+  const home = os.homedir();
+  const { skills, sources } = cloveSkills();
+  const instructions = CLOVE_INSTRUCTION_FILES.filter((name) => fs.existsSync(path.join(home, name))).length;
+  return {
+    skills,
+    sources,
+    instructions,
+    mcp: cloveMcpCount(),
+    rules: countFiles(path.join(home, '.cursor', 'rules'), (name) => name.endsWith('.mdc')),
+    commands: countFiles(path.join(home, '.claude', 'commands'), (name) => name.endsWith('.md')),
+    subagents: countFiles(path.join(home, '.claude', 'agents'), (name) => name.endsWith('.md')),
+    running: cloveRunning(),
+  };
+}
+
+ipcMain.handle('clove:overview', safeHandler(async () => cloveOverview()));
+ipcMain.handle('clove:activate', safeHandler(async () => {
+  if (!fs.existsSync(CLOVE_APP)) throw new Error('Clove is not in /Applications');
+  // `open -a` starts Clove or brings the open app to the front.
+  execFileSync('open', ['-a', 'Clove']);
+  return {};
+}));
+ipcMain.handle('clove:open', safeHandler(async () => {
+  const error = await shell.openPath(CLOVE_APP);
+  if (error) throw new Error(error);
+  return {};
+}));
+
+// ============================================================
+// PUREMAC: the PureMac board card
+// PureMac is a native SwiftUI app, so the card draws the same window from the
+// PureMac repo and fills it with the disk and cache data on this Mac.
+// ============================================================
+const PUREMAC_APP = '/Applications/PureMac.app';
+const PUREMAC_CATEGORIES = [
+  { id: 'user-cache', label: 'User Cache', dir: ['Library', 'Caches'] },
+  { id: 'mail', label: 'Mail Files', dir: ['Library', 'Containers', 'com.apple.mail', 'Data', 'Library', 'Mail Downloads'] },
+  { id: 'logs', label: 'Logs', dir: ['Library', 'Logs'] },
+  { id: 'xcode', label: 'Xcode Junk', dir: ['Library', 'Developer', 'Xcode', 'DerivedData'] },
+  { id: 'ai', label: 'AI Apps', dir: ['.ollama', 'models'] },
+  { id: 'trash', label: 'Trash Bins', dir: ['.Trash'] },
+  { id: 'brew', label: 'Brew Cache', dir: ['Library', 'Caches', 'Homebrew'] },
+  { id: 'node', label: 'Node Cache', dir: ['.npm', '_cacache'] },
+];
+
+// `du -sk` measures a whole folder in one process; walking 20 GB in JS is slow.
+function puremacDu(paths) {
+  return new Promise((resolve) => {
+    if (!paths.length) {
+      resolve([]);
+      return;
+    }
+    execFile('du', ['-sk'].concat(paths), { timeout: 25000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout) => {
+      const rows = String(stdout || '')
+        .split(/\r?\n/)
+        .filter(Boolean)
+        .map((line) => {
+          const match = line.match(/^(\d+)\s+(.+)$/);
+          return match ? { bytes: Number(match[1]) * 1024, path: match[2] } : null;
+        })
+        .filter(Boolean);
+      // A timeout still returns the rows du printed before it was killed.
+      resolve(rows);
+    });
+  });
+}
+
+function puremacDisk() {
+  try {
+    const stat = fs.statfsSync('/');
+    const total = stat.blocks * stat.bsize;
+    const free = stat.bavail * stat.bsize;
+    return { total, used: Math.max(0, total - free), free };
+  } catch (_) {
+    return { total: 0, used: 0, free: 0 };
+  }
+}
+
+function puremacAppCount() {
+  let count = 0;
+  ['/Applications', path.join(os.homedir(), 'Applications')].forEach((dir) => {
+    try {
+      count += fs.readdirSync(dir).filter((name) => name.endsWith('.app')).length;
+    } catch (_) {}
+  });
+  return count;
+}
+
+function puremacRunning() {
+  try {
+    return Boolean(execFileSync('pgrep', ['-x', 'PureMac'], { encoding: 'utf8' }).trim());
+  } catch (_) {
+    return false;
+  }
+}
+
+async function puremacScan() {
+  const home = os.homedir();
+  const categories = [];
+  const items = [];
+  await Promise.all(PUREMAC_CATEGORIES.map(async (category) => {
+    const root = path.join(home, ...category.dir);
+    let children = [];
+    try {
+      children = fs.readdirSync(root, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
+        .map((entry) => path.join(root, entry.name));
+    } catch (_) {
+      return;
+    }
+    const rows = await puremacDu(children);
+    let total = 0;
+    rows.forEach((row) => {
+      total += row.bytes;
+      // A 1 MB floor keeps the list short enough to read.
+      if (row.bytes < 1024 * 1024) return;
+      items.push({
+        name: path.basename(row.path),
+        path: row.path,
+        category: category.label,
+        categoryId: category.id,
+        bytes: row.bytes,
+      });
+    });
+    if (total) categories.push({ id: category.id, label: category.label, bytes: total, count: rows.length });
+  }));
+  items.sort((a, b) => b.bytes - a.bytes);
+  categories.sort((a, b) => b.bytes - a.bytes);
+  return { categories, items: items.slice(0, 200), scannedAt: Date.now() };
+}
+
+ipcMain.handle('puremac:overview', safeHandler(async () => ({
+  disk: puremacDisk(),
+  apps: puremacAppCount(),
+  running: puremacRunning(),
+  installed: fs.existsSync(PUREMAC_APP),
+})));
+ipcMain.handle('puremac:scan', safeHandler(() => puremacScan()));
+ipcMain.handle('puremac:open', safeHandler(async () => {
+  if (!fs.existsSync(PUREMAC_APP)) {
+    // No app on this Mac: send the user to the signed download.
+    await shell.openExternal('https://github.com/momenbasel/PureMac/releases/latest');
+    return { installed: false };
+  }
+  execFileSync('open', ['-a', 'PureMac']);
+  return { installed: true };
+}));
+
+// ============================================================
+// CLOUD POOL: the cloud-pool board card
+// Drops files into ~/CloudPool/_Pool_Inbox, sorts them by type, and copies
+// the inbox into <remote>:/CloudPool on every rclone remote that is linked.
+// Sign-ins always happen in Terminal/rclone; the app never sees a password.
+// ============================================================
+const CLOUD_POOL_ROOT = path.join(os.homedir(), 'CloudPool');
+const CLOUD_POOL_INBOX = path.join(CLOUD_POOL_ROOT, '_Pool_Inbox');
+const CLOUD_POOL_SCRIPT = path.join(CLOUD_POOL_ROOT, '_Scripts', 'sync-all.sh');
+const CLOUD_POOL_INSTALLER = path.join(os.homedir(), 'Downloads', 'install-cloudpool.sh');
+const CLOUD_POOL_RCLONE_DOCS = 'https://rclone.org/install/';
+const CLOUD_POOL_CATEGORIES = [
+  ['Photos', ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.heic', '.svg']],
+  ['Videos', ['.mp4', '.mov', '.mkv', '.avi', '.webm']],
+  ['Docs', ['.pdf', '.doc', '.docx', '.txt', '.md', '.rtf', '.xls', '.xlsx', '.ppt', '.pptx', '.pages', '.numbers', '.key']],
+  ['Archives', ['.zip', '.rar', '.7z', '.dmg', '.tar', '.gz', '.tgz']],
+];
+const CLOUD_POOL_PROVIDERS = [
+  { name: 'Blomp', gb: 40, url: 'https://www.blomp.com', key: 'blomp', backend: 'swift' },
+  { name: 'TeraBox', gb: 30, url: 'https://www.terabox.com', key: 'terabox', backend: null },
+  { name: 'Drime', gb: 20, url: 'https://drime.cloud', key: 'drime', backend: 'drime' },
+  { name: 'Google Drive', gb: 15, url: 'https://drive.google.com', key: 'drive', backend: 'drive' },
+  { name: 'kDrive', gb: 15, url: 'https://www.infomaniak.com/en/products/kdrive', key: 'kdrive', backend: 'kdrive' },
+  { name: 'Filen', gb: 10, url: 'https://filen.io', key: 'filen', backend: 'filen' },
+  { name: 'Icedrive', gb: 10, url: 'https://www.icedrive.net', key: 'icedrive', backend: null },
+  { name: 'pCloud', gb: 4, url: 'https://www.pcloud.com', key: 'pcloud', backend: 'pcloud' },
+];
+const CLOUD_POOL_TOTAL_GB = CLOUD_POOL_PROVIDERS.reduce((sum, provider) => sum + provider.gb, 0);
+
+function cloudPoolCategory(name) {
+  const lower = String(name || '').toLowerCase();
+  for (const [category, exts] of CLOUD_POOL_CATEGORIES) {
+    if (exts.some((ext) => lower.endsWith(ext))) return category;
+  }
+  return 'Other';
+}
+
+function cloudPoolEnsureDirs() {
+  ['Photos', 'Videos', 'Docs', 'Archives', 'Other'].forEach((category) => {
+    try { fs.mkdirSync(path.join(CLOUD_POOL_INBOX, category), { recursive: true }); } catch (_) {}
+  });
+}
+
+function cloudPoolUniquePath(dir, name) {
+  const base = path.basename(String(name || 'file'));
+  let candidate = path.join(dir, base);
+  if (!fs.existsSync(candidate)) return candidate;
+  const ext = path.extname(base);
+  const stem = base.slice(0, base.length - ext.length);
+  for (let index = 2; index < 10000; index += 1) {
+    candidate = path.join(dir, `${stem} (${index})${ext}`);
+    if (!fs.existsSync(candidate)) return candidate;
+  }
+  return path.join(dir, `${stem}-${Date.now()}${ext}`);
+}
+
+async function cloudPoolCopyOne(src) {
+  const stats = await fs.promises.stat(src);
+  const category = cloudPoolCategory(src);
+  if (stats.isDirectory()) {
+    const added = [];
+    const walk = async (dir) => {
+      const entries = await fs.promises.readdir(dir, { withFileTypes: true });
+      for (const entry of entries) {
+        const child = path.join(dir, entry.name);
+        if (entry.isDirectory()) await walk(child);
+        else if (entry.isFile()) added.push(await cloudPoolCopyOne(child));
+      }
+    };
+    await walk(src);
+    return added;
+  }
+  const dest = cloudPoolUniquePath(path.join(CLOUD_POOL_INBOX, category), path.basename(src));
+  await fs.promises.copyFile(src, dest);
+  return { name: path.basename(dest), category, bytes: stats.size };
+}
+
+async function cloudPoolCopy(paths) {
+  cloudPoolEnsureDirs();
+  const added = [];
+  for (const src of Array.isArray(paths) ? paths : []) {
+    if (!src || typeof src !== 'string') continue;
+    try {
+      if (!fs.existsSync(src)) continue;
+      const result = await cloudPoolCopyOne(src);
+      (Array.isArray(result) ? result : [result]).forEach((item) => { if (item) added.push(item); });
+    } catch (_) {}
+  }
+  return added;
+}
+
+async function cloudPoolStats() {
+  const counts = { Photos: 0, Videos: 0, Docs: 0, Archives: 0, Other: 0 };
+  const recent = [];
+  let files = 0;
+  let bytes = 0;
+  for (const category of Object.keys(counts)) {
+    const dir = path.join(CLOUD_POOL_INBOX, category);
+    let entries = [];
+    try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch (_) { continue; }
+    for (const entry of entries) {
+      if (!entry.isFile()) continue;
+      const full = path.join(dir, entry.name);
+      let size = 0;
+      let modified = 0;
+      try {
+        const info = await fs.promises.stat(full);
+        size = info.size;
+        modified = info.mtimeMs;
+      } catch (_) {}
+      counts[category] += 1;
+      files += 1;
+      bytes += size;
+      recent.push({ name: entry.name, category, bytes: size, modified });
+    }
+  }
+  recent.sort((a, b) => b.modified - a.modified);
+  return { counts, files, bytes, recent: recent.slice(0, 12) };
+}
+
+function cloudPoolExec(command, args, options = {}) {
+  return new Promise((resolve) => {
+    execFile(command, args, { timeout: 20000, maxBuffer: 24 * 1024 * 1024, ...options }, (error, stdout, stderr) => {
+      resolve({
+        code: error ? (typeof error.code === 'number' ? error.code : 1) : 0,
+        missing: Boolean(error && error.code === 'ENOENT'),
+        stdout: String(stdout || ''),
+        stderr: String(stderr || ''),
+      });
+    });
+  });
+}
+
+async function cloudPoolRemotes() {
+  if (!fs.existsSync(CLOUD_POOL_INBOX)) cloudPoolEnsureDirs();
+  const result = await cloudPoolExec('rclone', ['listremotes']);
+  if (result.missing) return null;
+  if (result.code !== 0) return [];
+  return result.stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+}
+
+function cloudPoolRemoteMatches(remote, key) {
+  const name = String(remote || '').replace(/:$/, '').toLowerCase();
+  const tokens = name.split(/[^a-z0-9]+/).filter(Boolean);
+  return name === key || tokens.includes(key);
+}
+
+function cloudPoolProviderState(remotes) {
+  return CLOUD_POOL_PROVIDERS.map((provider) => {
+    const match = (remotes || []).find((remote) => cloudPoolRemoteMatches(remote, provider.key));
+    return { ...provider, linked: Boolean(match), remote: match ? match.replace(/:$/, '') : null };
+  });
+}
+
+function cloudPoolTerminal(title, lines) {
+  const file = path.join(os.tmpdir(), `cloudpool-${Date.now().toString(36)}.command`);
+  fs.writeFileSync(
+    file,
+    '#!/bin/bash\nclear\necho "' + String(title).replace(/["\\$`]/g, '') + '"\necho ""\n' + lines.join('\n') + '\n',
+    { mode: 0o755 }
+  );
+  try { fs.chmodSync(file, 0o755); } catch (_) {}
+  const child = spawn('open', ['-a', 'Terminal', file], { detached: true, stdio: 'ignore' });
+  child.unref();
+  return file;
+}
+
+const cloudPoolUploads = new Map();
+
+ipcMain.handle('cloudpool:overview', safeHandler(async () => {
+  const remotes = await cloudPoolRemotes();
+  return {
+    installed: fs.existsSync(CLOUD_POOL_SCRIPT),
+    rclone: remotes !== null,
+    inbox: CLOUD_POOL_INBOX,
+    remotes: remotes || [],
+    providers: cloudPoolProviderState(remotes),
+    totalGb: CLOUD_POOL_TOTAL_GB,
+    stats: await cloudPoolStats(),
+  };
+}));
+
+ipcMain.handle('cloudpool:add-files', safeHandler(async (mode) => {
+  const result = await dialog.showOpenDialog(mainWindow || undefined, {
+    title: mode === 'folder' ? 'Add a folder to your pool' : 'Add files to your pool',
+    properties: mode === 'folder' ? ['openDirectory', 'multiSelections'] : ['openFile', 'multiSelections'],
+  });
+  if (result.canceled || !result.filePaths.length) return { added: [] };
+  const added = await cloudPoolCopy(result.filePaths);
+  return { added, stats: await cloudPoolStats() };
+}));
+
+ipcMain.handle('cloudpool:add-paths', safeHandler(async (paths) => {
+  const added = await cloudPoolCopy(paths);
+  return { added, stats: await cloudPoolStats() };
+}));
+
+ipcMain.handle('cloudpool:drop-begin', safeHandler((payload) => {
+  const name = path.basename(String((payload && payload.name) || 'dropped-file'));
+  const id = 'cp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  const tmp = path.join(os.tmpdir(), id + '-' + name);
+  const handle = fs.openSync(tmp, 'w');
+  cloudPoolUploads.set(id, { handle, tmp, name, received: 0 });
+  return { id, name };
+}));
+
+ipcMain.handle('cloudpool:drop-chunk', safeHandler((id, chunk) => {
+  const upload = cloudPoolUploads.get(id);
+  if (!upload) throw new Error('That upload has expired');
+  const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+  fs.writeSync(upload.handle, buffer);
+  upload.received += buffer.length;
+  return { received: upload.received };
+}));
+
+ipcMain.handle('cloudpool:drop-finish', safeHandler(async (id) => {
+  const upload = cloudPoolUploads.get(id);
+  if (!upload) throw new Error('That upload has expired');
+  cloudPoolUploads.delete(id);
+  fs.closeSync(upload.handle);
+  cloudPoolEnsureDirs();
+  const category = cloudPoolCategory(upload.name);
+  const dest = cloudPoolUniquePath(path.join(CLOUD_POOL_INBOX, category), upload.name);
+  await fs.promises.rename(upload.tmp, dest).catch(async () => {
+    await fs.promises.copyFile(upload.tmp, dest);
+    await fs.promises.unlink(upload.tmp).catch(() => {});
+  });
+  return { added: [{ name: path.basename(dest), category }], stats: await cloudPoolStats() };
+}));
+
+ipcMain.handle('cloudpool:drop-cancel', safeHandler((id) => {
+  const upload = cloudPoolUploads.get(id);
+  if (!upload) return {};
+  cloudPoolUploads.delete(id);
+  try { fs.closeSync(upload.handle); } catch (_) {}
+  try { fs.unlinkSync(upload.tmp); } catch (_) {}
+  return {};
+}));
+
+ipcMain.handle('cloudpool:sync-one', safeHandler(async (remote) => {
+  const name = String(remote || '').replace(/:$/, '');
+  if (!/^[A-Za-z0-9_.-]+$/.test(name)) throw new Error('That remote name looks wrong');
+  cloudPoolEnsureDirs();
+  const result = await cloudPoolExec(
+    'rclone',
+    ['copy', CLOUD_POOL_INBOX, name + ':/CloudPool', '--transfers', '4', '--checkers', '8',
+      '--create-empty-src-dirs', '--stats-one-line', '--stats', '10s', '-v'],
+    { timeout: 30 * 60 * 1000 }
+  );
+  const lines = (result.stdout + '\n' + result.stderr)
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').trim())
+    .filter(Boolean);
+  const notes = result.code === 0
+    ? lines.filter((line) => /(NOTICE|ERROR|Copied|Transferred)/i.test(line)).slice(-3)
+    : lines.slice(-4);
+  return { remote: name, ok: result.code === 0, notes, stats: await cloudPoolStats() };
+}));
+
+ipcMain.handle('cloudpool:usage', safeHandler(async (remote) => {
+  const result = await cloudPoolExec('rclone', ['about', String(remote || '').replace(/:$/, '') + ':'], { timeout: 10000 });
+  let used = '';
+  let total = '';
+  result.stdout.split(/\r?\n/).forEach((line) => {
+    const value = line.split(':').slice(1).join(':').trim();
+    if (/^used:/i.test(line)) used = value;
+    else if (/^total:/i.test(line)) total = value;
+  });
+  return { used, total };
+}));
+
+ipcMain.handle('cloudpool:link', safeHandler(async (key, name, backend) => {
+  const provider = CLOUD_POOL_PROVIDERS.find((item) => item.key === key) || { name, url: '', backend };
+  if (!provider.backend) {
+    await shell.openExternal(provider.url);
+    return {
+      webOnly: true,
+      message: provider.name + ' has no official rclone backend yet — sign in on the web and use its app to upload.',
+    };
+  }
+  cloudPoolTerminal(
+    'Cloud Pool · link ' + provider.name,
+    [
+      'echo "When rclone asks, accept the name: ' + provider.key + '"',
+      'echo "Backend: ' + provider.backend + ' — finish the sign-in in your browser."',
+      'echo ""',
+      'rclone config create ' + provider.key + ' ' + provider.backend,
+      'echo ""',
+      'echo "Done. Close this window and press Refresh in Cloud Pool."',
+    ]
+  );
+  return { launched: true };
+}));
+
+ipcMain.handle('cloudpool:rclone-config', safeHandler(async () => {
+  cloudPoolTerminal('Cloud Pool · rclone config', [
+    'echo "n  = new remote"',
+    'echo "Type the cloud name you want, pick its type, then sign in in the browser."',
+    'echo "q  = quit when you are done."',
+    'echo ""',
+    'rclone config',
+  ]);
+  return { launched: true };
+}));
+
+ipcMain.handle('cloudpool:install', safeHandler(async () => {
+  if (!fs.existsSync(CLOUD_POOL_INSTALLER)) {
+    return { command: 'bash ~/Downloads/install-cloudpool.sh' };
+  }
+  cloudPoolTerminal('Cloud Pool · installer', [
+    'bash "' + CLOUD_POOL_INSTALLER + '"',
+    'echo ""',
+    'echo "Installer finished. Go back to Cloud Pool → Setup → Link your clouds."',
+  ]);
+  return { launched: true };
+}));
+
+ipcMain.handle('cloudpool:one-click', safeHandler(async () => {
+  const installer = fs.existsSync(CLOUD_POOL_INSTALLER)
+    ? 'bash "' + CLOUD_POOL_INSTALLER + '"'
+    : 'echo "Installer not found in ~/Downloads — install rclone with: brew install rclone"';
+  const hints = CLOUD_POOL_PROVIDERS
+    .map((provider) => 'echo "   • ' + provider.name + ': name it ' + provider.key + '"')
+    .join('\n');
+  cloudPoolTerminal('Cloud Pool · one-click setup', [
+    'echo "Step 1/2 — installing the pool"',
+    installer,
+    'echo ""',
+    'echo "Step 2/2 — linking clouds"',
+    'echo "For each cloud: n → name → type → sign in in the browser. q to quit."',
+    hints,
+    'echo ""',
+    'rclone config',
+  ]);
+  return { launched: true };
+}));
+
+ipcMain.handle('cloudpool:open', safeHandler(async () => {
+  cloudPoolEnsureDirs();
+  const error = await shell.openPath(CLOUD_POOL_INBOX);
+  if (error) throw new Error(error);
+  return { path: CLOUD_POOL_INBOX };
+}));
+
+ipcMain.handle('cloudpool:open-docs', safeHandler(async () => {
+  await shell.openExternal(CLOUD_POOL_RCLONE_DOCS);
+  return {};
+}));
+
+ipcMain.handle('cloudpool:open-site', safeHandler(async (url) => {
+  if (!/^https?:\/\//i.test(String(url || ''))) throw new Error('That link looks wrong');
+  await shell.openExternal(url);
+  return {};
+}));
+
+let cloudPoolWindow = null;
+function openCloudPool() {
+  if (cloudPoolWindow && !cloudPoolWindow.isDestroyed()) {
+    cloudPoolWindow.show();
+    cloudPoolWindow.focus();
+    return { ok: true, reused: true };
+  }
+  cloudPoolWindow = new BrowserWindow({
+    width: 1040,
+    height: 760,
+    minWidth: 780,
+    minHeight: 560,
+    title: 'Cloud Pool',
+    backgroundColor: '#f5f5f7',
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.bundle.js'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+    },
+  });
+  cloudPoolWindow.loadURL('http://127.0.0.1:' + tbPort + '/renderer/widgets/cloud-pool/index.html?standalone=1');
+  cloudPoolWindow.once('ready-to-show', () => cloudPoolWindow.show());
+  cloudPoolWindow.on('closed', () => { cloudPoolWindow = null; });
+  return { ok: true };
+}
+
+ipcMain.handle('cloudpool:open-window', safeHandler(async () => openCloudPool()));
+
+// ============================================================
+// ROWEL: the Rowel board card
+// Rowel is a Tauri app: its React window is only a view over a Rust core that
+// holds the key, so the card draws the app's lock screen and never sees a
+// secret. The vault opens in the app.
+// ============================================================
+const ROWEL_APP = '/Applications/Rowel.app';
+
+function rowelVersion() {
+  try {
+    return execFileSync('defaults', ['read', path.join(ROWEL_APP, 'Contents', 'Info'), 'CFBundleShortVersionString'], {
+      encoding: 'utf8',
+    }).trim();
+  } catch (_) {
+    return '';
+  }
+}
+
+ipcMain.handle('rowel:status', safeHandler(async () => {
+  const installed = fs.existsSync(ROWEL_APP);
+  let running = false;
+  if (installed) {
+    try {
+      running = Boolean(execFileSync('pgrep', ['-x', 'Rowel'], { encoding: 'utf8' }).trim());
+    } catch (_) {}
+  }
+  return { installed, running, version: installed ? rowelVersion() : '' };
+}));
+ipcMain.handle('rowel:open', safeHandler(async () => {
+  if (!fs.existsSync(ROWEL_APP)) {
+    // No app on this Mac: send the user to the signed download.
+    await shell.openExternal('https://github.com/fwdai/rowel/releases/latest');
+    return { installed: false };
+  }
+  execFileSync('open', ['-a', 'Rowel']);
+  return { installed: true };
+}));
 
 ipcMain.handle('pick-attachments', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
@@ -1584,14 +2313,40 @@ const WIDGET_NETWORK = {
   'calendar-tasks': ['https://calendar.google.com', 'https://oauth2.googleapis.com'],
   'web-clipper': ['https:'],
   'media-player': [],
+  'freellmapi': ['http://127.0.0.1:31415', 'http://localhost:31415', 'http://127.0.0.1:3001', 'http://localhost:3001'],
 };
+
+// FreeLLMAPI (desktop app on 31415, server install on 3001) sends
+// X-Frame-Options: SAMEORIGIN, so the board cannot show its dashboard in a
+// card. Drop only that refusal for the local router; nothing else changes.
+const FREELLMAPI_FRAME_PORT = /^http:\/\/(127\.0\.0\.1|localhost):(31415|3001)\//i;
+
+function allowFreeLlmApiEmbed(headers) {
+  for (const key of Object.keys(headers)) {
+    const lower = key.toLowerCase();
+    // These headers forbid framing or cross-origin reads from a different port.
+    if (lower === 'x-frame-options' ||
+        lower === 'cross-origin-resource-policy' ||
+        lower === 'cross-origin-opener-policy' ||
+        lower === 'cross-origin-embedder-policy') {
+      delete headers[key];
+      continue;
+    }
+    if (lower === 'content-security-policy' && Array.isArray(headers[key])) {
+      headers[key] = headers[key].map((value) =>
+        String(value).replace(/frame-ancestors[^;]*(;\s*)?/i, '')
+      );
+    }
+  }
+  return headers;
+}
 
 function widgetCsp(targetUrl) {
   const match = String(targetUrl || '').match(/\/renderer\/widgets\/([^/]+)\//);
   const widgetId = match ? decodeURIComponent(match[1]) : '';
   const hosts = WIDGET_NETWORK[widgetId] || [];
   const connect = ["'self'"].concat(hosts).join(' ');
-  const frame = ["'self'", 'blob:'].concat(widgetId === 'chat-embed' ? hosts : []).join(' ');
+  const frame = ["'self'", 'blob:'].concat(widgetId === 'chat-embed' || widgetId === 'freellmapi' ? hosts : []).join(' ');
   return "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
     "img-src 'self' data: blob: https:; font-src 'self' data: https:; " +
     'connect-src ' + connect + '; frame-src ' + frame + "; media-src 'self' blob: https:";
@@ -1599,20 +2354,35 @@ function widgetCsp(targetUrl) {
 
 function installCspFilter() {
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    const responseHeaders = { ...details.responseHeaders };
+    if (FREELLMAPI_FRAME_PORT.test(details.url)) {
+      allowFreeLlmApiEmbed(responseHeaders);
+    }
     if (details.url.includes('/renderer/widgets/')) {
       callback({
         responseHeaders: {
-          ...details.responseHeaders,
+          ...responseHeaders,
           'Content-Security-Policy': [widgetCsp(details.url)],
         },
       });
     } else {
-      callback({ responseHeaders: details.responseHeaders });
+      callback({ responseHeaders });
     }
   });
 }
 
 app.whenReady().then(async () => {
+  // The app started as an accessory process (no Dock icon, no menu bar).
+  // Force a normal app so the Dock tile and app switcher entry are present.
+  if (process.platform === 'darwin') {
+    try {
+      app.setActivationPolicy('regular');
+      app.dock?.show();
+    } catch (error) {
+      console.warn('Could not set activation policy:', error.message);
+    }
+  }
+
   installCspFilter();
 
   // Initialize services

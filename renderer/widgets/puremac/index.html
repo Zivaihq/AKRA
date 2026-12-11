@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PureMac</title>
+<style>
+  :root {
+    --win: #ffffff;
+    --side: #f6f6f7;
+    --line: rgba(0, 0, 0, 0.08);
+    --line-strong: rgba(0, 0, 0, 0.14);
+    --text: #1c1c1e;
+    --muted: #6c6c70;
+    --dim: #98989d;
+    --pill: #ececee;
+    --pill-hover: #e3e3e5;
+    --accent: #0a84ff;
+    --bar: #8e8e93;
+    --bar-soft: #e5e5e7;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: var(--font);
+    background: var(--win);
+    color: var(--text);
+    font-size: 13px;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; }
+  input { font: inherit; color: inherit; }
+  #app { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+
+  .titlebar {
+    flex: 0 0 auto; height: 40px; display: flex; align-items: center; gap: 8px;
+    padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--side);
+  }
+  .dots { display: flex; gap: 7px; }
+  .dots i { width: 11px; height: 11px; border-radius: 50%; display: block; }
+  .dots i:nth-child(1) { background: #ff5f57; }
+  .dots i:nth-child(2) { background: #febc2e; }
+  .dots i:nth-child(3) { background: #28c840; }
+  .spacer { flex: 1; }
+  .tb-btn {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 9px; border-radius: 7px; font-size: 11.5px; color: var(--muted);
+  }
+  .tb-btn:hover { background: rgba(0, 0, 0, 0.06); color: var(--text); }
+
+  .wrap { flex: 1; min-height: 0; display: flex; }
+
+  .side {
+    flex: 0 0 232px; display: flex; flex-direction: column; min-height: 0;
+    background: var(--side); border-right: 1px solid var(--line); padding: 10px 10px 8px;
+  }
+  .side-scroll { flex: 1; min-height: 0; overflow: auto; }
+  .nav-group { padding: 12px 8px 5px; font-size: 10px; font-weight: 600; color: var(--dim); letter-spacing: 0.06em; text-transform: uppercase; }
+  .nav {
+    display: flex; align-items: center; gap: 9px; width: 100%;
+    padding: 6px 8px; border-radius: 8px; font-size: 12.5px; color: #3a3a3c; text-align: left;
+  }
+  .nav:hover { background: rgba(0, 0, 0, 0.045); }
+  .nav.on { background: #e6e6e8; color: var(--text); font-weight: 600; }
+  .nav svg { width: 16px; height: 16px; flex: 0 0 auto; stroke: currentColor; fill: none; stroke-width: 1.6; opacity: 0.85; }
+  .nav .n { margin-left: auto; font-size: 10.5px; color: var(--dim); font-weight: 500; }
+  .nav.on .n { color: var(--muted); }
+  .side-foot { flex: 0 0 auto; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 6px; }
+  .access {
+    display: flex; align-items: center; gap: 8px; margin: 6px 4px 2px;
+    background: #ececee; border-radius: 9px; padding: 7px 9px;
+  }
+  .access i { width: 7px; height: 7px; border-radius: 50%; background: #34c759; flex: 0 0 auto; }
+  .access b { display: block; font-size: 11.5px; font-weight: 600; }
+  .access span { display: block; font-size: 10.5px; color: var(--muted); }
+
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--win); }
+  .mainhead {
+    flex: 0 0 auto; height: 46px; display: flex; align-items: center; gap: 10px;
+    padding: 0 18px; border-bottom: 1px solid var(--line);
+  }
+  .mainhead .brand { font-size: 13px; font-weight: 600; color: var(--dim); }
+  .search-dot {
+    width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    color: var(--muted); border: 1px solid var(--line); background: #fff;
+  }
+  .search-dot:hover { background: var(--side); }
+  .search-dot svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+
+  .content { flex: 1; min-height: 0; overflow: auto; padding: 26px 30px 30px; }
+  h1 { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 20px; }
+  h2 { font-size: 15px; font-weight: 600; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { font-size: 12.5px; color: var(--muted); margin: 0; line-height: 1.5; }
+  .rule { height: 1px; background: var(--line); margin: 20px 0; }
+
+  .disk { display: flex; align-items: center; gap: 14px; }
+  .disk .art {
+    width: 44px; height: 52px; border-radius: 6px; flex: 0 0 auto;
+    background: linear-gradient(180deg, #d9d9dc, #b9b9be);
+    display: flex; align-items: center; justify-content: center; color: #6e6e73;
+  }
+  .disk .art svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.6; }
+  .disk .info { flex: 1; min-width: 0; }
+  .disk .name { font-size: 15px; font-weight: 600; }
+  .disk .kind { font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+  .disk .free { font-size: 12px; color: var(--muted); text-align: right; white-space: nowrap; }
+  .disk .free b { color: var(--text); font-weight: 600; }
+  .meter { height: 7px; border-radius: 999px; background: var(--bar-soft); overflow: hidden; margin-top: 9px; }
+  .meter i { display: block; height: 100%; background: var(--bar); border-radius: 999px; }
+  .legend { display: flex; gap: 18px; margin-top: 7px; font-size: 11.5px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 7px; height: 7px; border-radius: 50%; background: var(--bar); display: block; }
+  .legend .soft i { background: #c7c7cc; }
+
+  .row-head { display: flex; align-items: flex-start; gap: 14px; }
+  .row-head .grow { flex: 1; min-width: 0; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; background: var(--pill); color: #3a3a3c;
+    border-radius: 999px; padding: 7px 15px; font-size: 12.5px; font-weight: 500; white-space: nowrap;
+  }
+  .pill:hover { background: var(--pill-hover); }
+  .pill:disabled { opacity: 0.6; cursor: default; }
+  .pill.primary { background: #1c1c1e; color: #fff; }
+  .pill.primary:hover { background: #2c2c2e; }
+
+  .scope { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 12.5px; color: #3a3a3c; }
+  .scope svg { width: 12px; height: 12px; stroke: var(--dim); fill: none; stroke-width: 2; }
+  .scope .n { margin-left: auto; color: var(--dim); font-size: 11.5px; }
+
+  .tools { display: flex; flex-direction: column; }
+  .tool {
+    display: flex; align-items: center; gap: 10px; padding: 11px 2px;
+    border-bottom: 1px solid var(--line); font-size: 13px; text-align: left; width: 100%;
+  }
+  .tool:last-child { border-bottom: 0; }
+  .tool:hover .label { text-decoration: underline; }
+  .tool svg { width: 16px; height: 16px; stroke: var(--muted); fill: none; stroke-width: 1.6; flex: 0 0 auto; }
+  .tool .hint { margin-left: auto; color: var(--dim); font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
+  .tool .hint svg { width: 11px; height: 11px; stroke: var(--dim); }
+
+  .scan-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 16px; }
+  .scan-head h1 { margin: 0; }
+  .scan-head .when { margin-left: auto; font-size: 11.5px; color: var(--dim); }
+  .cat-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .cat-head h2 { margin: 0; }
+  .cat-head .select { margin-left: auto; }
+  .cats { display: flex; flex-direction: column; gap: 9px; }
+  .cat { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+  .cat .label { flex: 0 0 132px; color: #3a3a3c; display: inline-flex; align-items: center; gap: 7px; }
+  .cat .label svg { width: 14px; height: 14px; stroke: var(--muted); fill: none; stroke-width: 1.6; }
+  .cat .track { flex: 1; height: 10px; border-radius: 3px; background: transparent; }
+  .cat .track i { display: block; height: 100%; border-radius: 3px; background: var(--bar); min-width: 2px; }
+  .cat .size { flex: 0 0 74px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
+
+  .filters { display: flex; align-items: center; gap: 12px; margin: 18px 0 12px; }
+  .searchbox {
+    flex: 1; display: flex; align-items: center; gap: 8px; background: #fff;
+    border: 1px solid var(--line-strong); border-radius: 9px; padding: 7px 10px;
+  }
+  .searchbox svg { width: 13px; height: 13px; stroke: var(--dim); fill: none; stroke-width: 1.9; flex: 0 0 auto; }
+  .searchbox input { flex: 1; min-width: 0; border: 0; outline: none; font-size: 12.5px; background: none; }
+  .searchbox input::placeholder { color: var(--dim); }
+  .check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #3a3a3c; white-space: nowrap; }
+  .check input { accent-color: var(--accent); }
+
+  .seg { display: inline-flex; background: var(--pill); border-radius: 8px; padding: 2px; }
+  .seg button { padding: 5px 12px; border-radius: 6px; font-size: 12px; color: #3a3a3c; }
+  .seg button.on { background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); font-weight: 500; }
+  .count-note { margin-left: auto; font-size: 11.5px; color: var(--dim); }
+
+  .table { border-top: 1px solid var(--line); }
+  .thead, .trow {
+    display: flex; align-items: center; gap: 10px; padding: 9px 4px;
+    border-bottom: 1px solid var(--line); font-size: 12.5px;
+  }
+  .thead { color: var(--dim); font-size: 11px; padding: 7px 4px; }
+  .thead .name { flex: 1; padding-left: 26px; }
+  .thead .cat, .trow .cat { flex: 0 0 130px; color: var(--muted); font-size: 11.5px; }
+  .thead .size, .trow .size { flex: 0 0 80px; text-align: right; font-variant-numeric: tabular-nums; }
+  .trow { cursor: pointer; }
+  .trow:hover { background: #fafafa; }
+  .trow .box { width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--line-strong); flex: 0 0 auto; display: flex; align-items: center; justify-content: center; }
+  .trow.on .box { background: var(--accent); border-color: var(--accent); }
+  .trow.on .box::after { content: ""; width: 7px; height: 4px; border-left: 1.8px solid #fff; border-bottom: 1.8px solid #fff; transform: rotate(-45deg) translateY(-1px); }
+  .trow .chev { width: 10px; height: 10px; stroke: var(--dim); fill: none; stroke-width: 2; flex: 0 0 auto; }
+  .trow .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .empty { padding: 22px 4px; color: var(--dim); font-size: 12.5px; }
+
+  .footbar {
+    position: sticky; bottom: -30px; margin: 18px -30px -30px; padding: 12px 30px;
+    background: #f1f1f3; border-top: 1px solid var(--line);
+    display: flex; align-items: center; gap: 10px;
+  }
+  .footbar .sum b { display: block; font-size: 12.5px; font-weight: 600; }
+  .footbar .sum span { display: block; font-size: 11px; color: var(--muted); }
+  .footbar .spacer { flex: 1; }
+
+  .native { border: 1px solid var(--line); border-radius: 12px; padding: 22px; background: #fafafa; }
+  .native b { display: block; font-size: 14px; margin-bottom: 6px; }
+  .native p { margin: 0 0 14px; color: var(--muted); font-size: 12.5px; line-height: 1.5; max-width: 470px; }
+
+  .toast {
+    position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%) translateY(6px);
+    background: rgba(28, 28, 30, 0.9); color: #fff; font-size: 11.5px;
+    padding: 6px 12px; border-radius: 999px; opacity: 0; pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.16s ease;
+  }
+  .toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="titlebar">
+    <div class="dots"><i></i><i></i><i></i></div>
+    <div class="spacer"></div>
+    <button class="tb-btn" id="reload" title="Read the disk again">↻ Refresh</button>
+    <button class="tb-btn" id="openApp" title="Open the PureMac app">Open PureMac</button>
+  </div>
+  <div class="wrap">
+    <aside class="side">
+      <div class="side-scroll" id="side"></div>
+      <div class="side-foot">
+        <button class="nav" id="settings"><span>Settings</span></button>
+        <div class="access"><i></i><div><b>Full access</b><span>Ready for protected locations</span></div></div>
+      </div>
+    </aside>
+    <section class="main">
+      <div class="mainhead">
+        <div class="brand">PureMac</div>
+        <div class="spacer"></div>
+        <button class="search-dot" id="searchDot" title="Search">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="M16.5 16.5 21 21"></path></svg>
+        </button>
+      </div>
+      <div class="content" id="content"></div>
+    </section>
+  </div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<script src="/renderer/widgets/akra-widget-bridge.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var api = function (channel, arg) {
+    return window.AKRAWidgetBridge.invoke.apply(
+      window.AKRAWidgetBridge,
+      arg === undefined ? [channel] : [channel, arg]
+    );
+  };
+  var $ = function (id) { return document.getElementById(id); };
+
+  var ICON = {
+    overview: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"></rect><path d="M8 20h8"></path></svg>',
+    shield: '<svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.2-2.9 7.6-7 9-4.1-1.4-7-4.8-7-9V6z"></path></svg>',
+    gauge: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 12l4-3"></path></svg>',
+    layers: '<svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"></path><path d="M3 13l9 5 9-5"></path></svg>',
+    grid: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>',
+    refresh: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"></path><path d="M20 4v7h-7"></path></svg>',
+    doc: '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path><path d="M14 3v5h5"></path></svg>',
+    folder: '<svg viewBox="0 0 24 24"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z"></path></svg>',
+    copy: '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M15 5H6a2 2 0 0 0-2 2v9"></path></svg>',
+    photo: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"></rect><circle cx="8.5" cy="9.5" r="1.5"></circle><path d="M21 16l-5-5-8 9"></path></svg>',
+    trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16"></path><path d="M9 7V5h6v2"></path><path d="M6 7l1 13h10l1-13"></path></svg>',
+    wrench: '<svg viewBox="0 0 24 24"><path d="M15 4a5 5 0 0 0-4.6 7L4 17.4 6.6 20l6.4-6.4A5 5 0 0 0 20 9l-3 1-2-2z"></path></svg>',
+    gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M12 3v2M12 19v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M3 12h2M19 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"></path></svg>',
+    chevron: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"></path></svg>',
+    back: '<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"></path></svg>',
+    search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="M16.5 16.5 21 21"></path></svg>',
+    disk: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"></rect><circle cx="12" cy="12" r="3.2"></circle><path d="M12 8.8V6"></path></svg>',
+    mail: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3 7l9 6 9-6"></path></svg>',
+    code: '<svg viewBox="0 0 24 24"><path d="M9 8l-4 4 4 4"></path><path d="M15 8l4 4-4 4"></path></svg>',
+    spark: '<svg viewBox="0 0 24 24"><path d="M12 3l1.9 4.6L18.5 9.5 13.9 11.4 12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"></path></svg>',
+    box: '<svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"></path><path d="M4 7.5l8 4.5 8-4.5"></path></svg>',
+  };
+
+  var CAT_ICON = {
+    'user-cache': 'box',
+    'mail': 'mail',
+    'logs': 'doc',
+    'xcode': 'code',
+    'ai': 'spark',
+    'trash': 'trash',
+    'brew': 'box',
+    'node': 'code',
+  };
+
+  var state = {
+    view: 'overview',
+    data: { disk: { total: 0, used: 0, free: 0 }, apps: 0, running: false, installed: false },
+    scan: null,
+    query: '',
+    onlySelected: false,
+    sort: 'largest',
+    selected: {},
+  };
+
+  var NAV = [
+    { group: 'Care', items: [
+      { id: 'overview', label: 'Overview', icon: 'overview' },
+      { id: 'protection', label: 'Protection', icon: 'shield' },
+      { id: 'performance', label: 'Performance', icon: 'gauge' },
+      { id: 'apple', label: 'Apple Features', icon: 'layers' },
+    ] },
+    { group: 'Applications', items: [
+      { id: 'uninstaller', label: 'Uninstaller', icon: 'grid', count: 'apps' },
+      { id: 'updates', label: 'App Updates', icon: 'refresh' },
+      { id: 'leftovers', label: 'Leftovers', icon: 'doc' },
+    ] },
+    { group: 'Tools', items: [
+      { id: 'space', label: 'Space Explorer', icon: 'folder' },
+      { id: 'duplicates', label: 'Duplicate Finder', icon: 'copy' },
+      { id: 'photos', label: 'Similar Photos', icon: 'photo' },
+      { id: 'cleanup', label: 'Cleanup', icon: 'trash' },
+      { id: 'developer', label: 'Developer Cleanup', icon: 'wrench' },
+    ] },
+  ];
+
+  var TITLES = { overview: 'Overview', scan: 'Scan results', space: 'Space Explorer', settings: 'Settings' };
+  NAV.forEach(function (section) {
+    section.items.forEach(function (item) { TITLES[item.id] = item.label; });
+  });
+
+  function fmt(bytes) {
+    var value = Number(bytes) || 0;
+    if (value >= 1024 * 1024 * 1024) return (value / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+    if (value >= 1024 * 1024) return (value / (1024 * 1024)).toFixed(1) + ' MB';
+    if (value >= 1024) return Math.round(value / 1024) + ' KB';
+    return value + ' B';
+  }
+
+  function toast(text) {
+    var node = $('toast');
+    node.textContent = text;
+    node.classList.add('on');
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(function () { node.classList.remove('on'); }, 1600);
+  }
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function buildSide() {
+    var side = $('side');
+    side.textContent = '';
+    NAV.forEach(function (section) {
+      side.append(el('div', 'nav-group', section.group));
+      section.items.forEach(function (item) {
+        var button = el('button', 'nav' + (state.view === item.id ? ' on' : ''));
+        button.innerHTML = ICON[item.icon] + '<span>' + item.label + '</span>';
+        if (item.count) {
+          var value = Number(state.data[item.count]) || 0;
+          button.append(el('span', 'n', value ? String(value) : ''));
+        }
+        button.addEventListener('click', function () { setView(item.id); });
+        side.append(button);
+      });
+    });
+  }
+
+  function setView(view) {
+    state.view = view;
+    state.query = '';
+    buildSide();
+    render();
+  }
+
+  function overview() {
+    var box = document.createDocumentFragment();
+    box.append(el('h1', '', 'Overview'));
+
+    var disk = state.data.disk;
+    var total = disk.total || 1;
+    var usedPct = Math.min(100, Math.round((disk.used / total) * 100));
+
+    var card = el('div', 'disk');
+    var art = el('div', 'art');
+    art.innerHTML = ICON.disk;
+    var info = el('div', 'info');
+    info.append(el('div', 'name', 'Macintosh HD'), el('div', 'kind', 'Startup disk'));
+    var meter = el('div', 'meter');
+    var fill = el('i');
+    fill.style.width = usedPct + '%';
+    meter.append(fill);
+    info.append(meter);
+    var legend = el('div', 'legend');
+    legend.innerHTML = '<span><i></i>Used ' + fmt(disk.used) + '</span>' +
+      '<span class="soft"><i></i>Free ' + fmt(disk.free) + '</span>';
+    info.append(legend);
+    var free = el('div', 'free');
+    free.innerHTML = '<b>' + fmt(disk.free) + '</b> available of ' + fmt(disk.total);
+    card.append(art, info, free);
+    box.append(card);
+
+    box.append(el('div', 'rule'));
+
+    var head = el('div', 'row-head');
+    var grow = el('div', 'grow');
+    grow.append(el('h2', '', 'Smart Scan'));
+    grow.append(el('p', 'sub', 'Check caches, logs, and other removable files without changing them.'));
+    var scanBtn = el('button', 'pill', 'Scan this Mac');
+    scanBtn.addEventListener('click', runScan);
+    head.append(grow, scanBtn);
+    box.append(head);
+
+    var scope = el('div', 'scope');
+    scope.innerHTML = ICON.chevron + '<span>Scan scope</span><span class="n">' +
+      (state.scan ? state.scan.categories.length : 8) + ' areas</span>';
+    box.append(scope);
+
+    box.append(el('div', 'rule'));
+
+    box.append(el('h2', '', 'Tools'));
+    var tools = el('div', 'tools');
+    [
+      { label: 'Space Explorer', hint: 'Browse folders by size', view: 'space' },
+      { label: 'Installed Apps', hint: 'Remove apps and related files', view: 'uninstaller' },
+    ].forEach(function (item) {
+      var row = el('button', 'tool');
+      row.innerHTML = ICON.folder + '<span class="label">' + item.label + '</span>' +
+        '<span class="hint">' + item.hint + ICON.chevron + '</span>';
+      row.addEventListener('click', function () { setView(item.view); });
+      tools.append(row);
+    });
+    box.append(tools);
+    return box;
+  }
+
+  function scanView() {
+    var box = document.createDocumentFragment();
+    var head = el('div', 'scan-head');
+    head.append(el('h1', '', 'Scan results'));
+    if (state.scan) {
+      head.append(el('div', 'when', 'Last scan ' + new Date(state.scan.scannedAt).toLocaleString()));
+    }
+    box.append(head);
+
+    if (!state.scan) {
+      var empty = el('div', 'native');
+      empty.innerHTML = '<b>No scan yet</b><p>Press Scan this Mac on the Overview screen. ' +
+        'The scan only reads sizes; it never changes a file.</p>';
+      var go = el('button', 'pill primary', 'Scan this Mac');
+      go.addEventListener('click', runScan);
+      empty.append(go);
+      box.append(empty);
+      return box;
+    }
+
+    var catHead = el('div', 'cat-head');
+    catHead.append(el('h2', '', 'Category estimates'));
+    var select = el('span', 'pill select', 'All categories');
+    catHead.append(select);
+    box.append(catHead);
+
+    var cats = el('div', 'cats');
+    var max = state.scan.categories.reduce(function (top, item) { return Math.max(top, item.bytes); }, 1);
+    if (!state.scan.categories.length) {
+      cats.append(el('div', 'empty', 'No cache folders found on this Mac.'));
+    }
+    state.scan.categories.forEach(function (item) {
+      var row = el('div', 'cat');
+      var label = el('div', 'label');
+      label.innerHTML = (ICON[CAT_ICON[item.id] || 'box'] || '') + '<span>' + item.label + '</span>';
+      var track = el('div', 'track');
+      var bar = el('i');
+      bar.style.width = Math.max(1, Math.round((item.bytes / max) * 100)) + '%';
+      track.append(bar);
+      row.append(label, track, el('div', 'size', fmt(item.bytes)));
+      cats.append(row);
+    });
+    box.append(cats);
+
+    var filters = el('div', 'filters');
+    var searchBox = el('div', 'searchbox');
+    searchBox.innerHTML = ICON.search;
+    var input = el('input');
+    input.placeholder = 'Search names or paths';
+    input.value = state.query;
+    input.addEventListener('input', function () {
+      state.query = input.value;
+      renderTable();
+    });
+    searchBox.append(input);
+    var only = el('label', 'check');
+    var onlyBox = el('input');
+    onlyBox.type = 'checkbox';
+    onlyBox.checked = state.onlySelected;
+    onlyBox.addEventListener('change', function () {
+      state.onlySelected = onlyBox.checked;
+      renderTable();
+    });
+    only.append(onlyBox, document.createTextNode('Selected only'));
+    filters.append(searchBox, only);
+    box.append(filters);
+
+    var segRow = el('div', 'filters');
+    var seg = el('div', 'seg');
+    [['largest', 'Largest items'], ['category', 'By category']].forEach(function (pair) {
+      var button = el('button', state.sort === pair[0] ? 'on' : '', pair[1]);
+      button.addEventListener('click', function () {
+        state.sort = pair[0];
+        render();
+      });
+      seg.append(button);
+    });
+    segRow.append(seg, el('div', 'count-note', ''));
+    segRow.querySelector('.count-note').id = 'matchNote';
+    box.append(segRow);
+
+    var table = el('div', 'table');
+    table.id = 'scanTable';
+    box.append(table);
+
+    var foot = el('div', 'footbar');
+    foot.id = 'scanFoot';
+    box.append(foot);
+
+    setTimeout(renderTable, 0);
+    return box;
+  }
+
+  function visibleItems() {
+    if (!state.scan) return [];
+    var query = state.query.trim().toLowerCase();
+    var rows = state.scan.items.filter(function (item) {
+      if (state.onlySelected && !state.selected[item.path]) return false;
+      if (!query) return true;
+      return (item.name + ' ' + item.path + ' ' + item.category).toLowerCase().indexOf(query) >= 0;
+    });
+    if (state.sort === 'category') {
+      rows = rows.slice().sort(function (a, b) {
+        return a.category.localeCompare(b.category) || b.bytes - a.bytes;
+      });
+    }
+    return rows;
+  }
+
+  function renderTable() {
+    var table = $('scanTable');
+    if (!table) return;
+    table.textContent = '';
+    var rows = visibleItems();
+
+    var head = el('div', 'thead');
+    head.innerHTML = '<span class="name">Name</span><span class="cat">Category</span><span class="size">Size</span>';
+    table.append(head);
+
+    if (!rows.length) {
+      table.append(el('div', 'empty', state.scan && state.scan.items.length
+        ? 'No item matches that search.'
+        : 'No removable item is larger than 1 MB.'));
+    }
+
+    rows.slice(0, 120).forEach(function (item) {
+      var row = el('div', 'trow' + (state.selected[item.path] ? ' on' : ''));
+      row.title = item.path;
+      var box = el('span', 'box');
+      var chev = document.createElement('span');
+      chev.innerHTML = ICON.chevron;
+      chev.firstChild.classList.add('chev');
+      row.append(box, chev.firstChild, el('span', 'name', item.name), el('span', 'cat', item.category), el('span', 'size', fmt(item.bytes)));
+      row.addEventListener('click', function () {
+        if (state.selected[item.path]) delete state.selected[item.path];
+        else state.selected[item.path] = true;
+        renderTable();
+      });
+      table.append(row);
+    });
+
+    var note = $('matchNote');
+    if (note) note.textContent = 'Matching items: ' + rows.length;
+    renderFoot(rows);
+  }
+
+  function renderFoot(rows) {
+    var foot = $('scanFoot');
+    if (!foot) return;
+    foot.textContent = '';
+    var picked = rows.filter(function (item) { return state.selected[item.path]; });
+    var bytes = picked.reduce(function (sum, item) { return sum + item.bytes; }, 0);
+    var sum = el('div', 'sum');
+    sum.append(el('b', '', picked.length + ' of ' + rows.length + ' selected'));
+    sum.append(el('span', '', 'Estimated size: ' + fmt(bytes)));
+    foot.append(sum, el('div', 'spacer'));
+
+    var finish = el('button', 'pill', 'Finish review');
+    finish.addEventListener('click', function () { setView('overview'); });
+    var review = el('button', 'pill primary', 'Review selected');
+    review.addEventListener('click', function () {
+      // Removing files stays in the PureMac app, with its own confirmation.
+      openApp();
+    });
+    foot.append(finish, review);
+  }
+
+  function nativeView(name) {
+    var box = document.createDocumentFragment();
+    box.append(el('h1', '', name));
+    var panel = el('div', 'native');
+    panel.innerHTML = '<b>' + name + ' lives in the PureMac app</b>' +
+      '<p>A Mac app cannot open inside another app. This card shows the disk and cache data ' +
+      'PureMac reads, and opens the app for the rest.</p>';
+    var button = el('button', 'pill primary', 'Open PureMac');
+    button.addEventListener('click', openApp);
+    panel.append(button);
+    box.append(panel);
+    return box;
+  }
+
+  function render() {
+    var content = $('content');
+    content.textContent = '';
+    content.scrollTop = 0;
+    if (state.view === 'overview') content.append(overview());
+    else if (state.view === 'scan') content.append(scanView());
+    else content.append(nativeView(TITLES[state.view] || 'PureMac'));
+  }
+
+  function openApp() {
+    api('puremac:open')
+      .then(function (result) {
+        if (result && result.installed === false) toast('PureMac is not installed. Opened the download page.');
+        else toast('Opened PureMac');
+      })
+      .catch(function (error) { toast(error.message || 'Could not open PureMac'); });
+  }
+
+  async function load() {
+    try {
+      var data = await api('puremac:overview');
+      if (data && data.ok === false) throw new Error(data.error || 'Read failed');
+      if (data) {
+        state.data = {
+          disk: data.disk || state.data.disk,
+          apps: data.apps || 0,
+          running: Boolean(data.running),
+          installed: Boolean(data.installed),
+        };
+      }
+    } catch (error) {
+      toast(error.message || 'Could not read the disk');
+    }
+    buildSide();
+    render();
+  }
+
+  async function runScan() {
+    var buttons = document.querySelectorAll('.pill');
+    Array.prototype.forEach.call(buttons, function (button) {
+      if (button.textContent === 'Scan this Mac') {
+        button.disabled = true;
+        button.textContent = 'Scanning…';
+      }
+    });
+    try {
+      var data = await api('puremac:scan');
+      if (data && data.ok === false) throw new Error(data.error || 'Scan failed');
+      state.scan = data;
+      state.selected = {};
+      state.query = '';
+      state.onlySelected = false;
+      state.sort = 'largest';
+      setView('scan');
+    } catch (error) {
+      toast(error.message || 'Could not scan the caches');
+      render();
+    }
+  }
+
+  $('reload').addEventListener('click', load);
+  $('openApp').addEventListener('click', openApp);
+  $('settings').addEventListener('click', function () { setView('settings'); });
+  $('searchDot').addEventListener('click', function () {
+    setView('scan');
+    if (!state.scan) runScan();
+  });
+
+  buildSide();
+  render();
+  load();
+  try { parent.postMessage({ type: 'argon-widget:ready', title: 'PureMac' }, '*'); } catch (_) {}
+})();
+</script>
+</body>
+</html>

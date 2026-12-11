@@ -1,0 +1,20 @@
+{
+  "id": "rowel",
+  "name": "Rowel",
+  "version": "1.0.0",
+  "author": "AKRA",
+  "description": "Rowel's lock screen, with the vault on this Mac",
+  "icon": "key",
+  "entry": "index.html",
+  "defaultSize": { "w": 760, "h": 560 },
+  "lodCard": {
+    "title": "Rowel",
+    "description": "Locked vault on this Mac",
+    "icon": "key",
+    "color": "rose"
+  },
+  "permissions": ["storage"],
+  "stateSchema": {},
+  "mcpTools": [],
+  "category": "developer"
+}

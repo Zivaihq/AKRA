@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Clove</title>
+<style>
+  :root {
+    --win: #0d0d0f;
+    --side: #08080a;
+    --card: #1a1a1d;
+    --line: rgba(255, 255, 255, 0.07);
+    --text: #f5f5f7;
+    --muted: #9a9aa2;
+    --dim: #6e6e76;
+    --blue: #2f6bff;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: var(--font);
+    background: var(--win);
+    color: var(--text);
+    font-size: 13px;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; }
+  #app { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--win); }
+
+  .titlebar {
+    flex: 0 0 auto; height: 42px; display: flex; align-items: center; gap: 8px;
+    padding: 0 12px; border-bottom: 1px solid var(--line);
+  }
+  .dots { display: flex; gap: 7px; }
+  .dots i { width: 11px; height: 11px; border-radius: 50%; display: block; }
+  .dots i:nth-child(1) { background: #ff5f57; }
+  .dots i:nth-child(2) { background: #febc2e; }
+  .dots i:nth-child(3) { background: #28c840; }
+  .tb-title { margin-left: 10px; font-size: 12px; color: var(--muted); font-weight: 500; }
+  .spacer { flex: 1; }
+  .tb-btn {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 9px; border-radius: 7px; font-size: 11.5px; color: var(--muted);
+  }
+  .tb-btn:hover { background: rgba(255, 255, 255, 0.07); color: var(--text); }
+
+  .wrap { flex: 1; min-height: 0; display: flex; }
+
+  .side {
+    flex: 0 0 190px; display: flex; flex-direction: column; min-height: 0;
+    background: var(--side); border-right: 1px solid var(--line); padding: 8px 8px 10px;
+    overflow: auto;
+  }
+  .nav-group { padding: 10px 8px 4px; font-size: 10px; font-weight: 600; color: var(--dim); letter-spacing: 0.02em; }
+  .nav {
+    display: flex; align-items: center; gap: 8px; width: 100%;
+    padding: 5px 8px; border-radius: 7px; font-size: 12.5px; color: #c9c9d1; text-align: left;
+  }
+  .nav:hover { background: rgba(255, 255, 255, 0.06); }
+  .nav.on { background: var(--blue); color: #fff; }
+  .nav svg { width: 15px; height: 15px; flex: 0 0 auto; stroke: currentColor; fill: none; stroke-width: 1.7; opacity: 0.9; }
+  .nav .n { margin-left: auto; font-size: 11px; color: var(--dim); }
+  .nav.on .n { color: rgba(255, 255, 255, 0.8); }
+  .side .gap { flex: 1; }
+
+  .main { flex: 1; min-width: 0; overflow: auto; padding: 26px 30px 34px; }
+  h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { font-size: 12.5px; color: var(--muted); margin: 0 0 22px; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .card .head { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+  .card .head svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.7; }
+  .card .big { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+  .card .cap { font-size: 11.5px; color: var(--dim); margin-top: 2px; }
+  .rows { margin-top: 12px; display: flex; flex-direction: column; gap: 7px; }
+  .rows .r { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: #c9c9d1; }
+  .rows .r span:last-child { margin-left: auto; color: var(--dim); font-variant-numeric: tabular-nums; }
+
+  .list { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .srow { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .srow:last-child { border-bottom: 0; }
+  .srow:hover { background: rgba(255, 255, 255, 0.045); }
+  .srow .glyph {
+    width: 28px; height: 28px; border-radius: 8px; flex: 0 0 auto;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(47, 107, 255, 0.16); color: #7aa0ff; font-size: 12px; font-weight: 700;
+  }
+  .srow .copy { min-width: 0; flex: 1; }
+  .srow .name { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 7px; }
+  .srow .chip {
+    font-size: 9.5px; font-weight: 600; color: #b9b9c3;
+    background: rgba(255, 255, 255, 0.08); border-radius: 5px; padding: 1px 6px;
+  }
+  .srow .desc {
+    font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.45;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .srow .hint { font-size: 11px; color: var(--dim); opacity: 0; white-space: nowrap; }
+  .srow:hover .hint { opacity: 1; }
+
+  .searchbar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+  .searchbar input {
+    flex: 0 0 260px; background: var(--card); border: 1px solid var(--line); border-radius: 9px;
+    color: var(--text); font-size: 12.5px; padding: 7px 11px;
+  }
+  .searchbar input::placeholder { color: var(--dim); }
+  .searchbar input:focus { outline: none; border-color: rgba(47, 107, 255, 0.7); }
+
+  .native { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 22px; }
+  .native b { display: block; font-size: 14px; margin-bottom: 6px; }
+  .native p { margin: 0 0 14px; color: var(--muted); font-size: 12.5px; line-height: 1.5; max-width: 460px; }
+  .btn-primary {
+    display: inline-flex; align-items: center; gap: 6px; background: var(--blue); color: #fff;
+    border-radius: 8px; padding: 7px 13px; font-size: 12px; font-weight: 600;
+  }
+  .btn-primary:hover { filter: brightness(1.08); }
+
+  .empty { padding: 24px; color: var(--dim); font-size: 12.5px; }
+  .toast {
+    position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%) translateY(6px);
+    background: rgba(255, 255, 255, 0.12); color: #fff; font-size: 11.5px;
+    padding: 6px 12px; border-radius: 999px; opacity: 0; pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.16s ease; backdrop-filter: blur(12px);
+  }
+  .toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="titlebar">
+    <div class="dots"><i></i><i></i><i></i></div>
+    <div class="tb-title" id="tbTitle">Home</div>
+    <div class="spacer"></div>
+    <button class="tb-btn" id="reload" title="Scan again">↻ Refresh</button>
+    <button class="tb-btn" id="openApp" title="Open the Clove app">Open Clove</button>
+  </div>
+  <div class="wrap">
+    <aside class="side" id="side"></aside>
+    <main class="main" id="main"></main>
+  </div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<script src="/renderer/widgets/akra-widget-bridge.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var api = function (channel, arg) {
+    return window.AKRAWidgetBridge.invoke.apply(
+      window.AKRAWidgetBridge,
+      arg === undefined ? [channel] : [channel, arg]
+    );
+  };
+  var $ = function (id) { return document.getElementById(id); };
+
+  var ICON = {
+    home: '<svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"></path><path d="M5.5 9.5V21h13V9.5"></path></svg>',
+    running: '<svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"></path></svg>',
+    cleanup: '<svg viewBox="0 0 24 24"><path d="M4 20l6-6"></path><path d="M14 4l6 6-4 4-6-6z"></path></svg>',
+    storage: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"></ellipse><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"></path></svg>',
+    skills: '<svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.6L20 10l-4.4 3.4L17 20l-5-3.2L7 20l1.4-6.6L4 10l5.8-1.4z"></path></svg>',
+    discover: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M15.5 8.5l-2 5-5 2 2-5z"></path></svg>',
+    folder: '<svg viewBox="0 0 24 24"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z"></path></svg>',
+    group: '<svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="3"></circle><circle cx="16" cy="9" r="3"></circle><path d="M3 20c0-3 2.2-5 5-5s5 2 5 5"></path><path d="M11 20c0-3 2.2-5 5-5s5 2 5 5"></path></svg>',
+    file: '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path><path d="M14 3v5h5"></path></svg>',
+    rules: '<svg viewBox="0 0 24 24"><path d="M5 4h14v16l-7-3-7 3z"></path></svg>',
+    slash: '<svg viewBox="0 0 24 24"><path d="M15 4 9 20"></path></svg>',
+    agent: '<svg viewBox="0 0 24 24"><rect x="5" y="7" width="14" height="12" rx="3"></rect><path d="M12 3v4"></path><path d="M9.5 13h.01M14.5 13h.01"></path></svg>',
+    mcp: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="6" rx="2"></rect><rect x="3" y="14" width="18" height="6" rx="2"></rect></svg>',
+    hook: '<svg viewBox="0 0 24 24"><path d="M12 4v9a3 3 0 1 0 3 3"></path><circle cx="12" cy="4" r="1"></circle></svg>',
+    lock: '<svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path></svg>',
+    key: '<svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="4"></circle><path d="M11 11l9 9"></path><path d="M17 17l2-2"></path></svg>',
+    gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M12 3v2M12 19v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M3 12h2M19 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"></path></svg>',
+  };
+
+  var state = {
+    view: 'home',
+    data: { skills: [], sources: [], instructions: 0, mcp: 0, rules: 0, commands: 0, subagents: 0, running: false },
+    query: '',
+  };
+
+  function toast(text) {
+    var node = $('toast');
+    node.textContent = text;
+    node.classList.add('on');
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(function () { node.classList.remove('on'); }, 1400);
+  }
+
+  function copy(text) {
+    try {
+      var area = document.createElement('textarea');
+      area.value = text;
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.append(area);
+      area.select();
+      var ok = document.execCommand('copy');
+      area.remove();
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function count(list, id) {
+    var hit = list.filter(function (item) { return item.id === id; })[0];
+    return hit ? hit.count : 0;
+  }
+
+  var NAV = [
+    { group: '', items: [
+      { id: 'home', label: 'Home' },
+      { id: 'running', label: 'Running', icon: 'running' },
+      { id: 'cleanup', label: 'Cleanup', icon: 'cleanup' },
+      { id: 'storage', label: 'Storage', icon: 'storage' },
+    ] },
+    { group: 'Skills', items: [
+      { id: 'skills', label: 'All Skills', icon: 'skills', count: 'skills' },
+      { id: 'discover', label: 'Discover', icon: 'discover' },
+      { id: 'location', label: 'By Location', icon: 'folder' },
+      { id: 'groups', label: 'Groups', icon: 'group' },
+    ] },
+    { group: 'Context', items: [
+      { id: 'instructions', label: 'Instructions', icon: 'file', count: 'instructions' },
+      { id: 'rules', label: 'Rules', icon: 'rules', count: 'rules' },
+      { id: 'commands', label: 'Slash Commands', icon: 'slash', count: 'commands' },
+      { id: 'subagents', label: 'Subagents', icon: 'agent', count: 'subagents' },
+    ] },
+    { group: 'Tools & Access', items: [
+      { id: 'mcp', label: 'MCP Servers', icon: 'mcp', count: 'mcp' },
+      { id: 'hooks', label: 'Hooks', icon: 'hook' },
+      { id: 'permissions', label: 'Permissions', icon: 'lock' },
+    ] },
+    { group: '', items: [
+      { id: 'secrets', label: 'Secrets', icon: 'key' },
+    ] },
+  ];
+
+  var TITLES = {};
+  NAV.forEach(function (section) {
+    section.items.forEach(function (item) { TITLES[item.id] = item.label; });
+  });
+  TITLES.home = 'Home';
+
+  function buildSide() {
+    var side = $('side');
+    side.textContent = '';
+    NAV.forEach(function (section) {
+      if (section.group) {
+        var group = document.createElement('div');
+        group.className = 'nav-group';
+        group.textContent = section.group;
+        side.append(group);
+      }
+      section.items.forEach(function (item) {
+        var button = document.createElement('button');
+        button.className = 'nav' + (state.view === item.id ? ' on' : '');
+        button.dataset.view = item.id;
+        button.innerHTML = (ICON[item.icon || 'home'] || '') + '<span>' + item.label + '</span>';
+        if (item.count) {
+          var value = Number(state.data[item.count]) || 0;
+          var badge = document.createElement('span');
+          badge.className = 'n';
+          badge.textContent = value ? String(value) : '';
+          button.append(badge);
+        }
+        button.addEventListener('click', function () { setView(item.id); });
+        side.append(button);
+      });
+    });
+    var gap = document.createElement('div');
+    gap.className = 'gap';
+    side.append(gap);
+    var settings = document.createElement('button');
+    settings.className = 'nav';
+    settings.innerHTML = ICON.gear + '<span>Settings</span>';
+    settings.addEventListener('click', function () { setView('settings'); });
+    side.append(settings);
+  }
+
+  function setView(view) {
+    state.view = view;
+    state.query = '';
+    $('tbTitle').textContent = TITLES[view] || 'Clove';
+    buildSide();
+    render();
+  }
+
+  function home() {
+    var box = document.createElement('div');
+    var title = document.createElement('h1');
+    title.textContent = 'Home';
+    var sub = document.createElement('p');
+    sub.className = 'sub';
+    sub.textContent = state.data.skills.length + ' skills, ' + state.data.instructions +
+      ' instruction files and ' + state.data.mcp + ' MCP servers across Claude Code, Cursor and Codex.';
+    box.append(title, sub);
+
+    var cards = document.createElement('div');
+    cards.className = 'cards';
+
+    var skillCard = document.createElement('div');
+    skillCard.className = 'card';
+    skillCard.innerHTML = '<div class="head">' + ICON.skills + 'Skills</div>' +
+      '<div class="big">' + state.data.skills.length + '</div><div class="cap">on this Mac</div>';
+    var rows = document.createElement('div');
+    rows.className = 'rows';
+    state.data.sources.forEach(function (source) {
+      var row = document.createElement('div');
+      row.className = 'r';
+      row.innerHTML = '<span>' + source.label + '</span><span>' + source.count + '</span>';
+      rows.append(row);
+    });
+    if (!state.data.sources.length) {
+      var none = document.createElement('div');
+      none.className = 'r';
+      none.textContent = 'No skill folders found';
+      rows.append(none);
+    }
+    skillCard.append(rows);
+
+    var contextCard = document.createElement('div');
+    contextCard.className = 'card';
+    contextCard.innerHTML = '<div class="head">' + ICON.file + 'Context</div>' +
+      '<div class="big">' + state.data.instructions + '</div><div class="cap">instruction files</div>';
+    var contextRows = document.createElement('div');
+    contextRows.className = 'rows';
+    [['Rules', state.data.rules], ['Slash commands', state.data.commands], ['Subagents', state.data.subagents]]
+      .forEach(function (pair) {
+        var row = document.createElement('div');
+        row.className = 'r';
+        row.innerHTML = '<span>' + pair[0] + '</span><span>' + pair[1] + '</span>';
+        contextRows.append(row);
+      });
+    contextCard.append(contextRows);
+
+    var mcpCard = document.createElement('div');
+    mcpCard.className = 'card';
+    mcpCard.innerHTML = '<div class="head">' + ICON.mcp + 'MCP Servers</div>' +
+      '<div class="big">' + state.data.mcp + '</div><div class="cap">found in agent configs</div>';
+
+    var appCard = document.createElement('div');
+    appCard.className = 'card';
+    appCard.innerHTML = '<div class="head">' + ICON.home + 'Clove app</div>' +
+      '<div class="big">' + (state.data.running ? 'Open' : 'Closed') + '</div>' +
+      '<div class="cap">' + (state.data.running ? 'running on this Mac' : 'press Open Clove to start it') + '</div>';
+
+    cards.append(skillCard, contextCard, mcpCard, appCard);
+    box.append(cards);
+    return box;
+  }
+
+  function skills() {
+    var box = document.createElement('div');
+    var title = document.createElement('h1');
+    title.textContent = 'All Skills';
+    var sub = document.createElement('p');
+    sub.className = 'sub';
+    sub.textContent = state.data.skills.length + ' skills in ' + state.data.sources.length +
+      ' folders. Click a skill to copy its /reference.';
+    box.append(title, sub);
+
+    var bar = document.createElement('div');
+    bar.className = 'searchbar';
+    var input = document.createElement('input');
+    input.placeholder = 'Search skills';
+    input.value = state.query;
+    input.addEventListener('input', function () {
+      state.query = input.value;
+      renderList();
+    });
+    bar.append(input);
+    box.append(bar);
+
+    var list = document.createElement('div');
+    list.className = 'list';
+    list.id = 'skillList';
+    box.append(list);
+    return box;
+  }
+
+  function renderList() {
+    var list = $('skillList');
+    if (!list) return;
+    list.textContent = '';
+    var query = state.query.trim().toLowerCase();
+    var rows = state.data.skills.filter(function (skill) {
+      if (!query) return true;
+      return (skill.name + ' ' + skill.description + ' ' + skill.source).toLowerCase().indexOf(query) >= 0;
+    });
+    if (!rows.length) {
+      var empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = 'No skill matches that search.';
+      list.append(empty);
+      return;
+    }
+    rows.forEach(function (skill) {
+      var row = document.createElement('div');
+      row.className = 'srow';
+      row.title = skill.file;
+      var glyph = document.createElement('div');
+      glyph.className = 'glyph';
+      glyph.textContent = (skill.name || '?').slice(0, 1).toUpperCase();
+      var copyBox = document.createElement('div');
+      copyBox.className = 'copy';
+      var name = document.createElement('div');
+      name.className = 'name';
+      name.textContent = skill.name;
+      var chip = document.createElement('span');
+      chip.className = 'chip';
+      chip.textContent = skill.source;
+      name.append(chip);
+      var desc = document.createElement('div');
+      desc.className = 'desc';
+      desc.textContent = skill.description || 'No description in SKILL.md';
+      copyBox.append(name, desc);
+      var hint = document.createElement('div');
+      hint.className = 'hint';
+      hint.textContent = '/' + skill.name;
+      row.append(glyph, copyBox, hint);
+      row.addEventListener('click', function () {
+        var reference = '/' + skill.name;
+        toast(copy(reference) ? 'Copied ' + reference : 'Copy is not allowed here');
+      });
+      list.append(row);
+    });
+  }
+
+  function nativeView(name) {
+    var box = document.createElement('div');
+    var title = document.createElement('h1');
+    title.textContent = name;
+    var sub = document.createElement('p');
+    sub.className = 'sub';
+    sub.textContent = 'Clove keeps this screen in its own app window.';
+    box.append(title, sub);
+    var panel = document.createElement('div');
+    panel.className = 'native';
+    panel.innerHTML = '<b>' + name + ' lives in the Clove app</b>' +
+      '<p>A Mac app cannot open inside another app. This card shows Clove\'s skills and context, and opens the app for the rest.</p>';
+    var button = document.createElement('button');
+    button.className = 'btn-primary';
+    button.textContent = 'Open Clove';
+    button.addEventListener('click', openApp);
+    panel.append(button);
+    box.append(panel);
+    return box;
+  }
+
+  function render() {
+    var main = $('main');
+    main.textContent = '';
+    main.scrollTop = 0;
+    if (state.view === 'home') main.append(home());
+    else if (state.view === 'skills') { main.append(skills()); renderList(); }
+    else main.append(nativeView(TITLES[state.view] || 'Clove'));
+  }
+
+  function openApp() {
+    api('clove:activate')
+      .then(function () { setTimeout(load, 1200); })
+      .catch(function (error) { toast(error.message || 'Could not open Clove'); });
+  }
+
+  async function load() {
+    try {
+      var data = await api('clove:overview');
+      if (data && data.ok === false) throw new Error(data.error || 'Scan failed');
+      if (data) {
+        state.data = {
+          skills: data.skills || [],
+          sources: data.sources || [],
+          instructions: data.instructions || 0,
+          mcp: data.mcp || 0,
+          rules: data.rules || 0,
+          commands: data.commands || 0,
+          subagents: data.subagents || 0,
+          running: Boolean(data.running),
+        };
+      }
+    } catch (error) {
+      toast(error.message || 'Could not read the skill folders');
+    }
+    buildSide();
+    render();
+  }
+
+  $('reload').addEventListener('click', load);
+  $('openApp').addEventListener('click', openApp);
+
+  buildSide();
+  render();
+  load();
+  try { parent.postMessage({ type: 'argon-widget:ready', title: 'Clove' }, '*'); } catch (_) {}
+})();
+</script>
+</body>
+</html>

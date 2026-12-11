@@ -14,6 +14,7 @@
     '  <button data-tab="ai">ARGON AI</button>',
     '  <button data-tab="feed">Unified Feed</button>',
     '  <button data-tab="inbox">Unified Inbox</button>',
+    '  <button data-tab="cloudpool">Cloud Pool</button>',
     '  <div class="spacer"></div>',
     '  <div class="hint">Drag this widget anywhere on the board.</div>',
     '</nav>',
@@ -105,6 +106,30 @@
     '    <div id="inMessages"></div>',
     '    <div class="status" id="inStatus"></div>',
     '  </section>',
+
+    '  <section id="tab-cloudpool">',
+    '    <h2>Cloud Pool</h2>',
+    '    <p class="sub">Drop files once. They are sorted into Photos, Videos, Docs, Archives and Other, then copied to every cloud you link.</p>',
+    '    <div class="card" id="poolDrop" style="text-align:center; padding:22px 16px; border-style:dashed; cursor:pointer">',
+    '      <div style="font-size:22px; margin-bottom:4px">↓</div>',
+    '      <b id="poolHeadline">Drop files or folders here</b>',
+    '      <div id="poolSub" style="font-size:12px; color:var(--muted); margin-top:3px">Everything stays sorted in ~/CloudPool</div>',
+    '      <div class="row" style="justify-content:center; margin-top:9px">',
+    '        <button class="btn" id="poolAdd">Browse files…</button>',
+    '        <button class="btn" id="poolAddFolder">Add a folder</button>',
+    '      </div>',
+    '    </div>',
+    '    <div class="chips" id="poolChips"></div>',
+    '    <div class="row" style="margin-bottom:10px">',
+    '      <button class="btn primary" id="poolSync">↑ Sync to all clouds</button>',
+    '      <button class="btn" id="poolFolder">Open folder</button>',
+    '      <button class="btn" id="poolFull">Open full window</button>',
+    '      <button class="btn" id="poolSetup">One-click setup</button>',
+    '      <button class="btn" id="poolRefresh">Refresh</button>',
+    '    </div>',
+    '    <div class="list" id="poolProviders"><div class="empty">Checking linked clouds…</div></div>',
+    '    <div class="status" id="poolStatus"></div>',
+    '  </section>',
     '</main>',
   ].join('\n');
 
@@ -172,6 +197,7 @@
         if (tab === 'ai') loadProviders();
         if (tab === 'feed') loadFeeds();
         if (tab === 'inbox') loadAccounts();
+        if (tab === 'cloudpool') loadCloudPool();
       });
     });
 
@@ -574,12 +600,254 @@
       });
     }
 
+    // ---- cloud pool ----
+    let poolData = null;
+    let poolSyncing = false;
+    const POOL_COLORS = {
+      Blomp: '#6366f1', TeraBox: '#0ea5e9', Drime: '#f59e0b', 'Google Drive': '#10b981',
+      kDrive: '#ef4444', Filen: '#8b5cf6', Icedrive: '#14b8a6', pCloud: '#f43f5e',
+    };
+
+    function fmtBytes(bytes) {
+      const value = Number(bytes) || 0;
+      if (value >= 1024 * 1024 * 1024) return (value / (1024 * 1024 * 1024)).toFixed(1) + ' GB';
+      if (value >= 1024 * 1024) return (value / (1024 * 1024)).toFixed(1) + ' MB';
+      if (value >= 1024) return Math.round(value / 1024) + ' KB';
+      return value + ' B';
+    }
+
+    async function loadCloudPool() {
+      try {
+        const result = await api('cloudpool:overview');
+        if (!result || result.ok === false) {
+          setStatus('poolStatus', (result && result.error) || 'Could not read the pool', true);
+          return;
+        }
+        poolData = result;
+        renderCloudPool();
+      } catch (error) {
+        setStatus('poolStatus', (error && error.message) || 'Could not read the pool', true);
+      }
+    }
+
+    function renderCloudPool() {
+      const data = poolData || {};
+      const stats = data.stats || { counts: {}, files: 0, bytes: 0 };
+      const providers = data.providers || [];
+      const linked = providers.filter((p) => p.linked).length;
+      $('poolHeadline').textContent = stats.files
+        ? stats.files + ' file' + (stats.files === 1 ? '' : 's') + ' · ' + fmtBytes(stats.bytes)
+        : 'Drop files or folders here';
+      $('poolSub').textContent = linked
+        ? linked + ' of ' + (providers.length || 8) + ' clouds linked · ' + (data.totalGb || 144) + ' GB pool'
+        : 'Link a cloud first, then everything you drop syncs to it';
+
+      const chips = $('poolChips');
+      chips.textContent = '';
+      Object.entries(stats.counts || {}).forEach(([category, count]) => {
+        chips.append(el('span', { class: 'chip', text: category + ' · ' + count }));
+      });
+
+      const list = $('poolProviders');
+      list.textContent = '';
+      if (!providers.length) {
+        list.append(el('div', { class: 'empty', text: 'No clouds linked yet. Link one below or run the one-click setup in Set Up.' }));
+      }
+      providers.forEach((provider) => {
+        const dotColor = POOL_COLORS[provider.name] || '#8e8e93';
+        const info = el('div', { class: 'grow' });
+        const title = el('div', { class: 'row', style: 'gap:7px' });
+        const dot = el('i', { style: 'width:8px;height:8px;border-radius:50%;flex:0 0 auto;background:' + dotColor + ';opacity:' + (provider.linked ? '1' : '0.35') });
+        title.append(dot, el('b', { text: provider.name }));
+        info.append(title);
+        info.append(el('div', {
+          style: 'font-size:11.5px; color:var(--muted); margin-top:1px',
+          text: provider.linked ? 'Linked as ' + provider.remote + ':' : provider.gb + ' GB free plan',
+        }));
+        const acts = el('div', { class: 'row', style: 'gap:6px; flex:0 0 auto' });
+        if (provider.backend) {
+          acts.append(el('button', {
+            class: 'btn',
+            text: provider.linked ? 'Re-link' : 'Link',
+            onclick: () => linkPoolProvider(provider),
+          }));
+        }
+        acts.append(el('button', {
+          class: 'btn',
+          text: 'Open ↗',
+          onclick: () => api('cloudpool:open-site', provider.url).catch(() => {}),
+        }));
+        const row = el('div', { class: 'row', style: 'gap:10px; padding:9px 12px' }, [info, acts]);
+        list.append(el('div', { class: 'card', style: 'padding:0; margin:0' }, [row]));
+      });
+      if (data.rclone === false) {
+        setStatus('poolStatus', 'rclone is not installed — press One-click setup to install it and link your clouds.', true);
+      } else {
+        setStatus('poolStatus', linked ? '' : 'Tip: press One-click setup to install the pool and link every cloud.');
+      }
+    }
+
+    async function linkPoolProvider(provider) {
+      try {
+        const result = await api('cloudpool:link', provider.key, provider.name, provider.backend || '');
+        if (result && result.ok === false) throw new Error(result.error || 'Could not open Terminal');
+        setStatus('poolStatus', result && result.webOnly
+          ? (result.message || 'That cloud links through the web')
+          : 'Terminal opened — finish the sign-in, then press Refresh.');
+      } catch (error) {
+        setStatus('poolStatus', (error && error.message) || 'Could not link that cloud', true);
+      }
+    }
+
+    async function addPoolFiles(mode) {
+      try {
+        const result = await api('cloudpool:add-files', mode || 'files');
+        if (result && result.ok === false) throw new Error(result.error || 'Could not add files');
+        const count = (result && result.added && result.added.length) || 0;
+        setStatus('poolStatus', count
+          ? 'Added ' + count + ' item' + (count === 1 ? '' : 's') + ' to the pool.'
+          : 'Nothing was added.');
+        await loadCloudPool();
+      } catch (error) {
+        setStatus('poolStatus', (error && error.message) || 'Could not add files', true);
+      }
+    }
+
+    async function addPoolDropped(files) {
+      const list = Array.from(files || []);
+      if (!list.length) return;
+      let parentApi = null;
+      try {
+        parentApi = window.parent && window.parent !== window ? window.parent.electronAPI : window.electronAPI;
+      } catch (_) {
+        parentApi = null;
+      }
+      if (parentApi && typeof parentApi.getPathForFile === 'function') {
+        const paths = list.map((file) => parentApi.getPathForFile(file)).filter(Boolean);
+        if (paths.length) {
+          try {
+            const result = await api('cloudpool:add-paths', paths);
+            if (result && result.ok === false) throw new Error(result.error || 'Could not add files');
+            setStatus('poolStatus', 'Added ' + paths.length + ' item' + (paths.length === 1 ? '' : 's') + ' to the pool.');
+            await loadCloudPool();
+            return;
+          } catch (_) { /* fall through to streaming */ }
+        }
+      }
+      try {
+        for (const file of list) {
+          if (!file.size) continue;
+          setStatus('poolStatus', 'Adding ' + file.name + '…');
+          const begin = await api('cloudpool:drop-begin', { name: file.name, size: file.size });
+          if (begin && begin.ok === false) throw new Error(begin.error || 'Could not start the upload');
+          const chunkSize = 4 * 1024 * 1024;
+          for (let offset = 0; offset < file.size; offset += chunkSize) {
+            const slice = file.slice(offset, Math.min(file.size, offset + chunkSize));
+            const buffer = await slice.arrayBuffer();
+            await api('cloudpool:drop-chunk', begin.id, buffer);
+            setStatus('poolStatus', 'Adding ' + file.name + ' — ' + Math.round(((offset + buffer.byteLength) / file.size) * 100) + '%');
+          }
+          await api('cloudpool:drop-finish', begin.id);
+        }
+        setStatus('poolStatus', 'Files added to the pool.');
+      } catch (error) {
+        setStatus('poolStatus', (error && error.message) || 'Could not add those files', true);
+      }
+      await loadCloudPool();
+    }
+
+    async function syncPool() {
+      if (poolSyncing) return;
+      const remotes = (poolData && poolData.remotes) || [];
+      if (!remotes.length) {
+        setStatus('poolStatus', 'Link a cloud below first — or press One-click setup.', true);
+        return;
+      }
+      if (!poolData.stats || !poolData.stats.files) {
+        setStatus('poolStatus', 'Drop a file into the pool first.', true);
+        return;
+      }
+      poolSyncing = true;
+      $('poolSync').disabled = true;
+      let ok = 0;
+      let bad = 0;
+      try {
+        for (const remote of remotes) {
+          setStatus('poolStatus', 'Syncing to ' + remote + '…');
+          try {
+            const result = await api('cloudpool:sync-one', remote);
+            if (result && result.ok !== false) ok += 1; else bad += 1;
+          } catch (_) { bad += 1; }
+        }
+      } finally {
+        poolSyncing = false;
+        const button = $('poolSync');
+        if (button) button.disabled = false;
+      }
+      setStatus('poolStatus', bad
+        ? ok + ' cloud' + (ok === 1 ? '' : 's') + ' synced · ' + bad + ' had trouble'
+        : 'Synced to ' + ok + ' cloud' + (ok === 1 ? '' : 's') + '.', bad > 0);
+      await loadCloudPool();
+    }
+
+    $('poolAdd').addEventListener('click', (event) => { event.stopPropagation(); addPoolFiles('files'); });
+    $('poolAddFolder').addEventListener('click', (event) => { event.stopPropagation(); addPoolFiles('folder'); });
+    $('poolRefresh').addEventListener('click', () => loadCloudPool());
+    $('poolSync').addEventListener('click', syncPool);
+    $('poolFolder').addEventListener('click', () => api('cloudpool:open').catch((error) => setStatus('poolStatus', (error && error.message) || 'Could not open the folder', true)));
+    $('poolFull').addEventListener('click', () => api('cloudpool:open-window').catch(() => {}));
+    $('poolSetup').addEventListener('click', async () => {
+      try {
+        const result = await api('cloudpool:one-click');
+        if (result && result.ok === false) throw new Error(result.error || 'Could not open Terminal');
+        setStatus('poolStatus', 'Terminal opened — follow the prompts, then press Refresh.');
+      } catch (error) {
+        setStatus('poolStatus', (error && error.message) || 'Could not open Terminal', true);
+      }
+    });
+    const poolDrop = $('poolDrop');
+    poolDrop.addEventListener('click', (event) => {
+      if (event.target.closest('button')) return;
+      addPoolFiles('files');
+    });
+    ['dragenter', 'dragover'].forEach((name) => {
+      poolDrop.addEventListener(name, (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        poolDrop.style.borderColor = 'var(--accent)';
+        poolDrop.style.background = 'rgba(37, 99, 235, 0.05)';
+      });
+    });
+    ['dragleave', 'dragend'].forEach((name) => {
+      poolDrop.addEventListener(name, (event) => {
+        event.preventDefault();
+        poolDrop.style.borderColor = '';
+        poolDrop.style.background = '';
+      });
+    });
+    poolDrop.addEventListener('drop', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      poolDrop.style.borderColor = '';
+      poolDrop.style.background = '';
+      addPoolDropped(event.dataTransfer.files);
+    });
+    document.addEventListener('dragover', (event) => event.preventDefault());
+    document.addEventListener('drop', (event) => {
+      if (event.target && event.target.closest && event.target.closest('#poolDrop')) return;
+      if (document.getElementById('tab-cloudpool') && document.getElementById('tab-cloudpool').classList.contains('on')) {
+        event.preventDefault();
+        addPoolDropped(event.dataTransfer.files);
+      }
+    });
+
     const loaders = {
       cleaner: loadTargets,
       vault: loadVault,
       ai: loadProviders,
       feed: loadFeeds,
       inbox: loadAccounts,
+      cloudpool: loadCloudPool,
     };
     (loaders[onlySection] || loadTargets)();
   }

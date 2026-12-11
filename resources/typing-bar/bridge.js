@@ -61,6 +61,8 @@
 
   /* ---------------- prompt submission ---------------- */
   window.addEventListener('keydown', (event) => {
+    // The palette input owns Enter and the arrow keys while it is open.
+    if (palette.open && event.target && event.target.closest && event.target.closest('#orbitPalette')) return;
     if (event.key !== 'Enter' || event.shiftKey) return;
     // Do not preventDefault: the bar should still clear itself and play its sound.
     const input = currentInput();
@@ -111,6 +113,7 @@
     lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>',
     move: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg>',
     plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg>',
+    arrange: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
   };
 
   const DRAWER_CSS = `
@@ -939,6 +942,101 @@
     }
     .orbit-set-actions button:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
 
+    /* Command palette lives at the top of this drawer. */
+    .orbit-palette-launch {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      margin: 0 0 10px;
+      padding: 9px 11px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.055);
+      color: rgba(255, 255, 255, 0.52);
+      font: inherit;
+      font-size: 11.5px;
+      text-align: left;
+      cursor: pointer;
+      transition: background 150ms ease, color 150ms ease;
+    }
+    .orbit-palette-launch:hover { background: rgba(255, 255, 255, 0.11); color: rgba(255, 255, 255, 0.8); }
+    .orbit-palette-launch svg { width: 14px; height: 14px; flex: 0 0 auto; }
+    .orbit-palette-launch > span:first-of-type { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .orbit-palette { margin: 0 0 10px; }
+    .orbit-palette[hidden] { display: none !important; }
+    .orbit-palette-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 11px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .orbit-palette-bar > svg { width: 14px; height: 14px; flex: 0 0 auto; opacity: 0.6; }
+    .orbit-palette-input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: #fff;
+      font: inherit;
+      font-size: 12.5px;
+    }
+    .orbit-palette-input::placeholder { color: rgba(255, 255, 255, 0.38); }
+    .orbit-palette-kbd {
+      flex: 0 0 auto;
+      padding: 2px 5px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 5px;
+      color: rgba(255, 255, 255, 0.45);
+      font-size: 9px;
+      font-weight: 650;
+    }
+    .orbit-palette-list {
+      max-height: 236px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      margin-top: 6px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+    }
+    .orbit-palette-group {
+      padding: 7px 8px 3px;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.36);
+    }
+    .orbit-palette-item {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      width: 100%;
+      padding: 7px 9px;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.86);
+      text-align: left;
+      font: inherit;
+      cursor: pointer;
+    }
+    .orbit-palette-item:hover { background: rgba(255, 255, 255, 0.08); }
+    .orbit-palette-item.on { background: #fff; color: #18181b; }
+    .orbit-palette-item .ico { width: 16px; height: 16px; flex: 0 0 auto; display: grid; place-items: center; opacity: 0.8; }
+    .orbit-palette-item .ico svg { width: 14px; height: 14px; }
+    .orbit-palette-item .txt { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+    .orbit-palette-item .lbl { font-size: 11.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .orbit-palette-item .sub { font-size: 10px; color: rgba(255, 255, 255, 0.42); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .orbit-palette-item.on .sub { color: rgba(24, 24, 27, 0.62); }
+    .orbit-palette-item .kbd { flex: 0 0 auto; font-size: 9.5px; color: rgba(255, 255, 255, 0.42); }
+    .orbit-palette-item.on .kbd { color: rgba(24, 24, 27, 0.55); }
+    .orbit-palette-empty { padding: 12px 9px; font-size: 11px; color: rgba(255, 255, 255, 0.45); }
+
     @media (max-width: 620px) {
       .orbit-grid { flex-direction: column; }
       .orbit-viewer { width: 100%; flex: 0 0 auto; }
@@ -1260,6 +1358,170 @@
     if (label.textContent !== next) label.textContent = next;
   }
 
+  /* ---------------- command palette (⌘K, home = this drawer) ---------------- */
+  const palette = { open: false, query: '', groups: [], items: [], index: 0 };
+  const PALETTE_ICONS = {
+    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg>',
+    grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>',
+    note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>',
+    frame: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>',
+    board: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>',
+    bookmark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>',
+    bolt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 3 14h8l-1 8 10-12h-8z"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>',
+  };
+
+  function paletteIcon(name) {
+    return PALETTE_ICONS[name] || PALETTE_ICONS.search;
+  }
+
+  function paletteEscape(text) {
+    return String(text == null ? '' : text).replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[c]));
+  }
+
+  function renderPalette() {
+    const list = document.getElementById('orbitPaletteList');
+    if (!list) return;
+    palette.items = [];
+    palette.groups.forEach((group) => {
+      (group.items || []).forEach((item) => palette.items.push(item));
+    });
+    if (!palette.items.length) {
+      list.innerHTML = '<div class="orbit-palette-empty">No matches</div>';
+      return;
+    }
+    if (palette.index >= palette.items.length) palette.index = palette.items.length - 1;
+    if (palette.index < 0) palette.index = 0;
+    let html = '';
+    let flat = 0;
+    palette.groups.forEach((group) => {
+      if (!group.items || !group.items.length) return;
+      html += '<div class="orbit-palette-group">' + paletteEscape(group.group) + '</div>';
+      group.items.forEach((item) => {
+        const index = flat++;
+        item.__index = index;
+        html += '<button type="button" role="option" aria-selected="' + (index === palette.index) + '" class="orbit-palette-item' + (index === palette.index ? ' on' : '') + '" data-palette-index="' + index + '">'
+          + '<span class="ico">' + paletteIcon(item.icon) + '</span>'
+          + '<span class="txt"><span class="lbl">' + paletteEscape(item.label) + '</span>'
+          + (item.description ? '<span class="sub">' + paletteEscape(item.description) + '</span>' : '')
+          + '</span>'
+          + (item.shortcut ? '<span class="kbd">' + paletteEscape(item.shortcut) + '</span>' : '')
+          + '</button>';
+      });
+    });
+    list.innerHTML = html;
+    const active = list.querySelector('.orbit-palette-item.on');
+    if (active) active.scrollIntoView({ block: 'nearest' });
+  }
+
+  function paletteSelect(index) {
+    if (!palette.items.length) return;
+    const next = Math.max(0, Math.min(palette.items.length - 1, index));
+    if (next === palette.index) return;
+    palette.index = next;
+    const list = document.getElementById('orbitPaletteList');
+    if (!list) return;
+    list.querySelectorAll('.orbit-palette-item').forEach((el) => {
+      const on = Number(el.dataset.paletteIndex) === next;
+      el.classList.toggle('on', on);
+      el.setAttribute('aria-selected', String(on));
+    });
+    const active = list.querySelector('.orbit-palette-item.on');
+    if (active) active.scrollIntoView({ block: 'nearest' });
+  }
+
+  function paletteRun(index) {
+    const item = palette.items[index];
+    if (!item) return;
+    post({ type: 'tb-palette-run', id: item.id, kind: item.kind, targetId: item.targetId || '' });
+    closePalette();
+    closeDrawer();
+  }
+
+  function openPalette() {
+    const el = document.getElementById('orbitPalette');
+    if (!el) return;
+    const launch = document.getElementById('orbitPaletteOpen');
+    if (launch) launch.hidden = true;
+    palette.open = true;
+    palette.query = '';
+    palette.index = 0;
+    el.hidden = false;
+    const input = document.getElementById('orbitPaletteInput');
+    if (input) {
+      input.value = '';
+      setTimeout(() => { try { input.focus(); } catch (_) {} }, 40);
+    }
+    post({ type: 'tb-palette-search', query: '' });
+    normalizeDrawer();
+  }
+
+  function closePalette() {
+    const launch = document.getElementById('orbitPaletteOpen');
+    if (launch) launch.hidden = false;
+    if (!palette.open) return;
+    palette.open = false;
+    const el = document.getElementById('orbitPalette');
+    if (el) el.hidden = true;
+    const input = document.getElementById('orbitPaletteInput');
+    if (input && document.activeElement === input) input.blur();
+    normalizeDrawer();
+  }
+
+  function closeDrawer() {
+    const toggle = document.querySelector('[title="Close drawer"], [aria-label="Close drawer"]');
+    if (toggle) toggle.click();
+  }
+
+  function bindPalette(wrap) {
+    const input = wrap.querySelector('#orbitPaletteInput');
+    const list = wrap.querySelector('#orbitPaletteList');
+    if (!input || !list) return;
+    const launch = wrap.querySelector('#orbitPaletteOpen');
+    if (launch) {
+      launch.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        openPalette();
+      });
+    }
+    input.addEventListener('input', () => {
+      palette.query = input.value;
+      palette.index = 0;
+      post({ type: 'tb-palette-search', query: palette.query });
+    });
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        event.stopPropagation();
+        paletteSelect(palette.index + 1);
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        event.stopPropagation();
+        paletteSelect(palette.index - 1);
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        event.stopPropagation();
+        paletteRun(palette.index);
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        // Close only the palette, so the board controls stay in the drawer.
+        closePalette();
+      }
+    });
+    list.addEventListener('click', (event) => {
+      const btn = event.target.closest('[data-palette-index]');
+      if (!btn) return;
+      event.preventDefault();
+      event.stopPropagation();
+      paletteRun(Number(btn.dataset.paletteIndex));
+    });
+  }
+
   function ensureControls() {
     if (injecting) return;
     const drawer = findDrawer();
@@ -1284,6 +1546,19 @@
       wrap.id = 'orbitDrawer';
       wrap.className = 'orbit-drawer';
       wrap.innerHTML = `
+        <div class="orbit-palette" id="orbitPalette" hidden>
+          <div class="orbit-palette-bar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+            <input id="orbitPaletteInput" class="orbit-palette-input" type="text" placeholder="Search widgets, notes and commands…" autocomplete="off" spellcheck="false" aria-label="Command palette search" />
+            <span class="orbit-palette-kbd">esc</span>
+          </div>
+          <div class="orbit-palette-list" id="orbitPaletteList" role="listbox" aria-label="Command palette results"></div>
+        </div>
+        <button type="button" class="orbit-palette-launch" id="orbitPaletteOpen" title="Search widgets, notes and commands">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+          <span>Search or run a command</span>
+          <span class="orbit-palette-kbd">⌘K</span>
+        </button>
         <div class="orbit-account" id="orbitAccount">
           <div class="orbit-avatar" id="orbitAvatar">A</div>
           <div class="orbit-account-text">
@@ -1353,7 +1628,8 @@
             <div class="orbit-actions">
               <button type="button" class="orbit-act" data-o="view-lock" id="orbitViewLock" title="Lock the view">${ICONS.view}<span>View lock</span></button>
               <button type="button" class="orbit-act" data-o="move-lock" id="orbitMoveLock" title="Lock widget movement">${ICONS.move}<span>Move lock</span></button>
-              <button type="button" class="orbit-act wide" data-o="new-widget" title="Create a widget">${ICONS.plus}<span>New widget</span></button>
+              <button type="button" class="orbit-act" data-o="new-widget" title="Create a widget">${ICONS.plus}<span>New widget</span></button>
+              <button type="button" class="orbit-act" data-o="arrange" title="Auto arrange every widget in a tidy grid">${ICONS.arrange}<span>Arrange</span></button>
             </div>
             <div class="orbit-devices" id="orbitDevices">
               <button type="button" class="orbit-act wide orbit-devices-toggle" id="orbitDevicesToggle" aria-expanded="false" aria-controls="orbitDevicesMenu" title="Open device options">
@@ -1464,6 +1740,7 @@
         </div>`;
       mount.appendChild(wrap);
       mapSrc = '';
+      bindPalette(wrap);
 
       wrap.addEventListener('click', (event) => {
         const devToggle = event.target.closest('#orbitDevicesToggle');
@@ -2441,6 +2718,29 @@
       renderUpdate();
       return;
     }
+    if (d && d.type === 'tb-palette-open') {
+      const opened = openDrawer();
+      if (opened) openPalette();
+      else setTimeout(() => { if (openDrawer()) openPalette(); normalizeDrawer(); }, 180);
+      return;
+    }
+    if (d && d.type === 'tb-palette-results') {
+      palette.groups = Array.isArray(d.groups) ? d.groups : [];
+      if (d.query !== undefined && d.query !== palette.query) palette.query = String(d.query);
+      palette.index = 0;
+      renderPalette();
+      normalizeDrawer();
+      return;
+    }
+    if (d && d.type === 'tb-palette-close') {
+      closePalette();
+      return;
+    }
+    if (d && d.type === 'tb-close-drawer') {
+      closePalette();
+      closeDrawer();
+      return;
+    }
     if (d && d.type === 'tb-open-drawer') {
       if (d.auth) STATE.authForm = true;
       const opened = openDrawer();
@@ -2573,6 +2873,7 @@
       post({ type: 'tb-drawer', open });
       if (open) post({ type: 'tb-update-check' });
       if (!open) {
+        if (palette.open) closePalette();
         // If the exit animation is interrupted (or the window is not visible),
         // make sure the host iframe can shrink back to the bare bar.
         setTimeout(() => {

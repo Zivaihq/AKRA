@@ -2,7 +2,7 @@
 // Secure context bridge with validated IPC (bundled to preload.bundle.js so it
 // can run inside a sandboxed renderer without resolving node_modules at runtime).
 
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const { z } = require('zod');
 
 const opt = (schema) => schema.optional();
@@ -179,6 +179,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Generic invoke
   invoke: (channel, ...args) => invoke(channel, ...args),
+
+  // Resolve an OS-dropped File to its absolute path (locale-safe, works with
+  // contextIsolation). Widgets reach this through their parent board.
+  getPathForFile: (file) => {
+    try {
+      return webUtils.getPathForFile(file) || '';
+    } catch (_) {
+      return '';
+    }
+  },
 
   // Events
   on: (channel, callback) => {

@@ -1012,7 +1012,10 @@ void main() {
   }
   vec3 col = 1.0 - exp(-max(light, 0.0));
   col += (hash(fc + uSeed) - 0.5) * (2.0 / 255.0);
-  o = vec4(clamp(col, 0.0, 1.0), 1.0);
+  col = clamp(col, 0.0, 1.0);
+  // Transparent backdrop: the glow carries its own alpha, so the desktop shows through.
+  float alpha = clamp(max(max(col.r, col.g), col.b), 0.0, 1.0);
+  o = vec4(col, alpha);
 }
 `;
   function compile(gl, type, src) {
@@ -1101,7 +1104,7 @@ void main() {
     A2(() => {
       const canvas = canvasRef.current;
       if (!canvas) return;
-      const gl = canvas.getContext("webgl2", { premultipliedAlpha: false, alpha: false, antialias: false });
+      const gl = canvas.getContext("webgl2", { premultipliedAlpha: false, alpha: true, antialias: false });
       if (!gl || !(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"))) {
         setFallback(true);
         return;
@@ -1434,7 +1437,7 @@ void main() {
         role: "img",
         "aria-label": label ?? word,
         className: className ? `neon-hello-root ${className}` : "neon-hello-root",
-        style: { position: "relative", overflow: "hidden", background: "#000", ...style },
+        style: { position: "relative", overflow: "hidden", background: "transparent", ...style },
         onPointerMove: (e3) => {
           if (interactive) track(e3);
           onPointerMove?.(e3);
@@ -1577,7 +1580,7 @@ void main() {
       "position:fixed",
       "inset:0",
       "z-index:2147483647",
-      "background:#000",
+      "background:transparent",
       "opacity:1",
       "transition:opacity 520ms ease",
       "cursor:pointer"

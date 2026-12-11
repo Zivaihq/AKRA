@@ -13,6 +13,11 @@
   // the raw IPC result. Before the frame is registered the board cannot reply
   // at all, so keep retrying until it acks.
   function invoke(channel, ...args) {
+    // A standalone Cloud Pool-style window has the preload API directly; the
+    // postMessage bridge only exists for widgets framed by the board.
+    if (window.parent === window && window.electronAPI && typeof window.electronAPI.invoke === 'function') {
+      return window.electronAPI.invoke(channel, ...args);
+    }
     return new Promise((resolve, reject) => {
       const requestId = 'hub-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
       let attempt = 0;

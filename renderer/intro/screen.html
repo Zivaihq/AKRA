@@ -10,8 +10,16 @@
         margin: 0;
         padding: 0;
         height: 100%;
-        background: #000;
+        /* No black backdrop: the window is transparent and the OS blur shows through. */
+        background: transparent;
         overflow: hidden;
+      }
+      #akra-intro-backdrop {
+        position: fixed;
+        inset: 0;
+        /* Very faint tint over the blurred desktop, so the neon stays readable. */
+        background: rgba(8, 10, 14, 0.02);
+        pointer-events: none;
       }
     </style>
   </head>
@@ -20,6 +28,7 @@
     <script>
       window.__AKRA_INTRO_OVERLAY = true;
     </script>
+    <div id="akra-intro-backdrop"></div>
     <script src="./intro.bundle.js"></script>
   </body>
 </html>
