@@ -112,6 +112,11 @@ const assetsDir = path.join(__dirname, 'assets');
 
 // Windows
 let mainWindow = null;
+let notchWindow = null;
+let notchTasks = [];
+let notchSize = { w: 300, h: 34 };
+let updateTimer = null;
+let isQuitting = false;
 let tbServer = null;
 let tbPort = null;
 let callbackServer = null;
@@ -431,6 +436,9 @@ function createMainWindow() {
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    // The notch is a second window, so window-all-closed never fires. Quit here
+    // so closing the board also closes the notch and the whole app.
+    if (!isQuitting) app.quit();
   });
 
   // Handle external links
@@ -756,6 +764,91 @@ function summonWindow() {
 }
 
 // ============================================================
+// NOTCH
+// A small always-on-top panel at the top edge of the screen, shaped like the
+// MacBook camera cutout. It lists the widget tasks that are running. The board
+// sends the list over notch:update; the panel polls it and asks for its size.
+// ============================================================
+function notchBounds(w, h) {
+  const display = screen.getPrimaryDisplay();
+  const b = display.bounds;
+  const width = Math.max(240, Math.min(560, Math.round(Number(w) || 300)));
+  const height = Math.max(32, Math.min(420, Math.round(Number(h) || 34)));
+  return {
+    x: Math.round(b.x + (b.width - width) / 2),
+    y: Math.round(b.y),
+    width,
+    height,
+  };
+}
+
+function createNotchWindow() {
+  if (notchWindow && !notchWindow.isDestroyed()) return notchWindow;
+  if (!tbPort) return null;
+  notchWindow = new BrowserWindow({
+    ...notchBounds(notchSize.w, notchSize.h),
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    hasShadow: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    roundedCorners: false,
+    focusable: false,
+    type: process.platform === 'darwin' ? 'panel' : undefined,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.bundle.js'),
+      contextIsolation: true,
+      sandbox: true,
+    },
+  });
+  try {
+    notchWindow.setAlwaysOnTop(true, 'screen-saver');
+    notchWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  } catch (_) {}
+  notchWindow.loadURL(`http://127.0.0.1:${tbPort}/renderer/notch.html`);
+  notchWindow.once('ready-to-show', () => {
+    if (notchWindow && !notchWindow.isDestroyed()) notchWindow.showInactive();
+  });
+  notchWindow.on('closed', () => { notchWindow = null; });
+  return notchWindow;
+}
+
+ipcMain.handle('notch:tasks', async () => notchTasks);
+
+ipcMain.handle('notch:update', async (_event, tasks) => {
+  notchTasks = Array.isArray(tasks) ? tasks.slice(0, 24) : [];
+  return { ok: true, count: notchTasks.length };
+});
+
+ipcMain.handle('notch:resize', async (_event, size = {}) => {
+  notchSize = { w: Number(size.w) || 300, h: Number(size.h) || 34 };
+  if (notchWindow && !notchWindow.isDestroyed()) {
+    notchWindow.setBounds(notchBounds(notchSize.w, notchSize.h), false);
+  }
+  return { ok: true };
+});
+
+ipcMain.handle('notch:focus', async () => {
+  summonWindow();
+  return { ok: true };
+});
+
+ipcMain.handle('notch:focus-widget', async (_event, widgetId) => {
+  summonWindow();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('notch:focus-widget', String(widgetId || ''));
+  }
+  return { ok: true };
+});
+
+// ============================================================
 // APP LIFECYCLE
 // ============================================================
 // ============================================================
@@ -830,78 +923,418 @@ ipcMain.handle('wallet:install-complete', async () => {
 });
 
 // ============================================================
-// ACCESS REGISTRY (local fallback — no cloud required)
+// ACCESS REGISTRY (local, no cloud required)
+// Every account gets a free trial. The owner account is exempt. Trial dates
+// are stored here and the board locks expired accounts until they subscribe.
 // ============================================================
-const accessFile = () => path.join(app.getPath('userData'), 'access.json');
+const DAY_MS = 24 * 60 * 60 * 1000;
+const ACCESS_DEFAULTS = Object.freeze({
+  trialDays: 30,
+  planId: 'plan_DD01Ae0Khmy22',
+  checkoutUrl: 'https://whop.com/checkout/plan_DD01Ae0Khmy22',
+  enforce: true,
+});
 
-function readAccess() {
+const accessFile = () => path.join(app.getPath('userData'), 'access.json');
+const accessPolicyFile = () => path.join(app.getPath('userData'), 'access-policy.json');
+
+// Older builds wrote { owner, users, events }; newer ones wrote a flat map.
+// Read both, merge duplicates by the newest activity, and always write the
+// { owner, users, events } shape back.
+function readAccessDoc() {
+  let parsed = {};
   try {
-    return JSON.parse(fs.readFileSync(accessFile(), 'utf8')) || {};
+    parsed = JSON.parse(fs.readFileSync(accessFile(), 'utf8')) || {};
   } catch (_) {
-    return {};
+    parsed = {};
   }
+  const users = {};
+  const stampOf = (row) => Number(row && (row.lastSeenAt || row.trialStartedAt || row.createdAt || row.firstSeenAt)) || 0;
+  const merge = (key, row) => {
+    if (!key || !row || typeof row !== 'object' || Array.isArray(row)) return;
+    if (!row.identifier && !row.role && !row.status && !row.key) return;
+    const next = { ...row, identifier: row.identifier || row.key || key };
+    const prev = users[key];
+    if (!prev || stampOf(next) >= stampOf(prev)) users[key] = next;
+  };
+  if (parsed.users && typeof parsed.users === 'object' && !Array.isArray(parsed.users)) {
+    for (const [key, row] of Object.entries(parsed.users)) merge(key, row);
+  }
+  for (const [key, row] of Object.entries(parsed)) {
+    if (key === 'users' || key === 'events' || key === 'owner') continue;
+    merge(key, row);
+  }
+  return {
+    owner: typeof parsed.owner === 'string' ? parsed.owner : '',
+    events: Array.isArray(parsed.events) ? parsed.events : [],
+    users,
+  };
 }
 
-function writeAccess(data) {
+function writeAccessDoc(doc) {
+  const out = {
+    owner: doc.owner || '',
+    users: doc.users || {},
+    events: (doc.events || []).slice(-200),
+  };
   try {
     fs.mkdirSync(path.dirname(accessFile()), { recursive: true });
-    fs.writeFileSync(accessFile(), JSON.stringify(data, null, 2));
+    fs.writeFileSync(accessFile(), JSON.stringify(out, null, 2));
   } catch (error) {
     console.warn('Could not persist access registry:', error.message);
   }
 }
 
+function readPolicy() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(accessPolicyFile(), 'utf8'));
+    return { ...ACCESS_DEFAULTS, ...(parsed && typeof parsed === 'object' ? parsed : {}) };
+  } catch (_) {
+    return { ...ACCESS_DEFAULTS };
+  }
+}
+
+function clampDays(value, fallback) {
+  const days = Math.round(Number(value));
+  if (!Number.isFinite(days) || days < 1) return fallback;
+  return Math.min(365, days);
+}
+
+function writePolicy(patch = {}) {
+  const current = readPolicy();
+  const next = { ...current, ...patch };
+  next.trialDays = clampDays(next.trialDays, ACCESS_DEFAULTS.trialDays);
+  try {
+    fs.mkdirSync(path.dirname(accessPolicyFile()), { recursive: true });
+    fs.writeFileSync(accessPolicyFile(), JSON.stringify(next, null, 2));
+  } catch (error) {
+    console.warn('Could not persist access policy:', error.message);
+  }
+  return next;
+}
+
+// Who is signed in on this copy of the app. The board sends it on sign-in.
+let currentAccessId = '';
+
+function accessTrial(user, policy) {
+  const trialDays = clampDays(user.trialDays, policy.trialDays);
+  const startedAt = Number(user.trialStartedAt) || Number(user.createdAt) || Number(user.firstSeenAt) || Date.now();
+  const endsAt = startedAt + trialDays * DAY_MS;
+  return {
+    trialDays,
+    startedAt,
+    endsAt,
+    daysLeft: Math.max(0, Math.ceil((endsAt - Date.now()) / DAY_MS)),
+  };
+}
+
+function presentUser(user, policy) {
+  const trial = accessTrial(user, policy);
+  const role = user.role === 'owner' ? 'owner' : 'member';
+  const plan = role === 'owner' ? 'owner' : (user.plan === 'paid' ? 'paid' : 'trial');
+  let state = 'trial';
+  if (role === 'owner') state = 'active';
+  else if (user.status === 'revoked') state = 'revoked';
+  else if (user.status === 'blocked') state = 'blocked';
+  else if (plan === 'paid') state = 'active';
+  else if (Date.now() >= trial.endsAt) state = 'expired';
+  return {
+    ...user,
+    key: user.identifier || user.key || user.id,
+    role,
+    plan,
+    state,
+    status: state,
+    signIns: Number(user.signIns) || 0,
+    trialDays: trial.trialDays,
+    trialStartedAt: trial.startedAt,
+    trialEndsAt: trial.endsAt,
+    daysLeft: trial.daysLeft,
+    createdAt: Number(user.createdAt) || Number(user.firstSeenAt) || trial.startedAt,
+    lastSeenAt: Number(user.lastSeenAt) || 0,
+  };
+}
+
+// Load the registry and fill in the trial fields for rows written by older
+// builds. The trial starts the first time this build sees the row, so nobody
+// loses access on the upgrade.
+function loadAccess() {
+  const doc = readAccessDoc();
+  const policy = readPolicy();
+  let changed = false;
+  for (const [key, user] of Object.entries(doc.users)) {
+    if (!user.identifier) { user.identifier = user.key || key; changed = true; }
+    if (!user.role) { user.role = 'member'; changed = true; }
+    if (!user.trialStartedAt || !user.trialDays) {
+      user.trialStartedAt = Date.now();
+      user.trialDays = policy.trialDays;
+      user.plan = user.role === 'owner' ? 'owner' : (user.plan || 'trial');
+      changed = true;
+    }
+    if (!user.createdAt) { user.createdAt = Number(user.firstSeenAt) || Date.now(); changed = true; }
+  }
+  if (!doc.owner) {
+    const owner = Object.keys(doc.users).find((key) => doc.users[key].role === 'owner');
+    if (owner) { doc.owner = owner; changed = true; }
+  }
+  if (changed) writeAccessDoc(doc);
+  return { doc, policy };
+}
+
+function recordEvent(doc, type, user) {
+  if (!user) return;
+  doc.events.push({
+    at: Date.now(),
+    type,
+    key: user.identifier || user.key || user.id || '',
+    name: user.name || '',
+    status: user.status || '',
+    plan: user.plan || '',
+  });
+}
+
 function accessUser(account) {
   if (!account) return null;
   const id = account.identifier || account.email || account.id || 'local';
-  const users = readAccess();
-  if (!users[id]) {
-    users[id] = {
+  const { doc, policy } = loadAccess();
+  const users = doc.users;
+  let user = users[id];
+  if (!user) {
+    const hasOwner = Object.keys(users).some((key) => users[key].role === 'owner');
+    user = {
       id,
       identifier: id,
+      key: id,
       name: account.name || id,
-      role: 'owner',
+      email: account.email || (String(id).includes('@') ? id : ''),
+      role: hasOwner ? 'member' : 'owner',
       status: 'active',
+      plan: hasOwner ? 'trial' : 'owner',
+      trialDays: policy.trialDays,
+      trialStartedAt: Date.now(),
       createdAt: Date.now(),
       lastSeenAt: Date.now(),
+      firstSeenAt: Date.now(),
+      signIns: 1,
     };
-    writeAccess(users);
+    users[id] = user;
+    if (user.role === 'owner' && !doc.owner) doc.owner = id;
+    recordEvent(doc, 'signup', user);
+  } else {
+    if (account.name && account.name !== id) user.name = account.name;
+    if (!user.trialStartedAt) user.trialStartedAt = Date.now();
+    if (!user.trialDays) user.trialDays = policy.trialDays;
+    if (!user.plan) user.plan = user.role === 'owner' ? 'owner' : 'trial';
+    user.lastSeenAt = Date.now();
+    user.signIns = (Number(user.signIns) || 0) + 1;
+    recordEvent(doc, 'signin', user);
   }
-  users[id].lastSeenAt = Date.now();
-  writeAccess(users);
-  return users[id];
+  currentAccessId = id;
+  writeAccessDoc(doc);
+  return presentUser(user, policy);
 }
 
-ipcMain.handle('access:status', async (_event, identifier) => {
-  const users = readAccess();
-  const user = users[identifier];
-  return { ok: true, known: !!user, owner: user?.role === 'owner' ? identifier : null, status: user?.status || 'active' };
-});
+function accessOwnerId(doc) {
+  const source = doc && doc.users ? doc.users : readAccessDoc().users;
+  if (doc && doc.owner && source[doc.owner]) return doc.owner;
+  return Object.keys(source).find((key) => source[key].role === 'owner') || null;
+}
+
+function accessPayload(identifier) {
+  const { doc, policy } = loadAccess();
+  const users = doc.users;
+  const owner = accessOwnerId(doc);
+  let key = identifier;
+  if (!key) {
+    key = currentAccessId || Object.keys(users).sort((a, b) => (Number(users[b].lastSeenAt) || 0) - (Number(users[a].lastSeenAt) || 0))[0];
+  }
+  const user = key && users[key] ? presentUser(users[key], policy) : null;
+  return {
+    ok: true,
+    known: !!user,
+    key: key || null,
+    me: currentAccessId || null,
+    owner,
+    state: user ? user.state : 'new',
+    status: user ? user.state : 'new',
+    trialDays: user ? user.trialDays : policy.trialDays,
+    daysLeft: user ? user.daysLeft : policy.trialDays,
+    trialEndsAt: user ? user.trialEndsAt : 0,
+    plan: user ? user.plan : 'none',
+    enforce: !!policy.enforce,
+    planId: policy.planId,
+    checkoutUrl: policy.checkoutUrl,
+    user,
+  };
+}
+
+ipcMain.handle('access:status', async (_event, identifier) => accessPayload(identifier));
 
 ipcMain.handle('access:record', async (_event, account) => {
   const user = accessUser(account);
+  if (user && user.state === 'revoked') {
+    return { ok: false, revoked: true, user, error: 'Access to AKRA was removed for this account. Contact the owner.' };
+  }
   return { ok: true, user };
 });
 
 ipcMain.handle('access:touch', async (_event, account) => {
   const user = accessUser(account);
+  if (user && user.state === 'revoked') {
+    return { ok: false, revoked: true, user, error: 'Access to AKRA was removed for this account. Contact the owner.' };
+  }
   return { ok: true, user };
 });
 
-ipcMain.handle('access:list', async () => ({ ok: true, users: Object.values(readAccess()) }));
+ipcMain.handle('access:me', async () => {
+  const { doc, policy } = loadAccess();
+  const users = doc.users;
+  let key = currentAccessId;
+  if (!key || !users[key]) {
+    key = Object.keys(users).sort((a, b) => (Number(users[b].lastSeenAt) || 0) - (Number(users[a].lastSeenAt) || 0))[0];
+  }
+  const user = key && users[key] ? presentUser(users[key], policy) : null;
+  return { ok: !!user, user, me: currentAccessId || null };
+});
+
+ipcMain.handle('access:list', async () => {
+  const { doc, policy } = loadAccess();
+  const users = Object.values(doc.users)
+    .map((user) => presentUser(user, policy))
+    .sort((a, b) => {
+      if (a.role === 'owner' && b.role !== 'owner') return -1;
+      if (b.role === 'owner' && a.role !== 'owner') return 1;
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    });
+  return {
+    ok: true,
+    users,
+    owner: accessOwnerId(doc),
+    me: currentAccessId || null,
+    policy,
+    sheet: { configured: false, pending: 0, lastAt: 0 },
+    billing: { planId: policy.planId, checkoutUrl: policy.checkoutUrl, trialDays: policy.trialDays },
+  };
+});
+
+function requireAccessOwner() {
+  const doc = readAccessDoc();
+  const key = currentAccessId || doc.owner || accessOwnerId(doc);
+  const me = key ? doc.users[key] : null;
+  return !!me && me.role === 'owner';
+}
+
+ipcMain.handle('access:add', async (_event, payload = {}) => {
+  if (!requireAccessOwner()) return { ok: false, error: 'Only the owner can add users.' };
+  const { doc, policy } = loadAccess();
+  const email = String(payload.email || '').trim().toLowerCase();
+  const name = String(payload.name || '').trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    return { ok: false, error: 'Enter a valid email for the new user.' };
+  }
+  if (doc.users[email]) return { ok: false, error: 'That user is already on the list.' };
+  doc.users[email] = {
+    id: email,
+    identifier: email,
+    key: email,
+    name: name || email,
+    email,
+    role: 'member',
+    status: 'active',
+    plan: 'trial',
+    trialDays: clampDays(payload.trialDays, policy.trialDays),
+    trialStartedAt: Date.now(),
+    createdAt: Date.now(),
+    lastSeenAt: 0,
+    firstSeenAt: Date.now(),
+    signIns: 0,
+  };
+  recordEvent(doc, 'invited', doc.users[email]);
+  writeAccessDoc(doc);
+  return { ok: true, user: presentUser(doc.users[email], policy) };
+});
+
+ipcMain.handle('access:update', async (_event, payload = {}) => {
+  if (!requireAccessOwner()) return { ok: false, error: 'Only the owner can change users.' };
+  const { doc, policy } = loadAccess();
+  const key = payload.key || payload.identifier || payload.id;
+  const user = key ? doc.users[key] : null;
+  if (!user) return { ok: false, error: 'That user is not on the list.' };
+  const action = String(payload.action || '');
+  if (user.role === 'owner' && (action === 'block' || action === 'remove' || payload.status === 'blocked' || payload.status === 'revoked')) {
+    return { ok: false, error: 'You cannot block or remove the owner account.' };
+  }
+  if (payload.name) user.name = String(payload.name).trim();
+  if (action === 'extend' || action === 'trial') {
+    user.trialStartedAt = Date.now();
+    user.trialDays = clampDays(payload.days, policy.trialDays);
+    user.plan = 'trial';
+    user.status = 'active';
+    recordEvent(doc, 'trial', user);
+  } else if (action === 'activate') {
+    user.plan = 'paid';
+    user.status = 'active';
+    user.activatedAt = Date.now();
+    recordEvent(doc, 'paid', user);
+  } else if (action === 'block') {
+    user.status = 'blocked';
+    recordEvent(doc, 'blocked', user);
+  } else if (action === 'restore') {
+    user.status = 'active';
+    recordEvent(doc, 'restored', user);
+  } else if (payload.status === 'revoked') {
+    user.status = 'revoked';
+    recordEvent(doc, 'revoked', user);
+  } else if (payload.status === 'active') {
+    user.status = 'active';
+    recordEvent(doc, 'restored', user);
+  }
+  writeAccessDoc(doc);
+  return { ok: true, user: presentUser(user, policy) };
+});
 
 ipcMain.handle('access:set-status', async (_event, payload = {}) => {
-  const users = readAccess();
-  const key = payload.identifier || payload.id;
-  if (users[key]) {
-    users[key].status = payload.status || users[key].status;
-    writeAccess(users);
+  const { doc } = loadAccess();
+  const key = payload.key || payload.identifier || payload.id;
+  const user = key ? doc.users[key] : null;
+  if (!user) return { ok: false, error: 'That user is not on the list.' };
+  if (user.role === 'owner' && payload.status !== 'active') {
+    return { ok: false, error: 'You cannot block the owner account.' };
   }
+  user.status = payload.status === 'revoked' ? 'revoked' : 'active';
+  recordEvent(doc, user.status === 'revoked' ? 'revoked' : 'restored', user);
+  writeAccessDoc(doc);
   return { ok: true };
 });
 
-ipcMain.handle('access:sync-now', async () => ({ ok: true, syncedAt: Date.now() }));
-ipcMain.handle('access:sync-status', async () => ({ ok: true, lastSync: Date.now(), online: true }));
+ipcMain.handle('access:remove', async (_event, payload = {}) => {
+  if (!requireAccessOwner()) return { ok: false, error: 'Only the owner can remove users.' };
+  const { doc } = loadAccess();
+  const key = payload.key || payload.identifier || payload.id;
+  const user = key ? doc.users[key] : null;
+  if (!user) return { ok: false, error: 'That user is not on the list.' };
+  if (user.role === 'owner') return { ok: false, error: 'You cannot remove the owner account.' };
+  recordEvent(doc, 'removed', user);
+  delete doc.users[key];
+  writeAccessDoc(doc);
+  return { ok: true };
+});
+
+ipcMain.handle('access:policy', async (_event, patch = null) => {
+  if (patch && typeof patch === 'object' && !requireAccessOwner()) {
+    return { ok: false, error: 'Only the owner can change the trial policy.' };
+  }
+  const policy = patch && typeof patch === 'object' ? writePolicy(patch) : readPolicy();
+  return { ok: true, policy };
+});
+
+ipcMain.handle('access:sync-now', async () => ({ ok: true, syncedAt: Date.now(), sheet: { configured: false, pending: 0 } }));
+ipcMain.handle('access:sync-status', async () => ({
+  ok: true,
+  lastSync: 0,
+  online: false,
+  sheet: { configured: false, pending: 0, lastAt: 0 },
+}));
 
 // ============================================================
 // AKRA APP PANEL (local stack)
@@ -2502,6 +2935,7 @@ const WIDGET_NETWORK = {
   'web-clipper': ['https:'],
   'media-player': [],
   'freellmapi': ['http://127.0.0.1:31415', 'http://localhost:31415', 'http://127.0.0.1:3001', 'http://localhost:3001'],
+  'access-control': ['https://js.whop.com', 'https://whop.com', 'https://*.whop.com'],
 };
 
 // FreeLLMAPI (desktop app on 31415, server install on 3001) sends
@@ -2533,9 +2967,12 @@ function widgetCsp(targetUrl) {
   const match = String(targetUrl || '').match(/\/renderer\/widgets\/([^/]+)\//);
   const widgetId = match ? decodeURIComponent(match[1]) : '';
   const hosts = WIDGET_NETWORK[widgetId] || [];
+  // The billing widget loads Whop's loader script and frames the checkout.
+  const embedsPayments = widgetId === 'access-control';
   const connect = ["'self'"].concat(hosts).join(' ');
-  const frame = ["'self'", 'blob:'].concat(widgetId === 'chat-embed' || widgetId === 'freellmapi' ? hosts : []).join(' ');
-  return "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
+  const script = ["'self'", "'unsafe-inline'", "'unsafe-eval'"].concat(embedsPayments ? hosts : []).join(' ');
+  const frame = ["'self'", 'blob:'].concat(widgetId === 'chat-embed' || widgetId === 'freellmapi' || embedsPayments ? hosts : []).join(' ');
+  return "default-src 'self'; script-src " + script + "; style-src 'self' 'unsafe-inline'; " +
     "img-src 'self' data: blob: https:; font-src 'self' data: https:; " +
     'connect-src ' + connect + '; frame-src ' + frame + "; media-src 'self' blob: https:";
 }
@@ -2589,6 +3026,7 @@ app.whenReady().then(async () => {
   
   // Create UI
   createMainWindow();
+  createNotchWindow();
   createMenuBar();
   createTray();
   createIntroWindows();
@@ -2597,7 +3035,7 @@ app.whenReady().then(async () => {
   // every five minutes. The typing bar also asks once a minute.
   cleanStaleUpdateArtifacts();
   setTimeout(() => { checkForUpdates().catch(() => {}); }, 5000);
-  setInterval(() => { checkForUpdates().catch(() => {}); }, 5 * 60 * 1000);
+  updateTimer = setInterval(() => { checkForUpdates().catch(() => {}); }, 5 * 60 * 1000);
 
   // Reliability: process supervision + metrics IPC (widget:*, app:get-metrics)
   try {
@@ -2632,7 +3070,8 @@ app.whenReady().then(async () => {
   });
   
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
+    if (!mainWindow || mainWindow.isDestroyed()) createMainWindow();
+    summonWindow();
   });
 }).catch((error) => {
   console.error('AKRA startup failed:', error);
@@ -2651,11 +3090,22 @@ app.on('web-contents-created', (_event, contents) => {
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  app.quit();
+});
+
+// Closing the board closes AKRA and the notch. No headless copy stays behind.
+app.on('before-quit', () => {
+  isQuitting = true;
+  if (notchWindow && !notchWindow.isDestroyed()) {
+    try { notchWindow.destroy(); } catch (_) {}
+    notchWindow = null;
+  }
 });
 
 app.on('will-quit', () => {
   try { stopRakazo(); } catch (_) {}
+  if (updateTimer) clearInterval(updateTimer);
+  try { processManager.shutdown(); } catch (_) {}
   globalShortcut.unregisterAll();
   introWindows.forEach((win) => {
     if (!win.isDestroyed()) win.destroy();
@@ -2666,6 +3116,9 @@ app.on('will-quit', () => {
   if (tbServer) tbServer.close();
   if (callbackServer) callbackServer.close();
   if (mcpServer) mcpServer.kill();
+  // Safety net: a stuck child must not keep a windowless AKRA alive.
+  const guard = setTimeout(() => app.exit(0), 1500);
+  if (guard && typeof guard.unref === 'function') guard.unref();
 });
 
 module.exports = { supabaseService, vaultService, syncEngine };

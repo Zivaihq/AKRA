@@ -1,0 +1,22 @@
+{
+  "id": "access-control",
+  "name": "Access & Billing",
+  "version": "1.0.0",
+  "author": "AKRA",
+  "description": "Owner controls for every account: 30-day trials, paid plans, blocks and the embedded Whop checkout",
+  "icon": "key",
+  "entry": "/renderer/widgets/access-control/index.html",
+  "defaultSize": { "w": 980, "h": 700 },
+  "lodCard": {
+    "title": "Access & Billing",
+    "description": "Users, trials and payments",
+    "icon": "key",
+    "color": "emerald"
+  },
+  "permissions": ["network:js.whop.com", "network:whop.com"],
+  "stateSchema": {
+    "tab": "string"
+  },
+  "mcpTools": [],
+  "category": "business"
+}

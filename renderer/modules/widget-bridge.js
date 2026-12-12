@@ -57,6 +57,14 @@ export const WIDGET_CHANNELS = Object.freeze([
   'cloudpool:open-docs',
   'cloudpool:open-site',
   'cloudpool:open-window',
+  // Access & Billing card (owner controls)
+  'access:list',
+  'access:me',
+  'access:add',
+  'access:update',
+  'access:remove',
+  'access:policy',
+  'access:status',
   // Vault + Orbit clipboard and links
   'vault:list',
   'vault:get',

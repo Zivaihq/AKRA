@@ -78,5 +78,13 @@
     } catch (_) {}
   }
 
-  window.AKRAWidgetBridge = { invoke, boot };
+  // Let a widget report a running task to the board. The notch shows it and
+  // removes it when the widget reports done or error.
+  function task(payload) {
+    try {
+      parent.postMessage({ type: 'argon-widget:task', task: payload || {} }, '*');
+    } catch (_) {}
+  }
+
+  window.AKRAWidgetBridge = { invoke, boot, task };
 })();

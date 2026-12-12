@@ -42,6 +42,12 @@ async function fetchRegistry() {
       if (!response.ok) continue;
       const data = await response.json();
       if (data && data.widgets && Object.keys(data.widgets).length) {
+        // The remote catalog can lag behind the app. Keep every widget that
+        // ships in this build, so a new first-party widget always shows up.
+        const local = getLocalRegistryFallback().widgets;
+        for (const [id, widget] of Object.entries(local)) {
+          if (!data.widgets[id]) data.widgets[id] = widget;
+        }
         widgetRegistry = data;
         return;
       }
@@ -56,6 +62,21 @@ function getLocalRegistryFallback() {
   return {
     version: 1,
     widgets: {
+      'access-control': {
+        id: 'access-control',
+        name: 'Access & Billing',
+        version: '1.0.0',
+        author: 'AKRA',
+        description: 'Owner controls for every account: 30-day trials, paid plans, blocks and the embedded Whop checkout',
+        icon: 'key',
+        entry: '/renderer/widgets/access-control/index.html',
+        defaultSize: { w: 980, h: 700 },
+        lodCard: { title: 'Access & Billing', description: 'Users, trials and payments', icon: 'key', color: 'emerald' },
+        permissions: ['network:js.whop.com', 'network:whop.com'],
+        stateSchema: { tab: 'string' },
+        mcpTools: [],
+        category: 'business',
+      },
       'calendar-tasks': {
         id: 'calendar-tasks',
         name: 'Calendar & Tasks',

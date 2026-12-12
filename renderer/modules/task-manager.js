@@ -6,7 +6,7 @@ const TASK_MANAGER_KEY = 'wb:v1:task-manager-config';
 let taskManagerConfig = {
   memoryCapMB: 512,
   warnThreshold: 0.8,
-  autoSuspend: true,
+  autoSuspend: false,
   sampleIntervalMs: 5000,
 };
 
@@ -135,8 +135,9 @@ function checkThresholds() {
   const warnBytes = capBytes * taskManagerConfig.warnThreshold;
   
   for (const [widgetId, metrics] of widgetMetrics) {
-    if (metrics.memory >= capBytes && taskManagerConfig.autoSuspend) {
-      autoSuspendWidget(widgetId, 'Memory cap exceeded');
+    // Widgets must stay on while AKRA runs. Warn on high memory, never suspend.
+    if (metrics.memory >= capBytes) {
+      showMemoryWarning(widgetId);
     } else if (metrics.memory >= warnBytes && !metrics.warned) {
       metrics.warned = true;
       showMemoryWarning(widgetId);

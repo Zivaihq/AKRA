@@ -3707,6 +3707,7 @@
       }
     } catch (_) { /* sign-in still works if the registry cannot be written */ }
     setAccount(account);
+    checkTrialGate();
     return { ok: true, account: current() };
   }
 
@@ -3780,6 +3781,150 @@
     open: openSignIn,
   };
 
+  /* ---------- trial gate ---------- */
+  // An account with no paid plan sees the checkout in place of the board once
+  // its free days are over. The owner account never sees this gate.
+  const TRIAL_CHECKOUT_PLAN = 'plan_DD01Ae0Khmy22';
+  const TRIAL_CHECKOUT_URL = 'https://whop.com/checkout/plan_DD01Ae0Khmy22';
+  let trialGateCss = false;
+  let trialCheckoutLoader = false;
+
+  function trialGateStyles() {
+    if (trialGateCss) return;
+    trialGateCss = true;
+    const style = document.createElement('style');
+    style.id = 'akraTrialGateStyles';
+    style.textContent = [
+      '#akraTrialGate{position:fixed;inset:0;z-index:2147483000;display:none;align-items:center;justify-content:center;padding:24px;background:rgba(10,10,12,.72);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif}',
+      '#akraTrialGate.on{display:flex}',
+      '#akraTrialGate .tg-card{width:min(520px,100%);max-height:calc(100vh - 48px);overflow:auto;background:#111114;color:#f5f5f7;border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:24px;box-shadow:0 30px 90px rgba(0,0,0,.6)}',
+      '#akraTrialGate .tg-badge{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.14em;color:#d9ff6a;border:1px solid rgba(217,255,106,.35);border-radius:999px;padding:3px 9px;margin-bottom:12px}',
+      '#akraTrialGate h2{margin:0 0 7px;font-size:20px;letter-spacing:-.02em}',
+      '#akraTrialGate p{margin:0 0 14px;color:#a1a1aa;font-size:13px;line-height:1.5}',
+      '#akraTrialGate .tg-checkout{border:1px solid rgba(255,255,255,.12);border-radius:12px;overflow:hidden;background:#fff}',
+      '#akraTrialGate .tg-checkout>div{min-height:330px}',
+      '#akraTrialGate .tg-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;font-size:12px}',
+      '#akraTrialGate .tg-foot a{color:#d9ff6a}',
+      '#akraTrialGate button{border:0;border-radius:8px;font-weight:650;cursor:pointer}',
+      '#akraTrialGate #trialGateCheck{height:32px;padding:0 12px;background:#d9ff6a;color:#111}',
+      '#akraTrialGate .tg-note{margin-top:10px;font-size:11.5px;color:#fbbf24;min-height:14px}',
+      '#akraTrialGate .tg-switch{margin-top:14px;background:transparent;color:#a1a1aa;text-decoration:underline;font-size:11.5px;padding:0}',
+      '#akraTrialGate .tg-offline{display:grid;place-items:center;min-height:330px;color:#71717a;font-size:12px}',
+      '#akraTrialGate .tg-checkout iframe{display:block;width:100%;border:0}',
+    ].join('\n');
+    document.head.appendChild(style);
+  }
+
+  function trialGateEl() {
+    let gate = document.getElementById('akraTrialGate');
+    if (gate) return gate;
+    trialGateStyles();
+    gate = document.createElement('div');
+    gate.id = 'akraTrialGate';
+    gate.setAttribute('role', 'dialog');
+    gate.setAttribute('aria-modal', 'true');
+    gate.innerHTML = [
+      '<div class="tg-card">',
+      '  <div class="tg-badge">AKRA</div>',
+      '  <h2 id="trialGateTitle">Your free trial has ended</h2>',
+      '  <p id="trialGateCopy">Subscribe to keep your boards, widgets and agent. All your work stays on this Mac.</p>',
+      '  <div class="tg-checkout" id="trialGateCheckout"></div>',
+      '  <div class="tg-foot">',
+      '    <button type="button" id="trialGateCheck">I have paid — check again</button>',
+      '    <a href="' + TRIAL_CHECKOUT_URL + '" target="_blank" rel="noreferrer">Open checkout page</a>',
+      '  </div>',
+      '  <div class="tg-note" id="trialGateNote"></div>',
+      '  <button type="button" class="tg-switch" id="trialGateSwitch">Switch account</button>',
+      '</div>',
+    ].join('');
+    document.body.appendChild(gate);
+    const check = gate.querySelector('#trialGateCheck');
+    if (check) check.addEventListener('click', () => checkTrialGate(true));
+    const swap = gate.querySelector('#trialGateSwitch');
+    if (swap) {
+      swap.addEventListener('click', () => {
+        hideTrialGate();
+        signOut();
+        openSignIn();
+      });
+    }
+    return gate;
+  }
+
+  function mountTrialCheckout() {
+    const box = document.getElementById('trialGateCheckout');
+    if (!box || box.dataset.mounted === '1') return;
+    box.dataset.mounted = '1';
+    box.innerHTML = '';
+    const mount = document.createElement('div');
+    mount.setAttribute('data-whop-checkout-plan-id', TRIAL_CHECKOUT_PLAN);
+    mount.setAttribute('data-whop-checkout-theme', 'light');
+    mount.setAttribute('data-whop-checkout-skip-redirect', 'true');
+    const append = () => box.appendChild(mount);
+    if (trialCheckoutLoader) { append(); return; }
+    trialCheckoutLoader = true;
+    const script = document.createElement('script');
+    script.src = 'https://js.whop.com/static/checkout/loader.js';
+    script.async = true;
+    script.onload = append;
+    script.onerror = () => {
+      box.innerHTML = '<div class="tg-offline">The checkout could not load. Use “Open checkout page”.</div>';
+    };
+    document.head.appendChild(script);
+  }
+
+  function showTrialGate(verdict) {
+    const gate = trialGateEl();
+    gate.classList.add('on');
+    const title = document.getElementById('trialGateTitle');
+    const copy = document.getElementById('trialGateCopy');
+    const days = verdict && verdict.trialDays ? verdict.trialDays : 30;
+    if (verdict && verdict.state === 'blocked') {
+      if (title) title.textContent = 'This account is blocked';
+      if (copy) copy.textContent = 'The owner stopped access for this account. Subscribe with another account or contact the owner.';
+    } else {
+      if (title) title.textContent = 'Your free trial has ended';
+      if (copy) copy.textContent = 'Your ' + days + '-day free trial is over. Subscribe to keep your boards, widgets and agent. All your work stays on this Mac.';
+    }
+    mountTrialCheckout();
+  }
+
+  function hideTrialGate() {
+    const gate = document.getElementById('akraTrialGate');
+    if (gate) gate.classList.remove('on');
+  }
+
+  async function checkTrialGate(showNote) {
+    const account = current();
+    if (!account || !window.electronAPI || typeof window.electronAPI.invoke !== 'function') {
+      hideTrialGate();
+      return;
+    }
+    const key = account.key || account.identifier;
+    if (!key) return;
+    let verdict = null;
+    try {
+      verdict = await window.electronAPI.invoke('access:status', key);
+    } catch (_) {
+      return;
+    }
+    if (!verdict || !verdict.known) return;
+    if (verdict.state === 'expired' || verdict.state === 'blocked') {
+      showTrialGate(verdict);
+      if (showNote) {
+        const note = document.getElementById('trialGateNote');
+        if (note) note.textContent = 'No active plan found yet. A payment can take a minute to arrive.';
+      }
+    } else {
+      hideTrialGate();
+    }
+  }
+
+  window.addEventListener('focus', () => {
+    const gate = document.getElementById('akraTrialGate');
+    if (gate && gate.classList.contains('on')) checkTrialGate();
+  });
+
   /* ---------- start ---------- */
   applyCovers();
 
@@ -3800,6 +3945,7 @@
         localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account));
         window.dispatchEvent(new CustomEvent('argon:account', { detail: account }));
         syncWidgets();
+        checkTrialGate();
       }
     } catch (_) { /* local sign-in is the fallback */ }
   }
@@ -3836,6 +3982,7 @@
   import { mountWidgetGallery, renderWidgetGallery, unmountWidgetGallery } from './widgets/gallery.js';
   import { handleWidgetInvoke } from './modules/widget-bridge.js';
   import { initTaskManager } from './modules/task-manager.js';
+  import { initNotchTasks } from './modules/notch-tasks.js';
   import { initWalletInstaller } from './modules/wallet-installer.js';
   import { initStartupPerf, optimizeCriticalPath } from './modules/startup-perf.js';
   import { setTheme, setCanvasBg, getTheme as getThemeState } from './modules/theme.js';
@@ -3893,6 +4040,12 @@
     initCameraBookmarks();
     initPresentation();
     initDrawing({ world: document.getElementById('world'), camera: core.camera, view: core.view, widgets: core.widgets, notes: core.notes, frames: window.framesModule });
+    initNotchTasks({
+      getWidgets: () => core.widgets,
+      getAgentTimeline,
+      getCurrentRunId,
+      refreshWidget: (id) => core.refreshWidget(id),
+    });
     loadUserShortcuts();
     loadGroups();
     mountShortcutsSheet();
@@ -8160,17 +8313,9 @@
       if (el) el.dataset.lod = 'true';
       if (widgets[id]) widgets[id].lod = true;
       refreshLodCard(id);
-      // CSS alone only hides an iframe; its document keeps running timers,
-      // media and GPU layers. Point it at about:blank so Chromium destroys the
-      // nested browsing context, then let clearLodState() remount it from the
-      // widget metadata when the user zooms back in.
-      const frame = el && el.querySelector('[data-w-frame]');
-      if (frame && (frame.getAttribute('src') !== 'about:blank' || frame.hasAttribute('srcdoc'))) {
-        try {
-          frame.removeAttribute('srcdoc');
-          frame.src = 'about:blank';
-        } catch (_) {}
-      }
+      // Keep the frame loaded. Widgets must stay on when the app starts and
+      // keep running while they are on the board; only the LOD card on top
+      // changes with zoom.
     });
   }
   function clearLodState() {
@@ -11402,6 +11547,7 @@ void main(){
     createNote,
     createWidget,
     focusObject,
+    refreshWidget,
     restoreWidgets,
     restoreNotes,
     restoreHidden: restoreAllObjects,
