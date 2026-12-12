@@ -545,19 +545,22 @@ function createIntroWindows() {
       },
     });
 
-    win.setAlwaysOnTop(true, 'screen-saver');
+    // A 'screen-saver' level window (relative level 1) covers the menu bar and
+    // Dock without moving to another Space. Native simple full screen did move
+    // the intro off the active Space, so it was never actually seen.
+    win.setAlwaysOnTop(true, 'screen-saver', 1);
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     win.loadURL(introUrl);
     win.once('ready-to-show', () => {
       // macOS can re-place a frameless window on show, which left part of the
       // screen uncovered. Pin the exact display bounds before and after showing.
       win.setBounds({ x, y, width, height });
-      win.show();
+      win.showInactive();
       win.setBounds({ x, y, width, height });
-      // macOS keeps normal windows below the menu bar. Simple full screen hides
-      // the menu bar and the Dock without moving to another Space, so the intro
-      // covers every pixel of the display.
-      win.setSimpleFullScreen(true);
+      // macOS can reposition a frameless window just after it first shows.
+      setTimeout(() => {
+        if (!win.isDestroyed()) win.setBounds({ x, y, width, height });
+      }, 80);
     });
     win.on('closed', () => {
       introWindows = introWindows.filter((item) => item !== win);
