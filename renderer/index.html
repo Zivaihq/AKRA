@@ -3884,7 +3884,7 @@
     initPolish();
     initFrames();
     initSelection({ 
-      widgets: core.widgets, notes: core.notes, frames: window.framesModule, 
+      widgets: core.widgets, notes: core.notes, state: core.state, frames: window.framesModule, 
       world: document.getElementById('world'), 
       objectEls: core.objectEls, camera: core.camera, view: core.view,
       applyObject: core.applyObject, deleteWidget: core.deleteWidget, deleteNote: core.deleteNote 
@@ -3900,7 +3900,9 @@
     // Set context for board switching
     setBoardContext({
       widgets: core.widgets, notes: core.notes, frames: window.framesModule, camera: core.camera, view: core.view, 
-      drawing: window.drawingModule, hiddenObjects: core.hiddenObjects, lodSuspended: core.lodSuspended,
+      drawing: { getState: getDrawingState, setState: setDrawingState },
+      cameraBookmarks: window.cameraBookmarksModule,
+      hiddenObjects: core.hiddenObjects, lodSuspended: core.lodSuspended,
       clearBoard: () => { /* implemented below */ },
       restoreWidgets: core.restoreWidgets, restoreNotes: core.restoreNotes, restoreHidden: core.restoreHidden
     });
@@ -4426,6 +4428,54 @@
       this.scale = target;
       return true;
     },
+    getState() {
+      return { x: this.x, y: this.y, scale: this.scale };
+    },
+    setState(next) {
+      if (!next) return;
+      if (Number.isFinite(next.scale)) this.scale = clamp(next.scale, CONFIG.minScale, CONFIG.maxScale);
+      if (Number.isFinite(next.x)) this.x = next.x;
+      if (Number.isFinite(next.y)) this.y = next.y;
+      syncZoomTarget();
+      requestRender();
+      saveCamera();
+    },
+    // Centre a world point on screen at the requested scale.
+    centerOn(wx, wy, scale) {
+      const s = clamp(Number(scale) || this.scale, CONFIG.minScale, CONFIG.maxScale);
+      this.scale = s;
+      this.x = view.w / 2 - wx * s;
+      this.y = view.h / 2 - wy * s;
+      syncZoomTarget();
+      requestRender();
+      saveCamera();
+    },
+    // Animated camera move. Used by bookmarks, presentation and palette jumps.
+    flyTo(wx, wy, scale, duration = 420) {
+      const targetScale = clamp(Number(scale) || this.scale, CONFIG.minScale, CONFIG.maxScale);
+      const targetX = view.w / 2 - wx * targetScale;
+      const targetY = view.h / 2 - wy * targetScale;
+      if (REDUCED_MOTION || !Number.isFinite(duration) || duration <= 0) {
+        this.centerOn(wx, wy, targetScale);
+        return;
+      }
+      const from = { x: this.x, y: this.y, scale: this.scale };
+      const start = performance.now();
+      const token = (this._flyToken = (this._flyToken || 0) + 1);
+      cancelZoomEase();
+      const step = (now) => {
+        if (token !== this._flyToken) return;
+        const p = Math.min(1, (now - start) / duration);
+        const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+        this.scale = from.scale + (targetScale - from.scale) * e;
+        this.x = from.x + (targetX - from.x) * e;
+        this.y = from.y + (targetY - from.y) * e;
+        requestRender();
+        if (p < 1) requestAnimationFrame(step);
+        else { this.scale = targetScale; this.x = targetX; this.y = targetY; syncZoomTarget(); requestRender(); saveCamera(); }
+      };
+      requestAnimationFrame(step);
+    },
     zoomTo(sx, sy, newScale) {
       const target = clamp(newScale, CONFIG.minScale, CONFIG.maxScale);
       return this.zoomAt(sx, sy, target / this.scale);
@@ -4599,6 +4649,7 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     world.style.transform = 'translate(' + camera.x + 'px, ' + camera.y + 'px) scale(' + s + ')';
+    try { window.dispatchEvent(new CustomEvent('akra:camera-changed')); } catch (_) {}
     // LOD cards keep their type readable at low zoom: size them in inverse
     // camera units, capped so a 5% view does not draw a huge card.
     if (lodActive) world.style.setProperty('--lod-k', String(Math.max(1, Math.min(1 / s, 4))));
@@ -4746,9 +4797,12 @@
   const measureEl = document.getElementById('measure');
   let selectedEl = null;
 
-  function applyObject(el) {
+  function applyObject(target) {
+    const el = typeof target === 'string' ? document.getElementById(target) : target;
+    if (!el) return;
     const id = el.dataset.id;
     const s = state[id];
+    if (!s) return;
     el.style.left = s.x + 'px';
     el.style.top = s.y + 'px';
     el.style.width = s.w + 'px';
@@ -4757,24 +4811,172 @@
     positionNameBadge(el);
   }
 
-  // Apply a history entry (or its inverse) to the live board. The action
-  // stack records intent; this is the single place that mutates geometry.
-  function applyHistoryAction(action) {
-    if (!action || !action.payload) return;
-    const p = action.payload;
-    const id = p.id;
-    const next = p.current || p.previous;
-    if (!id || !next || !state[id]) return;
-    const s = state[id];
-    if (action.type === 'move' || action.type === 'resize') {
+  // Recreate a note/widget from a history payload without emitting a new action.
+  function restoreHistorical(p) {
+    if (!p || !p.id) return false;
+    const kind = p.kind;
+    const data = p.data || {};
+    if (kind === 'note') {
+      if (notes[p.id]) return true;
+      const note = data.note || data;
+      return !!createNote(note.text, note.color, {
+        id: p.id,
+        title: note.title,
+        x: p.x ?? p.previousState?.x ?? note.x,
+        y: p.y ?? p.previousState?.y ?? note.y,
+        w: p.w ?? p.previousState?.w ?? note.w,
+        h: p.h ?? p.previousState?.h ?? note.h,
+        skipAction: true,
+      });
+    }
+    if (kind === 'widget') {
+      if (widgets[p.id]) return true;
+      const w = data.widget || data;
+      return !!createWidget({
+        id: p.id,
+        kind: w.kind,
+        name: w.name,
+        url: w.url,
+        html: w.html,
+        pageId: w.pageId,
+        widgetId: w.widgetId,
+        accent: w.accent,
+        native: w.native,
+        x: p.x ?? p.previousState?.x ?? w.x,
+        y: p.y ?? p.previousState?.y ?? w.y,
+        w: p.w ?? p.previousState?.w ?? w.w,
+        h: p.h ?? p.previousState?.h ?? w.h,
+        skipAction: true,
+      });
+    }
+    if (kind === 'frame') {
+      return !!(window.framesModule && window.framesModule.restoreFrame && window.framesModule.restoreFrame(data.frame || data));
+    }
+    if (kind === 'hidden') {
+      return restoreObject(p.id);
+    }
+    return false;
+  }
+
+  function removeHistorical(p) {
+    if (!p || !p.id) return false;
+    if (notes[p.id]) return deleteNote(p.id, { skipAction: true });
+    if (widgets[p.id]) return deleteWidget(p.id, { skipAction: true });
+    if (p.kind === 'hidden' || (window.AKRA && window.AKRA.getHiddenIds && window.AKRA.getHiddenIds().includes(p.id))) {
+      return removeObject(p.id, { skipAction: true });
+    }
+    if (window.framesModule && window.framesModule.getFrame && window.framesModule.getFrame(p.id)) {
+      return window.framesModule.removeFrameSilent(p.id);
+    }
+    return false;
+  }
+
+  // Apply silently — used when a history entry moves an object.
+  function setHistoryGeometry(id, next) {
+    if (state[id]) {
+      const s = state[id];
       if (Number.isFinite(next.x)) s.x = snapGrid(next.x);
       if (Number.isFinite(next.y)) s.y = snapGrid(next.y);
       if (Number.isFinite(next.w)) s.w = Math.max(MIN_W, snapGrid(next.w));
       if (Number.isFinite(next.h)) s.h = Math.max(MIN_H, snapGrid(next.h));
-      const el = document.getElementById(id);
-      if (el) applyObject(el);
+      applyObject(id);
+      return true;
+    }
+    if (window.framesModule && window.framesModule.getFrame && window.framesModule.getFrame(id)) {
+      window.framesModule.applyFrameGeometry(id, next);
+      return true;
+    }
+    return false;
+  }
+
+  // Apply a history entry (or its inverse) to the live board. The action
+  // stack records intent; this is the single place that mutates state.
+  function applyHistoryAction(action) {
+    if (!action || !action.payload) return;
+    const p = action.payload;
+    const type = action.type;
+    const id = p.id || p.frameId;
+
+    if (type === 'move' || type === 'resize' || type === 'frame-change') {
+      const next = p.current || p.previous;
+      if (id && next && setHistoryGeometry(id, next)) {
+        saveBoard();
+        drawMiniMap();
+      }
+      return;
+    }
+
+    if (type === 'create') {
+      restoreHistorical(p);
       saveBoard();
       drawMiniMap();
+      return;
+    }
+
+    if (type === 'delete') {
+      removeHistorical(p);
+      saveBoard();
+      drawMiniMap();
+      return;
+    }
+
+    if (type === 'note-edit' || type === 'note-color') {
+      const note = notes[id];
+      if (!note) return;
+      const current = p.current;
+      if (type === 'note-edit' && typeof current === 'string') {
+        note.text = current;
+        const holder = document.getElementById(id)?.querySelector('.note-body');
+        if (holder) holder.innerHTML = noteBodyHtml(note.text, note.color);
+      } else if (type === 'note-color' && typeof current === 'string' && NOTE_COLORS[current]) {
+        note.color = current;
+        const holder = document.getElementById(id)?.querySelector('.note-body');
+        if (holder) holder.innerHTML = noteBodyHtml(note.text, note.color);
+      }
+      saveNotes();
+      saveBoard();
+      return;
+    }
+
+    if (type === 'rename' || type === 'widget-update') {
+      const current = p.current;
+      if (notes[id] && typeof current === 'string') {
+        notes[id].title = current;
+        const node = document.getElementById(id)?.querySelector('.panel-title');
+        if (node) node.textContent = current;
+        saveNotes();
+      } else if (widgets[id] && current && typeof current === 'object') {
+        Object.assign(widgets[id], current);
+        saveWidgets();
+      }
+      return;
+    }
+
+    if (type === 'group' || type === 'ungroup') {
+      window.selectionModule?.applyHistory?.(action);
+      return;
+    }
+
+    if (type === 'frame-create' || type === 'frame-update' || type === 'frame-delete' || type === 'frame-collapse') {
+      window.framesModule?.applyHistory?.(action);
+      saveBoard();
+      drawMiniMap();
+      return;
+    }
+
+    if (String(type).startsWith('draw-')) {
+      window.drawingModule?.applyHistory?.(action);
+      return;
+    }
+
+    if (type === 'z-order') {
+      const next = p.current || p.previous;
+      if (state[id] && next && Number.isFinite(next.z)) {
+        state[id].z = next.z;
+        applyObject(id);
+        saveBoard();
+      }
+      return;
     }
   }
   window.AKRA_APPLY_HISTORY = applyHistoryAction;
@@ -4923,13 +5125,19 @@
     });
   }
 
-  function selectObject(el) {
+  function selectObject(el, additive = false) {
+    if (!el) return;
     selectedEl = el;
     objectEls.forEach((o) => {
-      o.classList.toggle('selected', o === el);
       const badge = nameBadges.get(o.dataset.id);
       if (badge) badge.classList.toggle('current', o === el);
     });
+    if (window.selectionModule && el.dataset && el.dataset.id) {
+      if (additive) window.selectionModule.toggleSelection(el.dataset.id);
+      else window.selectionModule.selectObject(el.dataset.id);
+    } else {
+      objectEls.forEach((o) => o.classList.toggle('selected', o === el));
+    }
     showMeasure(el);
     drawMiniMap();
   }
@@ -4940,15 +5148,26 @@
       const badge = nameBadges.get(o.dataset.id);
       if (badge) badge.classList.remove('current');
     });
+    if (window.selectionModule) window.selectionModule.clearSelection();
     hideMeasure();
     drawMiniMap();
   }
 
   function bringToFront(el) {
     const s = state[el.dataset.id];
+    if (!s) return;
+    const previousZ = s.z;
     zTop += 1;
     s.z = zTop;
     el.style.zIndex = String(zTop);
+    if (window.actionsModule && previousZ !== zTop) {
+      window.actionsModule.dispatch({
+        type: window.actionsModule.ActionType.Z_ORDER,
+        payload: { id: el.dataset.id, previous: { z: previousZ }, current: { z: zTop } },
+        source: 'user',
+        description: 'Bring to front',
+      });
+    }
     saveBoard();
   }
 
@@ -5011,6 +5230,7 @@
     let startX = 0;
     let startY = 0;
     let origin = null;
+    let originals = null;
     let moved = false;
 
     // With the layout locked, card clicks still fire their prompt but nothing moves.
@@ -5022,14 +5242,14 @@
       if (e.button !== 0) return;
       if (layoutLocked) return;
       if (e.target.closest('#callToggle') || e.target.closest('#callMute') || e.target.closest('.tl-col')) {
-        selectObject(el);
+        selectObject(el, e.shiftKey);
         bringToFront(el);
         return;
       }
       const isRz = !!e.target.closest('[data-rz]');
       const isDragArea = el.dataset.kind !== 'panel' || !!e.target.closest('[data-drag]') || isRz;
       if (!isDragArea) {
-        selectObject(el);
+        selectObject(el, e.shiftKey);
         bringToFront(el);
         return;
       }
@@ -5040,9 +5260,18 @@
       startX = e.clientX;
       startY = e.clientY;
       origin = { x: state[id].x, y: state[id].y, w: state[id].w, h: state[id].h };
+      // Snapshot every selected object so a multi-select drag moves together.
+      originals = new Map();
+      const selectedIds = (window.selectionModule && window.selectionModule.getSelection()) || [];
+      if (mode === 'drag' && selectedIds.length > 1 && selectedIds.includes(id)) {
+        selectedIds.forEach((sid) => {
+          if (state[sid]) originals.set(sid, { x: state[sid].x, y: state[sid].y });
+        });
+      }
+      if (!originals.size) originals.set(id, { x: origin.x, y: origin.y });
       moved = false;
 
-      selectObject(el);
+      selectObject(el, e.shiftKey);
       bringToFront(el);
 
       try { el.setPointerCapture(e.pointerId); } catch (_) {}
@@ -5061,16 +5290,30 @@
       const s = state[id];
       if (!s) return;
       if (mode === 'drag') {
-        s.x = snapGrid(origin.x + dx);
-        s.y = snapGrid(origin.y + dy);
+        let nextX = snapGrid(origin.x + dx);
+        let nextY = snapGrid(origin.y + dy);
+        // Snap to other objects and show guides while dragging.
+        if (window.selectionModule && originals.size === 1) {
+          const snapped = window.selectionModule.updateSmartGuides(id, { x: nextX, y: nextY, w: s.w, h: s.h });
+          if (snapped) {
+            nextX = snapGrid(nextX + (snapped.dx || 0));
+            nextY = snapGrid(nextY + (snapped.dy || 0));
+          }
+        }
+        const deltaX = nextX - origin.x;
+        const deltaY = nextY - origin.y;
+        originals.forEach((base, sid) => {
+          const target = state[sid];
+          if (!target) return;
+          target.x = base.x + deltaX;
+          target.y = base.y + deltaY;
+          applyObject(sid);
+        });
       } else {
         s.w = Math.max(MIN_W, snapGrid(origin.w + dx));
         s.h = Math.max(MIN_H, snapGrid(origin.h + dy));
+        applyObject(el);
       }
-      el.style.left = s.x + 'px';
-      el.style.top = s.y + 'px';
-      el.style.width = s.w + 'px';
-      el.style.height = s.h + 'px';
       showMeasure(el);
       drawMiniMap();
       e.preventDefault();
@@ -5084,18 +5327,39 @@
       pointerId = null;
       el.classList.remove('dragging', 'resizing');
       try { el.releasePointerCapture(e.pointerId); } catch (_) {}
-      if (wasMode === 'drag' && moved && window.actionsModule) {
-        window.actionsModule.dispatch({
-          type: window.actionsModule.ActionType.MOVE,
-          payload: {
-            id,
-            kind: el.dataset.kind || 'object',
-            previous: { x: origin.x, y: origin.y },
-            current: { x: state[id].x, y: state[id].y },
-          },
-          source: 'user',
-          description: 'Move ' + (el.dataset.title || 'widget'),
-        });
+      if (window.selectionModule) window.selectionModule.clearSmartGuides();
+      if (moved && window.actionsModule) {
+        const runId = 'drag-' + Date.now().toString(36);
+        if (wasMode === 'drag') {
+          originals.forEach((base, sid) => {
+            const s = state[sid];
+            if (!s || (s.x === base.x && s.y === base.y)) return;
+            window.actionsModule.dispatch({
+              type: window.actionsModule.ActionType.MOVE,
+              payload: {
+                id: sid,
+                kind: (document.getElementById(sid)?.dataset.kind) || 'object',
+                previous: { x: base.x, y: base.y },
+                current: { x: s.x, y: s.y },
+              },
+              source: 'user',
+              runId,
+              description: 'Move ' + (el.dataset.title || 'widget'),
+            });
+          });
+        } else if (wasMode === 'resize') {
+          window.actionsModule.dispatch({
+            type: window.actionsModule.ActionType.RESIZE,
+            payload: {
+              id,
+              kind: el.dataset.kind || 'object',
+              previous: { w: origin.w, h: origin.h },
+              current: { w: state[id].w, h: state[id].h },
+            },
+            source: 'user',
+            description: 'Resize ' + (el.dataset.title || 'widget'),
+          });
+        }
       }
       saveBoard();
       if (wasMode === 'drag' && !moved) {
@@ -5128,10 +5392,12 @@
     try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(hiddenObjects)); } catch (_) {}
   }
 
-  function removeObject(id) {
+  function removeObject(id, opts) {
+    const options = opts || {};
     const el = document.getElementById(id);
     if (!el || !state[id]) return false;
     hiddenObjects[id] = { x: state[id].x, y: state[id].y, w: state[id].w, h: state[id].h };
+    const snapshot = { ...hiddenObjects[id] };
     saveHidden();
     detachedEls.set(id, el);
     el.remove();
@@ -5142,6 +5408,15 @@
     saveBoard();
     drawMiniMap();
     syncNameBadges();
+    window.selectionModule?.onObjectDeleted?.(id);
+    if (!options.skipAction && window.actionsModule) {
+      window.actionsModule.dispatch({
+        type: window.actionsModule.ActionType.DELETE,
+        payload: { id, kind: 'hidden', data: { id }, previousState: snapshot },
+        source: options.source || 'user',
+        description: 'Hide object',
+      });
+    }
     return true;
   }
 
@@ -7276,7 +7551,7 @@
       const n = Number(value);
       return Number.isFinite(n) ? n : fallback;
     };
-    const id = 'note-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+    const id = options.id || 'note-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
     notes[id] = {
       id,
       title: String(options.title || body.split('\n')[0].slice(0, 48) || 'Note'),
@@ -7300,36 +7575,70 @@
     saveBoard();
     drawMiniMap();
     syncNameBadges();
+    if (!options.skipAction && window.actionsModule) {
+      window.actionsModule.dispatch({
+        type: window.actionsModule.ActionType.CREATE,
+        payload: {
+          id,
+          kind: 'note',
+          data: { note: { ...note }, state: { ...state[id] } },
+          previousState: { x: note.x, y: note.y, w: note.w, h: note.h, z: state[id].z },
+        },
+        source: options.source || 'user',
+        description: 'Create note',
+      });
+    }
     return id;
   }
 
-  function updateNote(id, patch) {
+  function updateNote(id, patch, opts) {
     const note = notes[id];
     if (!note) return false;
+    const options = opts || {};
     const src = patch || {};
-    if (typeof src.text === 'string' && src.text.trim()) {
+    const previous = { text: note.text, title: note.title, color: note.color };
+    let changed = false;
+    if (typeof src.text === 'string' && src.text.trim() && src.text.trim() !== note.text) {
       note.text = src.text.trim();
       const body = noteEl(id);
       const holder = body && body.querySelector('.note-body');
       if (holder) holder.innerHTML = noteBodyHtml(note.text, note.color);
+      changed = true;
     }
-    if (typeof src.title === 'string' && src.title.trim()) {
+    if (typeof src.title === 'string' && src.title.trim() && src.title.trim() !== note.title) {
       note.title = src.title.trim().slice(0, 120);
       const node = noteEl(id);
       const title = node && node.querySelector('.panel-title');
       if (title) title.textContent = note.title;
+      changed = true;
     }
     if (typeof src.color === 'string' && NOTE_COLORS[src.color] && src.color !== note.color) {
       note.color = src.color;
       const holder = noteEl(id) && noteEl(id).querySelector('.note-body');
       if (holder) holder.innerHTML = noteBodyHtml(note.text, note.color);
+      changed = true;
     }
     saveNotes();
+    if (changed && !options.skipAction && window.actionsModule) {
+      const type = src.color !== undefined && src.text === undefined
+        ? window.actionsModule.ActionType.NOTE_COLOR
+        : window.actionsModule.ActionType.NOTE_EDIT;
+      const current = type === window.actionsModule.ActionType.NOTE_COLOR ? note.color : note.text;
+      const before = type === window.actionsModule.ActionType.NOTE_COLOR ? previous.color : previous.text;
+      window.actionsModule.dispatch({
+        type,
+        payload: { id, previous: before, current },
+        source: options.source || 'user',
+        description: type === window.actionsModule.ActionType.NOTE_COLOR ? 'Change note color' : 'Edit note',
+      });
+    }
     return true;
   }
 
-  function deleteNote(id) {
+  function deleteNote(id, opts) {
+    const options = opts || {};
     if (!notes[id]) return false;
+    const snapshot = { note: { ...notes[id] }, state: state[id] ? { ...state[id] } : null };
     const node = noteEl(id);
     if (node) {
       node.remove();
@@ -7344,6 +7653,20 @@
     saveBoard();
     drawMiniMap();
     syncNameBadges();
+    window.selectionModule?.onObjectDeleted?.(id);
+    if (!options.skipAction && window.actionsModule) {
+      window.actionsModule.dispatch({
+        type: window.actionsModule.ActionType.DELETE,
+        payload: {
+          id,
+          kind: 'note',
+          data: snapshot,
+          previousState: snapshot.state,
+        },
+        source: options.source || 'user',
+        description: 'Delete note',
+      });
+    }
     return true;
   }
 
@@ -8613,7 +8936,7 @@
     const allowed = ['html', 'url', 'page', 'widget', 'computer', 'os', 'wallet', 'openmausbot'];
     const kind = allowed.includes(source.kind) ? source.kind : 'page';
     const name = String(source.name || '').trim() || widgetKindLabel(kind) + ' widget';
-    const id = 'widget-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+    const id = source.id || 'widget-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
     let w = Number(source.w);
     let h = Number(source.h);
     if (!Number.isFinite(w) || w <= 0) w = kind === 'computer' ? 720 : kind === 'os' ? 620 : kind === 'wallet' ? 900 : kind === 'html' ? 420 : 480;
@@ -8654,14 +8977,29 @@
     drawMiniMap();
     syncNameBadges();
     focusObject(id);
+    if (!source.skipAction && window.actionsModule) {
+      window.actionsModule.dispatch({
+        type: window.actionsModule.ActionType.CREATE,
+        payload: {
+          id,
+          kind: 'widget',
+          data: { widget: { ...widgets[id] }, state: { ...state[id] } },
+          previousState: { x, y, w, h, z: state[id].z },
+        },
+        source: source.source || 'user',
+        description: 'Create ' + name,
+      });
+    }
     return id;
   }
 
-  function deleteWidget(id) {
+  function deleteWidget(id, opts) {
+    const options = opts || {};
     if (!widgets[id]) return false;
+    const snapshot = { widget: { ...widgets[id] }, state: state[id] ? { ...state[id] } : null };
     delete widgetDrafts[id];
     stopNativeLoop(id);
-    if (notes[id]) deleteNote(id);
+    if (notes[id]) deleteNote(id, { skipAction: true });
     const el = document.getElementById(id);
     if (el) {
       el.remove();
@@ -8681,6 +9019,20 @@
     // The floating name badges are a separate overlay: without this a deleted
     // widget leaves its name behind.
     syncNameBadges();
+    window.selectionModule?.onObjectDeleted?.(id);
+    if (!options.skipAction && window.actionsModule) {
+      window.actionsModule.dispatch({
+        type: window.actionsModule.ActionType.DELETE,
+        payload: {
+          id,
+          kind: 'widget',
+          data: snapshot,
+          previousState: snapshot.state,
+        },
+        source: options.source || 'user',
+        description: 'Delete widget',
+      });
+    }
     return true;
   }
 
