@@ -4,6 +4,7 @@ const os = require('os');
 const fs = require('fs');
 const { execFile, execFileSync, spawn } = require('child_process');
 const https = require('https');
+const http = require('http');
 const express = require('express');
 let autoUpdater = null;
 try {
@@ -903,12 +904,196 @@ ipcMain.handle('access:sync-now', async () => ({ ok: true, syncedAt: Date.now() 
 ipcMain.handle('access:sync-status', async () => ({ ok: true, lastSync: Date.now(), online: true }));
 
 // ============================================================
-// MISC RENDERER CHANNELS (legacy feature surfaces)
+// AKRA APP PANEL (local stack)
+// The AKRA panel on the board embeds the local checkout: its API server and
+// its web UI. The main process probes both, starts them on demand and keeps
+// the board informed, so the panel never sits on "Connecting…" for ever.
 // ============================================================
-ipcMain.handle('get-rakazo-status', async () => ({ installed: false, running: false, version: null }));
+const OMB_DIR = process.env.AKRA_OMB_DIR || process.env.OMB_DIR
+  || path.join(os.homedir(), 'Downloads', 'OpenMausBot');
+const OMB_API_PORT = Number(process.env.OMB_PORT || process.env.OGB_PORT) || 8799;
+const OMB_UI_PORT = Number(process.env.OMB_UI_PORT) || 5199;
+const OMB_UI_URL = 'http://127.0.0.1:' + OMB_UI_PORT;
+
+const rakazo = {
+  state: 'idle', // idle | starting | ready | failed
+  url: '',
+  error: '',
+  children: [],
+  run: 0,
+  checkedAt: 0,
+  autoStarted: false,
+};
+
+function rakazoInstalled() {
+  try { return fs.existsSync(path.join(OMB_DIR, 'package.json')); } catch (_) { return false; }
+}
+
+function rakazoSnapshot() {
+  return {
+    state: rakazo.state,
+    url: rakazo.url,
+    error: rakazo.error,
+    installed: rakazoInstalled(),
+    running: rakazo.state === 'ready',
+    version: null,
+    dir: OMB_DIR,
+  };
+}
+
+function rakazoBroadcast() {
+  const payload = rakazoSnapshot();
+  for (const win of BrowserWindow.getAllWindows()) {
+    try { win.webContents.send('rakazo-status', payload); } catch (_) {}
+  }
+}
+
+function probeUrl(url, timeout = 1200) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (ok) => {
+      if (settled) return;
+      settled = true;
+      try { req.destroy(); } catch (_) {}
+      resolve(ok);
+    };
+    let req;
+    try {
+      req = http.get(url, (res) => {
+        res.resume();
+        done(res.statusCode >= 200 && res.statusCode < 500);
+      });
+    } catch (_) {
+      resolve(false);
+      return;
+    }
+    req.on('error', () => done(false));
+    req.setTimeout(timeout, () => done(false));
+  });
+}
+
+async function refreshRakazoStatus(force = false) {
+  if (rakazo.state === 'starting') return rakazoSnapshot();
+  if (!force && Date.now() - rakazo.checkedAt < 2000) return rakazoSnapshot();
+  rakazo.checkedAt = Date.now();
+  const ui = await probeUrl(OMB_UI_URL + '/');
+  if (ui) {
+    rakazo.state = 'ready';
+    rakazo.url = OMB_UI_URL;
+    rakazo.error = '';
+    return rakazoSnapshot();
+  }
+  const api = await probeUrl('http://127.0.0.1:' + OMB_API_PORT + '/');
+  if (!rakazoInstalled()) {
+    rakazo.state = 'failed';
+    rakazo.error = 'The AKRA app is not installed at ' + OMB_DIR + '.';
+  } else if (api) {
+    rakazo.state = 'failed';
+    rakazo.error = 'The AKRA server is running but its window is not. Press Start AKRA.';
+  } else if (rakazo.state === 'ready') {
+    rakazo.state = 'failed';
+    rakazo.error = 'The AKRA app stopped. Press Start AKRA to run it again.';
+  } else if (rakazo.state !== 'starting') {
+    rakazo.state = 'idle';
+    // The board asks for the status when its AKRA panel mounts. Start the
+    // installed stack once from here, so the panel fills in by itself.
+    if (!rakazo.autoStarted && rakazoInstalled()) {
+      rakazo.autoStarted = true;
+      startRakazoStack();
+    }
+  }
+  return rakazoSnapshot();
+}
+
+function stopRakazo() {
+  rakazo.run += 1;
+  const children = rakazo.children.slice();
+  rakazo.children = [];
+  for (const child of children) {
+    try { process.kill(-child.pid, 'SIGTERM'); } catch (_) {
+      try { child.kill('SIGTERM'); } catch (_) {}
+    }
+  }
+}
+
+async function waitForRakazo(run) {
+  const deadline = Date.now() + 150000;
+  while (Date.now() < deadline) {
+    if (run !== rakazo.run || rakazo.state !== 'starting') return;
+    if (await probeUrl(OMB_UI_URL + '/')) {
+      if (run !== rakazo.run) return;
+      rakazo.state = 'ready';
+      rakazo.url = OMB_UI_URL;
+      rakazo.error = '';
+      rakazoBroadcast();
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+  if (run !== rakazo.run) return;
+  rakazo.state = 'failed';
+  rakazo.error = 'The AKRA app did not start in time. Its log is akra-stack.log in the app data folder.';
+  rakazoBroadcast();
+}
+
+function startRakazoStack() {
+  if (rakazo.state === 'starting') return rakazoSnapshot();
+  if (!rakazoInstalled()) {
+    rakazo.state = 'failed';
+    rakazo.error = 'The AKRA app is not installed at ' + OMB_DIR + '.';
+    rakazoBroadcast();
+    return rakazoSnapshot();
+  }
+  rakazo.run += 1;
+  const run = rakazo.run;
+  rakazo.state = 'starting';
+  rakazo.url = '';
+  rakazo.error = '';
+  rakazoBroadcast();
+
+  const env = Object.assign({}, process.env, {
+    OMB_PORT: String(OMB_API_PORT),
+    OMB_UI_PORT: String(OMB_UI_PORT),
+    OMB_DEV_TRUST_LOCAL_BROWSER: '1',
+  });
+  let logFd = 'ignore';
+  try {
+    logFd = fs.openSync(path.join(app.getPath('userData'), 'akra-stack.log'), 'a');
+  } catch (_) {}
+
+  const launch = (script) => {
+    let child;
+    try {
+      child = spawn('/bin/zsh', ['-lc', 'pnpm ' + script], {
+        cwd: OMB_DIR,
+        env,
+        detached: true,
+        stdio: ['ignore', logFd, logFd],
+      });
+    } catch (_) {
+      return;
+    }
+    child.on('error', () => {});
+    child.on('exit', () => {
+      rakazo.children = rakazo.children.filter((entry) => entry !== child);
+    });
+    try { child.unref(); } catch (_) {}
+    rakazo.children.push(child);
+  };
+
+  launch('dev:server');
+  launch('dev');
+  waitForRakazo(run);
+  return rakazoSnapshot();
+}
+
+ipcMain.handle('get-rakazo-status', async () => refreshRakazoStatus(true));
+ipcMain.handle('restart-rakazo', async () => {
+  stopRakazo();
+  return startRakazoStack();
+});
 ipcMain.handle('rakazo-pages-list', async () => ({ ok: true, pages: [] }));
-ipcMain.handle('rakazo-page-document', async () => ({ ok: false, error: 'Rakazo is not installed.' }));
-ipcMain.handle('restart-rakazo', async () => ({ ok: false, error: 'Rakazo is not installed.' }));
+ipcMain.handle('rakazo-page-document', async () => ({ ok: false, error: 'No AKRA page is linked.' }));
 
 ipcMain.handle('wallet:status', async () => ({ installed: false, running: false, version: null }));
 
@@ -2470,6 +2655,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('will-quit', () => {
+  try { stopRakazo(); } catch (_) {}
   globalShortcut.unregisterAll();
   introWindows.forEach((win) => {
     if (!win.isDestroyed()) win.destroy();
