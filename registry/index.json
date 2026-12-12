@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-06",
+  "updatedAt": "2026-12-12",
   "widgets": {
     "access-control": {
       "id": "access-control",
@@ -725,6 +725,34 @@
       },
       "mcpTools": [],
       "category": "creative"
+    },
+    "codenotch": {
+      "id": "codenotch",
+      "name": "Codenotch",
+      "version": "1.0.0",
+      "author": "AKRA",
+      "description": "The Codenotch notch on any screen edge: provider rings, limit readings and the hover card, measured from the repo design frame",
+      "icon": "bell",
+      "entry": "/renderer/widgets/codenotch/index.html",
+      "defaultSize": {
+        "w": 760,
+        "h": 420
+      },
+      "lodCard": {
+        "title": "Codenotch",
+        "description": "Usage notch on any edge",
+        "icon": "bell",
+        "color": "emerald"
+      },
+      "permissions": [],
+      "stateSchema": {
+        "edge": "string",
+        "size": "string",
+        "resetFormat": "string",
+        "accent": "string"
+      },
+      "mcpTools": [],
+      "category": "system"
     }
   }
 }

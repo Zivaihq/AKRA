@@ -1,0 +1,25 @@
+{
+  "id": "codenotch",
+  "name": "Codenotch",
+  "version": "1.0.0",
+  "author": "AKRA",
+  "description": "The Codenotch notch on any screen edge: provider rings, limit readings and the hover card, measured from the repo's design frame",
+  "icon": "bell",
+  "entry": "index.html",
+  "defaultSize": { "w": 760, "h": 420 },
+  "lodCard": {
+    "title": "Codenotch",
+    "description": "Usage notch on any edge",
+    "icon": "bell",
+    "color": "emerald"
+  },
+  "permissions": [],
+  "stateSchema": {
+    "edge": "string",
+    "size": "string",
+    "resetFormat": "string",
+    "accent": "string"
+  },
+  "mcpTools": [],
+  "category": "system"
+}

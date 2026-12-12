@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Codenotch</title>
+<style>
+  /* Every number below is the repo's design frame value, converted with
+     Design.scale = 44 / 117 (the 44pt ring measured 117px in the frame).
+     --d is that scale: 117 design px = 44 points. */
+  :root {
+    --d: 0.376068376;
+    --ring: 44px;
+    --track: 5.83px;
+    --progress: 3.01px;
+    --glyph: 17.3px;
+    --label-gap: 10.12px;
+    --percent: 14.26px;
+    --percent-line: 17.4px;
+    --cell-gap: 31.4px;
+    --pad-top: 26.14px;
+    --pad-bottom: 18.84px;
+    --body-side: 70px;
+    --body-top: 97.5px;
+    --curl: 38.73px;
+    --corner: 29.63px;
+    --card-w: 225.65px;
+    --card-pad: 12.03px;
+    --card-r: 18.62px;
+    --tail: 28.21px;
+    --bar-h: 3.95px;
+    --ink: #ffffff;
+    --ink-2: #808080;
+    --track-ink: rgba(255, 255, 255, 0.188);
+    --ample: #00ff88;
+    --watch: #f2ff00;
+    --critical: #ff3f00;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+    background: #101013;
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { height: 100%; display: flex; flex-direction: column; }
+
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    background: #16161a;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+  }
+  .mark { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 650; letter-spacing: -0.01em; }
+  .mark span { display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--ample); }
+  .toolbar .spacer { flex: 1; }
+  .seg { display: flex; gap: 3px; background: rgba(255, 255, 255, 0.05); padding: 2px; border-radius: 7px; }
+  .seg button {
+    border: 0; background: transparent; color: #9a9aa0; font: inherit; font-size: 11px; font-weight: 600;
+    height: 22px; padding: 0 9px; border-radius: 5px; cursor: pointer;
+  }
+  .seg button[aria-pressed="true"] { background: #2c2c31; color: #fff; }
+  .toolbar .live { font-size: 10.5px; color: #77777d; font-variant-numeric: tabular-nums; }
+
+  /* The stage stands in for the desktop edge the notch is welded to. */
+  .stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    background:
+      radial-gradient(1000px 520px at 24% 8%, #2a2b33 0%, rgba(42, 43, 51, 0) 62%),
+      radial-gradient(760px 520px at 84% 92%, #1d2a2c 0%, rgba(29, 42, 44, 0) 64%),
+      #0e0e11;
+    overflow: hidden;
+  }
+  .notch-anchor { position: absolute; }
+  .notch-anchor.top { top: 0; left: 50%; transform: translateX(-50%); }
+  .notch-anchor.bottom { bottom: 0; left: 50%; transform: translateX(-50%); }
+  .notch-anchor.left { left: 0; top: 50%; transform: translateY(-50%); }
+  .notch-anchor.right { right: 0; top: 50%; transform: translateY(-50%); }
+
+  .notch { position: relative; filter: drop-shadow(0 8px 26px rgba(0, 0, 0, 0.55)); }
+  .notch svg.shape { display: block; overflow: visible; }
+  .notch svg.shape path { fill: #000; }
+
+  /* Cells sit inside the black, measured from the design frame. */
+  .cells { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  .notch-anchor.left .cells, .notch-anchor.right .cells { flex-direction: column; gap: var(--cell-gap); }
+  .notch-anchor.top .cells, .notch-anchor.bottom .cells { flex-direction: row; gap: 24px; }
+
+  .cell { display: flex; flex-direction: column; align-items: center; gap: var(--label-gap); border: 0; background: transparent; color: inherit; padding: 0; cursor: default; }
+  .cell:focus-visible { outline: 1px solid rgba(255, 255, 255, 0.4); outline-offset: 3px; border-radius: 8px; }
+  .ring { position: relative; width: var(--ring); height: var(--ring); }
+  .ring svg { display: block; width: 100%; height: 100%; }
+  .ring .glyph {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    font-size: var(--glyph); line-height: 1; color: var(--ink);
+    font-weight: 400;
+  }
+  .cell.spent .glyph { opacity: 0.35; }
+  .pct { font-size: var(--percent); line-height: var(--percent-line); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
+
+  /* The hover card: width, padding, corner, title and body faces all from
+     NotchLayout and Typography. */
+  .card {
+    position: absolute;
+    width: var(--card-w);
+    background: #000;
+    border-radius: var(--card-r);
+    padding: var(--card-pad);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    z-index: 5;
+    display: none;
+  }
+  .card.on { display: block; }
+  /* The tail: NotchLayout.tailLength 75px = 28.2pt from the notch to the
+     card, so the card hangs off the ring it belongs to. */
+  .card::after { content: ""; position: absolute; background: #000; }
+  .card.n.tail::after { bottom: -15px; left: 50%; transform: translateX(-50%); width: 15px; height: 16px; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+  .card.s.tail::after { top: -15px; left: 50%; transform: translateX(-50%); width: 15px; height: 16px; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+  .card.w.tail::after { right: -15px; top: 50%; transform: translateY(-50%); width: 16px; height: 15px; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+  .card.e.tail::after { left: -15px; top: 50%; transform: translateY(-50%); width: 16px; height: 15px; clip-path: polygon(100% 0, 0 50%, 100% 100%); }
+  .card .title { display: flex; align-items: baseline; gap: 6px; font-size: 13.67px; font-weight: 600; line-height: 1.2; }
+  .card .title em { font-style: normal; font-size: 9.47px; color: var(--ink-2); font-weight: 400; margin-left: auto; }
+  .card .plan { font-size: 9.47px; color: var(--ink-2); margin-top: 2px; }
+  .card .note { font-size: 9.47px; color: var(--ink-2); line-height: 1.4; margin-top: 6px; }
+  .card .win { margin-top: 8px; }
+  .card .lab { display: flex; justify-content: space-between; gap: 8px; font-size: 9.47px; color: #d8d8dc; }
+  .card .lab span:last-child { color: var(--ink-2); }
+  .card .track { height: var(--bar-h); border-radius: 2px; background: var(--track-ink); margin: 4px 0 3px; overflow: hidden; }
+  .card .track i { display: block; height: 100%; border-radius: 2px; }
+  .card .used { font-size: 9.47px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+
+  /* Settings, in the notch's own voice: black card, small type. */
+  .sheet {
+    position: absolute; inset: 0; display: none; z-index: 9;
+    background: rgba(8, 8, 10, 0.72);
+    backdrop-filter: blur(6px);
+    padding: 18px;
+    overflow: auto;
+  }
+  .sheet.on { display: flex; align-items: center; justify-content: center; }
+  .sheet .panel { width: min(360px, 92%); background: #000; border-radius: var(--card-r); padding: 15px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6); }
+  .sheet h2 { font-size: 13.67px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+  .sheet h2 button { border: 0; background: transparent; color: var(--ink-2); font: inherit; font-size: 11px; cursor: pointer; }
+  .sheet .grp { margin-top: 13px; }
+  .sheet .grp > span { display: block; font-size: 10px; color: #b9b9bf; margin-bottom: 5px; }
+  .sheet .opts { display: flex; gap: 4px; flex-wrap: wrap; }
+  .sheet .opts button { flex: 1 1 0; min-width: 52px; height: 25px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.04); color: #d1d1d6; font: inherit; font-size: 10.5px; font-weight: 600; cursor: pointer; }
+  .sheet .opts button[aria-pressed="true"] { background: #0a84ff; border-color: transparent; color: #fff; }
+  .sheet .dots { display: flex; gap: 7px; margin-top: 4px; }
+  .sheet .dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
+  .sheet .dot[aria-pressed="true"] { border-color: #fff; }
+  .sheet .note { font-size: 9.5px; color: var(--ink-2); line-height: 1.4; margin-top: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="toolbar">
+    <div class="mark"><span></span>Codenotch</div>
+    <div class="spacer"></div>
+    <div class="seg" id="edgeSeg">
+      <button type="button" data-edge="top">Top</button>
+      <button type="button" data-edge="right">Right</button>
+      <button type="button" data-edge="bottom">Bottom</button>
+      <button type="button" data-edge="left">Left</button>
+    </div>
+    <div class="seg" id="sizeSeg">
+      <button type="button" data-size="small">S</button>
+      <button type="button" data-size="medium">M</button>
+      <button type="button" data-size="large">L</button>
+    </div>
+    <div class="seg">
+      <button type="button" id="gear" title="Settings">⚙</button>
+    </div>
+    <div class="live" id="live">Reading…</div>
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="notch-anchor top" id="anchor">
+      <div class="notch" id="notch">
+        <svg class="shape" id="shape"></svg>
+        <div class="cells" id="cells"></div>
+      </div>
+    </div>
+    <div class="card" id="card"></div>
+    <div class="sheet" id="sheet">
+      <div class="panel">
+        <h2>Notch<button type="button" id="done">Done</button></h2>
+        <div class="grp"><span>Screen edge</span><div class="opts" data-key="edge">
+          <button type="button" data-value="top">Top</button>
+          <button type="button" data-value="bottom">Bottom</button>
+          <button type="button" data-value="left">Left</button>
+          <button type="button" data-value="right">Right</button>
+        </div></div>
+        <div class="grp"><span>Size</span><div class="opts" data-key="size">
+          <button type="button" data-value="small">Small</button>
+          <button type="button" data-value="medium">Medium</button>
+          <button type="button" data-value="large">Large</button>
+        </div></div>
+        <div class="grp"><span>Reset time</span><div class="opts" data-key="resetFormat">
+          <button type="button" data-value="remaining">Remaining</button>
+          <button type="button" data-value="date">Reset date</button>
+        </div></div>
+        <div class="grp"><span>Accent</span><div class="dots" id="dots"></div></div>
+        <div class="note">Every measurement is the repo's design frame: a 44pt ring, a 5.8pt track, a 3pt arc, a 10.1pt gap and a 14.3pt reading.</div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="../akra-widget-bridge.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // Design.scale = 44 / 117: design-frame pixels to points.
+  var D = 44 / 117;
+  var px = function (n) { return n * D; };
+
+  var RING = px(117);          // 44
+  var TRACK = px(15.5);        // 5.83
+  var PROGRESS = px(8);        // 3.01
+  var GAP = px(26.9);          // 10.12
+  var BODY_SIDE = px(186);     // 69.95
+  var CURL = px(103);          // 38.73
+  var CORNER = px(78.8);       // 29.63
+  var PERCENT_LINE = RING + GAP + px(27) / 0.714; // cell extent below the ring
+  var BODY_TOP = 2 * px(34.5) + RING + GAP + px(27) / 0.714;
+
+  var SCALES = { small: 0.85, medium: 1, large: 1.2 };
+  var COLORS = {
+    ample: '#00ff88', watch: '#f2ff00', critical: '#ff3f00'
+  };
+  var ACCENTS = {
+    device: '#0a84ff', pink: '#ff375f', red: '#ff453a', orange: '#ff9f0a', yellow: '#ffd60a',
+    green: '#30d158', teal: '#40c8e0', blue: '#0a84ff', indigo: '#5e5ce6', purple: '#bf5af2', white: '#f2f2f7'
+  };
+
+  // In the board this runs as a framed widget with no preload API, so it asks
+  // the board to run the notch channels for it.
+  var api = window.electronAPI || null;
+  var invoke = window.AKRAWidgetBridge ? window.AKRAWidgetBridge.invoke
+    : (api && typeof api.invoke === 'function' ? api.invoke.bind(api) : null);
+  var PREFS_KEY = 'codenotch:widget-prefs';
+
+  var anchor = document.getElementById('anchor');
+  var notch = document.getElementById('notch');
+  var shape = document.getElementById('shape');
+  var cells = document.getElementById('cells');
+  var card = document.getElementById('card');
+  var sheet = document.getElementById('sheet');
+  var live = document.getElementById('live');
+
+  var prefs = { edge: 'right', size: 'medium', resetFormat: 'remaining', accent: 'device' };
+  var providers = [];
+  var updatedAt = 0;
+  var hoverId = null;
+
+  var DEMO = [
+    {
+      id: 'claude', name: 'Claude', glyph: '✳', state: 'ok', plan: 'Max 20x',
+      windows: [
+        { label: 'Current session', used: 62, resetsAt: Date.now() + 51 * 60000 },
+        { label: 'Weekly limit', used: 41, resetsAt: Date.now() + 4 * 86400000 }
+      ]
+    },
+    {
+      id: 'codex', name: 'Codex', glyph: '◍', state: 'ok', plan: 'Pro',
+      windows: [
+        { label: '5-hour limit', used: 12, resetsAt: Date.now() + 3 * 60000 },
+        { label: 'Weekly limit', used: 73, resetsAt: Date.now() + 3 * 86400000 }
+      ]
+    }
+  ];
+
+  function esc(v) {
+    return String(v === undefined || v === null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  // UsageBand: ample under 80, watch to 100, critical at the limit.
+  function band(used) {
+    if (used >= 100) return COLORS.critical;
+    if (used >= 80) return COLORS.watch;
+    return COLORS.ample;
+  }
+
+  function headline(p) {
+    if (!p.windows || !p.windows.length) return null;
+    return p.windows.reduce(function (best, w) { return w.used > best.used ? w : best; }, p.windows[0]);
+  }
+
+  function usedFraction(p) {
+    var w = headline(p);
+    return w ? Math.max(0, Math.min(1, w.used / 100)) : 0;
+  }
+
+  function resetCopy(at) {
+    if (!at) return '';
+    var diff = at - Date.now();
+    if (diff <= 0) return 'Resetting…';
+    var date = new Date(at);
+    if (prefs.resetFormat === 'date') {
+      var time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      return date.toDateString() === new Date().toDateString() ? 'Resets at ' + time : 'Resets ' + date.toLocaleDateString([], { weekday: 'short' }) + ' ' + time;
+    }
+    var mins = Math.round(diff / 60000);
+    if (mins < 60) return 'Resets in ' + Math.max(1, mins) + ' min';
+    var hours = Math.floor(mins / 60);
+    if (hours < 24) return 'Resets in ' + hours + 'h ' + (mins % 60) + 'm';
+    return 'Resets in ' + Math.floor(hours / 24) + ' Days ' + (hours % 24) + 'h';
+  }
+
+  /* The ring exactly as ProviderRing draws it: a grey track of strokeBorder
+     5.83, then a 3.01 arc inset by half the track, round caps, from twelve
+     o'clock, clockwise. */
+  function ringSvg(fraction, color, spent) {
+    var trackRadius = (RING - TRACK / 2) / 2 * 2 / 2; // strokeBorder centreline
+    trackRadius = RING / 2 - TRACK / 2;
+    var arcRadius = RING / 2 - TRACK / 2;
+    var circumference = 2 * Math.PI * arcRadius;
+    var dash = Math.max(0, Math.min(1, fraction)) * circumference;
+    var ringOpacity = spent ? 0.35 : 1;
+    return '<svg viewBox="0 0 ' + RING + ' ' + RING + '">' +
+      '<circle cx="' + RING / 2 + '" cy="' + RING / 2 + '" r="' + trackRadius + '" fill="none" stroke="rgba(255,255,255,0.188)" stroke-width="' + TRACK + '"/>' +
+      (fraction > 0
+        ? '<circle cx="' + RING / 2 + '" cy="' + RING / 2 + '" r="' + arcRadius + '" fill="none" stroke="' + color + '" stroke-width="' + PROGRESS + '" stroke-linecap="round" stroke-dasharray="' + dash + ' ' + (circumference - dash) + '" stroke-opacity="' + ringOpacity + '" transform="rotate(-90 ' + RING / 2 + ' ' + RING / 2 + ')"/>'
+        : '') +
+      '</svg>';
+  }
+
+  function cellHtml(p) {
+    var w = headline(p);
+    var used = p.state === 'ok' && w ? Math.round(w.used) : null;
+    var spent = used !== null && used >= 100;
+    var text = used === null ? '—' : used + '%';
+    var color = used === null ? COLORS.critical : band(used);
+    return '<button type="button" class="cell' + (spent ? ' spent' : '') + '" data-id="' + esc(p.id) + '">' +
+      '<span class="ring">' + ringSvg(used === null ? 0 : used / 100, color, spent) +
+      '<span class="glyph">' + esc(p.glyph || p.name.slice(0, 1)) + '</span></span>' +
+      '<span class="pct">' + text + '</span>' +
+      '</button>';
+  }
+
+  var CELL_EXTENT = RING + GAP + px(27) / 0.714;
+  var CELL_SPACING = px(83.5);
+
+  // Along the edge: the two flares, the cells and a margin. Across it: the
+  // edge's body depth, 97.5 on top and bottom and 70 on the sides.
+  function notchLength(horizontal) {
+    var n = Math.max(1, providers.length);
+    var stack = horizontal
+      ? n * RING + (n - 1) * 24
+      : n * CELL_EXTENT + (n - 1) * CELL_SPACING;
+    return 2 * CURL + stack + 2 * 14;
+  }
+
+  // SideNotchShape, canonical space: x across from the far side, y along the
+  // bar, the bezel at x = depth. Ported from the repo's Swift, including its
+  // circular corners and the fluid flare that meets the bezel flat.
+  var CIRCLE_REACH = 0.5523;
+
+  function fluidTurn(points, to, leaving, arriving, ramp) {
+    var from = points[points.length - 1];
+    var alongReach = (to.x - from.x) * leaving.dx + (to.y - from.y) * leaving.dy;
+    var acrossReach = (to.x - from.x) * arriving.dx + (to.y - from.y) * arriving.dy;
+    if (!alongReach || !acrossReach) { points.push(to); return; }
+    var p = Math.min(Math.max(ramp, 0), 0.5);
+    var bend = (Math.PI / 2) / (1 - p);
+    var steps = 96;
+    var heading = 0, u = 0, v = 0;
+    var walk = [[0, 0]];
+    for (var i = 0; i < steps; i++) {
+      var s = (i + 0.5) / steps;
+      var share = p <= 0 ? 1 : (s < p ? s / p : (s > 1 - p ? (1 - s) / p : 1));
+      heading += bend * share / steps;
+      u += Math.cos(heading) / steps;
+      v += Math.sin(heading) / steps;
+      walk.push([u, v]);
+    }
+    var endU = walk[steps][0], endV = walk[steps][1];
+    var alongScale = alongReach / endU, acrossScale = acrossReach / endV;
+    for (var k = 1; k <= steps; k++) {
+      var wu = walk[k][0], wv = walk[k][1];
+      points.push({
+        x: from.x + leaving.dx * wu * alongScale + arriving.dx * wv * acrossScale,
+        y: from.y + leaving.dy * wu * alongScale + arriving.dy * wv * acrossScale
+      });
+    }
+  }
+
+  function turn(points, to, leaving, arriving, radius) {
+    var from = points[points.length - 1];
+    var dx = to.x - from.x, dy = to.y - from.y;
+    var out = Math.abs(dx * leaving.dx + dy * leaving.dy);
+    var into = Math.abs(dx * arriving.dx + dy * arriving.dy);
+    if (!(radius > 0) || !out || !into) { points.push(to); return; }
+    points.push({
+      curve: true,
+      c1: { x: from.x + leaving.dx * out * CIRCLE_REACH, y: from.y + leaving.dy * out * CIRCLE_REACH },
+      c2: { x: to.x - arriving.dx * into * CIRCLE_REACH, y: to.y - arriving.dy * into * CIRCLE_REACH },
+      x: to.x, y: to.y
+    });
+  }
+
+  function canonicalPoints(depth, length) {
+    var corner = Math.min(CORNER, depth / 2);
+    var curl = Math.min(CURL, depth - corner);
+    corner = Math.max(0, Math.min(corner, (length - 2 * curl) / 2));
+    var bodyTop = curl, bodyBottom = length - curl;
+    var pts = [{ x: depth, y: 0 }];
+    fluidTurn(pts, { x: depth - curl, y: bodyTop }, { dx: 0, dy: 1 }, { dx: -1, dy: 0 }, 0.5);
+    pts.push({ x: corner, y: bodyTop });
+    turn(pts, { x: 0, y: bodyTop + corner }, { dx: -1, dy: 0 }, { dx: 0, dy: 1 }, corner);
+    pts.push({ x: 0, y: bodyBottom - corner });
+    turn(pts, { x: corner, y: bodyBottom }, { dx: 0, dy: 1 }, { dx: 1, dy: 0 }, corner);
+    pts.push({ x: depth - curl, y: bodyBottom });
+    fluidTurn(pts, { x: depth, y: length }, { dx: 1, dy: 0 }, { dx: 0, dy: 1 }, 0.5);
+    return pts;
+  }
+
+  function pointsToPath(points) {
+    var d = 'M' + points[0].x.toFixed(2) + ' ' + points[0].y.toFixed(2);
+    for (var i = 1; i < points.length; i++) {
+      var p = points[i];
+      d += p.curve
+        ? ' C' + p.c1.x.toFixed(2) + ' ' + p.c1.y.toFixed(2) + ' ' + p.c2.x.toFixed(2) + ' ' + p.c2.y.toFixed(2) + ' ' + p.x.toFixed(2) + ' ' + p.y.toFixed(2)
+        : ' L' + p.x.toFixed(2) + ' ' + p.y.toFixed(2);
+    }
+    return d + ' Z';
+  }
+
+  function layout() {
+    var u = SCALES[prefs.size] || 1;
+    var edge = prefs.edge;
+    var horizontal = edge === 'top' || edge === 'bottom';
+    var len = notchLength(horizontal);
+    var depth = horizontal ? BODY_TOP : BODY_SIDE;
+
+    document.documentElement.style.setProperty('--u', u);
+    notch.style.width = (horizontal ? len : depth) + 'px';
+    notch.style.height = (horizontal ? depth : len) + 'px';
+
+    // The canonical path is drawn once, then turned onto the edge the way
+    // SideNotchShape.transform does it.
+    var vertical = !horizontal;
+    var w = vertical ? depth : len;
+    var h = vertical ? len : depth;
+    shape.setAttribute('width', w);
+    shape.setAttribute('height', h);
+    shape.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    var path = pointsToPath(canonicalPoints(depth, len));
+    var matrix = 'matrix(1 0 0 1 0 0)';
+    if (edge === 'left') matrix = 'matrix(-1 0 0 1 ' + depth + ' 0)';
+    else if (edge === 'top') matrix = 'matrix(0 -1 1 0 0 ' + depth + ')';
+    else if (edge === 'bottom') matrix = 'matrix(0 1 1 0 0 0)';
+    shape.innerHTML = '<g transform="' + matrix + '"><path d="' + path + '"/></g>';
+    // Scaled from the bezel, so the edge it is welded to never moves.
+    notch.style.transformOrigin = edge === 'top' ? 'top center'
+      : edge === 'bottom' ? 'bottom center'
+      : edge === 'left' ? 'left center' : 'right center';
+    notch.style.transform = 'scale(' + u + ')';
+
+    cells.innerHTML = providers.map(cellHtml).join('');
+    live.textContent = updatedAt ? 'Read ' + new Date(updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'Demo data';
+    paintCard();
+  }
+
+  function placeCard(cell, p) {
+    var stageBox = document.getElementById('stage').getBoundingClientRect();
+    var box = cell.getBoundingClientRect();
+    var cardBox;
+    card.classList.add('on');
+    card.innerHTML = cardHtml(p);
+    cardBox = card.getBoundingClientRect();
+    var left, top;
+    var tail = 16;
+    card.classList.remove('n', 's', 'e', 'w');
+    if (prefs.edge === 'top') {
+      left = box.left + box.width / 2 - cardBox.width / 2;
+      top = box.bottom + tail;
+      card.classList.add('n');
+    } else if (prefs.edge === 'bottom') {
+      left = box.left + box.width / 2 - cardBox.width / 2;
+      top = box.top - cardBox.height - tail;
+      card.classList.add('s');
+    } else if (prefs.edge === 'right') {
+      left = box.left - cardBox.width - tail;
+      top = box.top + box.height / 2 - cardBox.height / 2;
+      card.classList.add('e');
+    } else {
+      left = box.right + tail;
+      top = box.top + box.height / 2 - cardBox.height / 2;
+      card.classList.add('w');
+    }
+    card.classList.add('tail');
+    left = Math.max(8, Math.min(stageBox.width - cardBox.width - 8, left - stageBox.left));
+    top = Math.max(8, Math.min(stageBox.height - cardBox.height - 8, top - stageBox.top));
+    card.style.left = left + 'px';
+    card.style.top = top + 'px';
+  }
+
+  function cardHtml(p) {
+    var parts = ['<div class="title">' + esc(p.glyph || '•') + ' ' + esc(p.name) + '<em>' + (p.state === 'ok' ? Math.round(usedFraction(p) * 100) + '% used' : '') + '</em></div>'];
+    if (p.plan) parts.push('<div class="plan">' + esc(p.plan) + '</div>');
+    if (p.state !== 'ok') {
+      parts.push('<div class="note">' + esc(p.note || 'Sign in to read this provider.') + '</div>');
+    } else {
+      (p.windows || []).forEach(function (w) {
+        var used = Math.round(w.used);
+        parts.push('<div class="win"><div class="lab"><span>' + esc(w.label) + '</span><span>' + esc(resetCopy(w.resetsAt)) + '</span></div>' +
+          '<div class="track"><i style="width:' + Math.max(2, used) + '%;background:' + band(w.used) + '"></i></div>' +
+          '<div class="used">' + used + '% used</div></div>');
+      });
+    }
+    return parts.join('');
+  }
+
+  function paintCard() {
+    if (!hoverId) { card.classList.remove('on'); return; }
+    var p = providers.filter(function (x) { return x.id === hoverId; })[0];
+    var cell = cells.querySelector('[data-id="' + hoverId + '"]');
+    if (!p || !cell) { card.classList.remove('on'); return; }
+    placeCard(cell, p);
+  }
+
+  cells.addEventListener('mouseover', function (event) {
+    var cell = event.target.closest('.cell');
+    if (!cell) return;
+    hoverId = cell.dataset.id;
+    paintCard();
+  });
+  cells.addEventListener('mouseleave', function () {
+    hoverId = null;
+    paintCard();
+  });
+  cells.addEventListener('click', function (event) {
+    var cell = event.target.closest('.cell');
+    if (!cell) return;
+    var p = providers.filter(function (x) { return x.id === cell.dataset.id; })[0];
+    if (p && p.manageUrl && invoke) invoke('orbit:open-external', p.manageUrl).catch(function () {});
+  });
+
+  document.getElementById('edgeSeg').addEventListener('click', function (event) {
+    var b = event.target.closest('button[data-edge]');
+    if (!b) return;
+    prefs.edge = b.dataset.edge;
+    applyEdgeClass();
+    paintSegs();
+    savePrefs();
+    layout();
+  });
+  document.getElementById('sizeSeg').addEventListener('click', function (event) {
+    var b = event.target.closest('button[data-size]');
+    if (!b) return;
+    prefs.size = b.dataset.size;
+    paintSegs();
+    savePrefs();
+    layout();
+  });
+  document.getElementById('gear').addEventListener('click', function () {
+    sheet.classList.add('on');
+    paintSheet();
+  });
+  document.getElementById('done').addEventListener('click', function () { sheet.classList.remove('on'); });
+  sheet.addEventListener('click', function (event) {
+    if (event.target === sheet) sheet.classList.remove('on');
+    var g = event.target.closest('.opts');
+    if (g) {
+      var b = event.target.closest('button[data-value]');
+      if (b) { prefs[g.dataset.key] = b.dataset.value; paintSheet(); paintSegs(); savePrefs(); layout(); }
+    }
+    var dot = event.target.closest('[data-accent]');
+    if (dot) { prefs.accent = dot.dataset.accent; paintSheet(); savePrefs(); }
+  });
+
+  function applyEdgeClass() {
+    ['top', 'bottom', 'left', 'right'].forEach(function (edge) {
+      anchor.classList.toggle(edge, prefs.edge === edge);
+    });
+  }
+
+  function paintSegs() {
+    document.querySelectorAll('#edgeSeg button').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(prefs.edge === b.dataset.edge));
+    });
+    document.querySelectorAll('#sizeSeg button').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(prefs.size === b.dataset.size));
+    });
+  }
+
+  function paintSheet() {
+    document.querySelectorAll('.sheet .opts').forEach(function (g) {
+      var key = g.dataset.key;
+      g.querySelectorAll('button').forEach(function (b) {
+        b.setAttribute('aria-pressed', String(prefs[key] === b.dataset.value));
+      });
+    });
+    document.getElementById('dots').innerHTML = Object.keys(ACCENTS).map(function (name) {
+      return '<button type="button" class="dot" data-accent="' + name + '" title="' + name + '" aria-pressed="' + (prefs.accent === name) + '" style="background:' + ACCENTS[name] + '"></button>';
+    }).join('');
+  }
+
+  async function readProviders() {
+    if (!invoke) { providers = DEMO; layout(); return; }
+    try {
+      var snap = await invoke('notch:providers');
+      if (snap && Array.isArray(snap.providers) && snap.providers.length) {
+        providers = snap.providers;
+        updatedAt = snap.updatedAt || 0;
+      } else {
+        providers = DEMO;
+      }
+    } catch (_) {
+      providers = DEMO;
+    }
+    layout();
+  }
+
+  async function readPrefs() {
+    if (!invoke) return;
+    try {
+      var state = await invoke('notch:settings');
+      if (state && state.settings) {
+        // The widget keeps its own edge and size, so it can sit on a different
+        // edge from the floating notch; it follows the shared reset format.
+        prefs.resetFormat = state.settings.resetFormat || prefs.resetFormat;
+      }
+    } catch (_) {}
+  }
+
+  function savePrefs() {
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (_) {}
+  }
+
+  try {
+    var stored = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
+    if (stored && typeof stored === 'object') prefs = Object.assign(prefs, stored);
+  } catch (_) {}
+
+  window.addEventListener('resize', function () { paintCard(); });
+
+  applyEdgeClass();
+  paintSegs();
+  paintSheet();
+  providers = DEMO;
+  layout();
+  readPrefs().then(readProviders);
+  setInterval(readProviders, 15000);
+})();
+</script>
+</body>
+</html>

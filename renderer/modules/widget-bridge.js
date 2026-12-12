@@ -65,6 +65,9 @@ export const WIDGET_CHANNELS = Object.freeze([
   'access:remove',
   'access:policy',
   'access:status',
+  // Codenotch notch readings (read-only)
+  'notch:providers',
+  'notch:settings',
   // Vault + Orbit clipboard and links
   'vault:list',
   'vault:get',
