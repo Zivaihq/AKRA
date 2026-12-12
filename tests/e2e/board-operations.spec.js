@@ -2,6 +2,7 @@
 // E2E tests for board operations
 
 import { test, expect } from '@playwright/test';
+import { createNote, focusBoard, skipTour } from './palette-helpers.js';
 
 async function dragBy(page, locator, dx, dy) {
   const box = await locator.boundingBox();
@@ -15,102 +16,81 @@ async function dragBy(page, locator, dx, dy) {
 
 test.describe('Board Operations', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/renderer/index.html?tbport=54321');
+    await skipTour(page);
+    await page.goto('/renderer/index.html?tbport=54321', { waitUntil: 'domcontentloaded' });
     await page.waitForLoadState('domcontentloaded');
-    await page.evaluate(() => { document.body.tabIndex = -1; document.body.focus(); });
-    if (await page.locator('.tour-overlay').isVisible()) {
-      await page.keyboard.press('Escape');
-    }
+    await focusBoard(page);
   });
 
   test('should create widget via palette', async ({ page }) => {
-    await page.keyboard.press('Meta+KeyK');
-    await page.fill('.palette-input', 'new note');
-    await page.keyboard.press('Enter');
-    
-    await expect(page.locator('.obj-note')).toBeVisible({ timeout: 2000 });
+    await createNote(page);
+    await expect(page.locator('.obj-note').first()).toBeVisible({ timeout: 2000 });
   });
 
   test('should move widget', async ({ page }) => {
-    // Create a note
-    await page.keyboard.press('Meta+KeyK');
-    await page.fill('.palette-input', 'new note');
-    await page.keyboard.press('Enter');
-    
-    await page.waitForTimeout(500);
-    
-    // Get note position
+    await createNote(page);
+
     const note = page.locator('.obj-note').first();
     const initialBox = await note.boundingBox();
-    
+
     // Drag note by a fixed offset
     await dragBy(page, note, 160, 120);
-    
     await page.waitForTimeout(300);
-    
+
     const newBox = await note.boundingBox();
     expect(newBox.x).not.toBe(initialBox.x);
   });
 
   test('should undo with ⌘Z', async ({ page }) => {
-    // Create and move a note
-    await page.keyboard.press('Meta+KeyK');
-    await page.fill('.palette-input', 'new note');
-    await page.keyboard.press('Enter');
-    await page.waitForTimeout(500);
-    
+    await createNote(page);
+
     const note = page.locator('.obj-note').first();
     const initialBox = await note.boundingBox();
-    
+
     // Move it
     await dragBy(page, note, 160, 120);
     await page.waitForTimeout(300);
-    
+
     // Undo
     await page.keyboard.press('Meta+KeyZ');
     await page.waitForTimeout(300);
-    
+
     const afterUndo = await note.boundingBox();
     expect(Math.abs(afterUndo.x - initialBox.x)).toBeLessThan(10);
   });
 
   test('should redo with ⇧⌘Z', async ({ page }) => {
-    await page.keyboard.press('Meta+KeyK');
-    await page.fill('.palette-input', 'new note');
-    await page.keyboard.press('Enter');
-    await page.waitForTimeout(500);
-    
+    await createNote(page);
+
     const note = page.locator('.obj-note').first();
-    const initialBox = await note.boundingBox();
-    
+
     // Move it
     await dragBy(page, note, 160, 120);
     await page.waitForTimeout(300);
-    
+    const movedBox = await note.boundingBox();
+
     // Undo
     await page.keyboard.press('Meta+KeyZ');
     await page.waitForTimeout(300);
-    
+
     // Redo
     await page.keyboard.press('Meta+Shift+KeyZ');
     await page.waitForTimeout(300);
-    
+
     const afterRedo = await note.boundingBox();
-    expect(Math.abs(afterRedo.x - 500)).toBeLessThan(10);
+    expect(Math.abs(afterRedo.x - movedBox.x)).toBeLessThan(10);
+    expect(Math.abs(afterRedo.y - movedBox.y)).toBeLessThan(10);
   });
 
   test('should show toast on undo', async ({ page }) => {
-    await page.keyboard.press('Meta+KeyK');
-    await page.fill('.palette-input', 'new note');
-    await page.keyboard.press('Enter');
-    await page.waitForTimeout(500);
-    
+    await createNote(page);
+
     const note = page.locator('.obj-note').first();
     await dragBy(page, note, 160, 120);
     await page.waitForTimeout(300);
-    
+
     await page.keyboard.press('Meta+KeyZ');
-    
+
     await expect(page.locator('.orb-toast')).toContainText('Undid:');
   });
 });

@@ -4,16 +4,11 @@
 export function initPolish() {
   console.log('[AKRA Polish] Initializing Phase 1 features...');
 
-  // 1. Check first-run onboarding tour
-  const ONBOARDED_KEY = 'argon:onboarded:v1';
-  if (!localStorage.getItem(ONBOARDED_KEY)) {
-    // Wait a moment for board to settle
-    setTimeout(() => {
-      showOnboardingTour();
-    }, 1200);
-  }
+  // The board owns the first-run tour (one overlay, one completion key).
+  // Scheduling a second timer here reopened the tour right after the user
+  // dismissed it, so onboarding is left entirely to index.html.
 
-  // 2. Setup error boundary injection helper
+  // 1. Setup error boundary injection helper
   window.AKRA_REPORT_ERROR = (widgetId, errorMsg) => {
     const el = document.getElementById(widgetId);
     if (!el) return;

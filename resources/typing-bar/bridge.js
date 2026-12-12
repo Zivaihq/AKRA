@@ -114,6 +114,10 @@
     move: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg>',
     plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg>',
     arrange: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
+    device: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>',
+    screen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+    eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>',
+    phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>',
   };
 
   const DRAWER_CSS = `
@@ -126,9 +130,10 @@
       margin-top: 0;
       border: 1px solid rgba(255, 255, 255, 0.12);
       border-radius: 22px;
-      background: rgba(18, 18, 22, 0.72);
-      -webkit-backdrop-filter: blur(22px) saturate(150%);
-      backdrop-filter: blur(22px) saturate(150%);
+      background: rgba(20, 20, 25, 0.9);
+      -webkit-backdrop-filter: blur(26px) saturate(150%);
+      backdrop-filter: blur(26px) saturate(150%);
+      box-shadow: 0 26px 60px -32px rgba(0, 0, 0, 0.8);
       color: rgba(255, 255, 255, 0.9);
       text-align: left;
     }
@@ -208,79 +213,84 @@
     }
     .orbit-signout svg { width: 13px; height: 13px; }
     .orbit-signout:hover { color: #f4f2ea; }
+    /* Sign in keeps the drawer's dark glass language: one inset card for the
+       contact rows and a single lime action underneath. */
     .orbit-auth {
       position: relative;
-      margin: 2px 0 10px;
-      padding: 0 0 34px;
+      margin: 2px 0 12px;
+      padding: 0;
       border: 0;
       background: transparent;
     }
     .orbit-auth[hidden] { display: none !important; }
-    .orbit-auth-wrap { position: relative; width: 100%; }
+    .orbit-auth-wrap { position: relative; width: 100%; display: flex; flex-direction: column; gap: 7px; }
     .orbit-auth-card {
       position: relative;
       z-index: 1;
       width: 100%;
-      padding: 8px 10px 7px;
-      border: 1px solid rgba(0, 0, 0, 0.15);
-      border-radius: 17px;
-      background: #ffffff;
-      color: #171717;
-      box-shadow: 0 20px 44px -26px rgba(0, 0, 0, 0.75);
+      padding: 6px 9px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.045);
+      color: rgba(255, 255, 255, 0.9);
       text-align: left;
-      transition: border-color 140ms ease, box-shadow 140ms ease;
+      transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
     }
     .orbit-auth-card.has-error {
-      border-color: #f43f5e;
-      box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.18), 0 20px 44px -26px rgba(0, 0, 0, 0.75);
+      border-color: rgba(244, 63, 94, 0.6);
+      box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.14);
     }
     .orbit-auth-card:focus-within {
-      border-color: rgba(0, 0, 0, 0.3);
-      box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.06), 0 20px 44px -26px rgba(0, 0, 0, 0.75);
+      border-color: rgba(255, 255, 255, 0.26);
+      background: rgba(255, 255, 255, 0.065);
+      box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.05);
     }
-    .orbit-auth-card.has-error:focus-within { border-color: #f43f5e; box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.22); }
+    .orbit-auth-card.has-error:focus-within {
+      border-color: rgba(244, 63, 94, 0.7);
+      box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.18);
+    }
     .orbit-auth-rows { display: flex; flex-direction: column; }
     .orbit-auth-row {
       display: flex;
       align-items: center;
       gap: 6px;
       min-width: 0;
-      padding: 6px 0;
-      border-bottom: 1px solid rgba(0, 0, 0, 0.07);
+      padding: 5px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
     }
-    .orbit-auth-row:first-child { padding-top: 2px; }
-    .orbit-auth-row:last-child { padding-bottom: 2px; border-bottom: 0; }
+    .orbit-auth-row:first-child { padding-top: 1px; }
+    .orbit-auth-row:last-child { padding-bottom: 1px; border-bottom: 0; }
     .orbit-auth-channel,
     .orbit-auth-cc {
       flex: 0 0 auto;
-      height: 22px;
-      padding: 0 16px 0 7px;
-      border: 1px solid rgba(0, 0, 0, 0.1);
+      height: 23px;
+      padding: 0 17px 0 8px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
       border-radius: 999px;
-      background-color: rgba(0, 0, 0, 0.05);
-      color: #171717;
+      background-color: rgba(255, 255, 255, 0.08);
+      color: rgba(255, 255, 255, 0.88);
       font: inherit;
       font-size: 10.5px;
       font-weight: 600;
       appearance: none;
       cursor: pointer;
       outline: none;
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23000000'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E");
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23ffffff'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E");
       background-repeat: no-repeat;
       background-position: right 5px center;
       background-size: 8px;
     }
-    .orbit-auth-channel:hover, .orbit-auth-cc:hover { background-color: rgba(0, 0, 0, 0.09); }
-    .orbit-auth-cc { padding-right: 15px; background-position: right 4px center; background-size: 7px; }
+    .orbit-auth-channel:hover, .orbit-auth-cc:hover { background-color: rgba(255, 255, 255, 0.13); }
+    .orbit-auth-cc { padding-right: 16px; background-position: right 4px center; background-size: 7px; }
     .orbit-auth-social {
       flex: 0 0 auto;
       display: flex;
       align-items: center;
       gap: 1px;
       padding: 1px;
-      border: 1px solid rgba(0, 0, 0, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.12);
       border-radius: 999px;
-      background: rgba(0, 0, 0, 0.05);
+      background: rgba(255, 255, 255, 0.08);
     }
     .orbit-auth-social button {
       display: grid;
@@ -291,12 +301,12 @@
       border: 0;
       border-radius: 50%;
       background: transparent;
-      color: rgba(0, 0, 0, 0.4);
+      color: rgba(255, 255, 255, 0.5);
       cursor: pointer;
       transition: background 120ms ease, color 120ms ease;
     }
-    .orbit-auth-social button:hover { color: rgba(0, 0, 0, 0.7); }
-    .orbit-auth-social button.on { background: rgba(0, 0, 0, 0.2); color: #000; }
+    .orbit-auth-social button:hover { color: #fff; }
+    .orbit-auth-social button.on { background: rgba(217, 255, 106, 0.9); color: #16180f; }
     .orbit-auth-social svg { width: 10px; height: 10px; }
     .orbit-auth-input {
       flex: 1;
@@ -304,12 +314,12 @@
       padding: 2px 3px;
       border: 0;
       background: transparent;
-      color: #171717;
+      color: #fff;
       font: inherit;
       font-size: 12px;
       outline: none;
     }
-    .orbit-auth-input::placeholder { color: rgba(0, 0, 0, 0.4); }
+    .orbit-auth-input::placeholder { color: rgba(255, 255, 255, 0.38); }
     .orbit-auth-add {
       flex: 0 0 auto;
       display: inline-flex;
@@ -317,17 +327,17 @@
       gap: 3px;
       height: 21px;
       padding: 0 7px;
-      border: 1px solid rgba(0, 0, 0, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.12);
       border-radius: 999px;
-      background: rgba(0, 0, 0, 0.04);
-      color: #525252;
+      background: rgba(255, 255, 255, 0.06);
+      color: rgba(255, 255, 255, 0.62);
       font: inherit;
       font-size: 10px;
       font-weight: 600;
       white-space: nowrap;
       cursor: pointer;
     }
-    .orbit-auth-add:hover { background: rgba(0, 0, 0, 0.09); color: #0a0a0a; }
+    .orbit-auth-add:hover { background: rgba(255, 255, 255, 0.13); color: #fff; }
     .orbit-auth-add svg { width: 9px; height: 9px; }
     .orbit-auth-remove {
       flex: 0 0 auto;
@@ -339,10 +349,10 @@
       border: 0;
       border-radius: 50%;
       background: transparent;
-      color: #a3a3a3;
+      color: rgba(255, 255, 255, 0.42);
       cursor: pointer;
     }
-    .orbit-auth-remove:hover { background: rgba(0, 0, 0, 0.05); color: #171717; }
+    .orbit-auth-remove:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
     .orbit-auth-remove svg { width: 10px; height: 10px; }
     .orbit-auth-error {
       display: none;
@@ -350,65 +360,41 @@
       padding: 0 0 2px;
       font-size: 10.5px;
       line-height: 1.35;
-      color: #e11d48;
+      color: #ff8d85;
     }
     .orbit-auth-error.on { display: block; }
     .orbit-auth-notch {
-      position: absolute;
-      top: 100%;
-      right: 26px;
-      z-index: 2;
+      position: static;
       display: flex;
       align-items: center;
-      justify-content: center;
-      padding: 3px 7px 8px;
-      border: 1px solid rgba(0, 0, 0, 0.15);
-      border-top: 0;
-      border-radius: 0 0 18px 18px;
-      background: #ffffff;
-      transform: translateY(-1px);
+      justify-content: flex-end;
+      padding: 0 2px;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      transform: none;
     }
-    .orbit-auth-notch.has-error { border-color: #f43f5e; }
-    .orbit-auth-notch::before {
-      content: "";
-      position: absolute;
-      top: -2px;
-      left: 5px;
-      right: 5px;
-      height: 3px;
-      background: #ffffff;
-      pointer-events: none;
-    }
-    .orbit-auth-notch-curve {
-      position: absolute;
-      top: 0;
-      width: 13px;
-      height: 13px;
-      overflow: visible;
-      pointer-events: none;
-    }
-    .orbit-auth-notch-curve.left { right: 100%; }
-    .orbit-auth-notch-curve.right { left: 100%; }
-    .orbit-auth-notch-curve path.fill { fill: #ffffff; }
-    .orbit-auth-notch-curve path.line { fill: none; stroke: rgba(0, 0, 0, 0.15); stroke-width: 1; }
-    .orbit-auth-notch.has-error .orbit-auth-notch-curve path.line { stroke: #f43f5e; }
+    .orbit-auth-notch.has-error { border-color: transparent; }
+    .orbit-auth-notch::before { display: none; }
+    .orbit-auth-notch-curve { display: none; }
     .orbit-auth-continue {
       position: relative;
       z-index: 1;
-      height: 24px;
-      padding: 0 15px;
+      height: 27px;
+      padding: 0 16px;
       border: 0;
       border-radius: 999px;
-      background: #0a0a0a;
-      color: #ffffff;
+      background: #d9ff6a;
+      color: #16180f;
       font: inherit;
       font-size: 10.5px;
-      font-weight: 600;
+      font-weight: 750;
+      letter-spacing: 0.01em;
       white-space: nowrap;
       cursor: pointer;
       transition: background 140ms ease, transform 140ms ease;
     }
-    .orbit-auth-continue:hover { background: #262626; }
+    .orbit-auth-continue:hover { background: #e4ff8d; }
     .orbit-auth-continue:active { transform: scale(0.98); }
     .orbit-auth-continue:disabled { opacity: 0.55; cursor: default; }
     .orbit-auth-cancel {
@@ -619,6 +605,7 @@
       user-select: none;
       -webkit-user-drag: none;
     }
+    .orbit-mapwrap img[hidden] { display: none !important; }
     .orbit-mapwrap img.dragging { cursor: grabbing; }
     .orbit-mapempty {
       position: absolute;
@@ -714,6 +701,9 @@
     }
     .orbit-act.wide { grid-column: 1 / -1; }
     .orbit-act svg { width: 13px; height: 13px; flex: 0 0 auto; }
+    .orbit-act-ico { display: inline-flex; align-items: center; }
+    .orbit-act-ico svg { width: 13px; height: 13px; }
+    .orbit-devices-menu button svg { width: 13px; height: 13px; flex: 0 0 auto; }
     .orbit-act:hover { background: rgba(255, 255, 255, 0.15); color: #fff; }
     .orbit-act:active { transform: scale(0.98); }
     .orbit-act.on {
@@ -963,16 +953,42 @@
     .orbit-palette-launch:hover { background: rgba(255, 255, 255, 0.11); color: rgba(255, 255, 255, 0.8); }
     .orbit-palette-launch svg { width: 14px; height: 14px; flex: 0 0 auto; }
     .orbit-palette-launch > span:first-of-type { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .orbit-palette { margin: 0 0 10px; }
+    .orbit-palette { margin: 0; }
     .orbit-palette[hidden] { display: none !important; }
+    /* While the palette is open the drawer is a search surface only. The
+       account, board controls and settings step aside, so no result row is
+       cut in half and nothing crowds the search field. */
+    .orbit-drawer.orbit-palette-open {
+      padding-top: 0;
+      background: rgba(22, 22, 27, 0.94);
+    }
+    /* Long result lists scroll inside the drawer. The fade says "more below"
+       so the last visible row never looks chopped off. */
+    .orbit-drawer.orbit-palette-open.orbit-palette-scroll {
+      -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 30px), transparent);
+      mask-image: linear-gradient(to bottom, #000 calc(100% - 30px), transparent);
+    }
+    .orbit-drawer.orbit-palette-open > .orbit-account,
+    .orbit-drawer.orbit-palette-open > .orbit-auth,
+    .orbit-drawer.orbit-palette-open > .orbit-access,
+    .orbit-drawer.orbit-palette-open > .orbit-head,
+    .orbit-drawer.orbit-palette-open > .orbit-grid,
+    .orbit-drawer.orbit-palette-open > .orbit-update,
+    .orbit-drawer.orbit-palette-open > .orbit-settings { display: none !important; }
     .orbit-palette-bar {
+      position: sticky;
+      top: 0;
+      z-index: 3;
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 9px 11px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      border-radius: 13px;
-      background: rgba(255, 255, 255, 0.08);
+      margin: 0 -14px 8px;
+      padding: 12px 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 22px 22px 0 0;
+      background: rgba(24, 24, 29, 0.98);
+      -webkit-backdrop-filter: blur(18px);
+      backdrop-filter: blur(18px);
     }
     .orbit-palette-bar > svg { width: 14px; height: 14px; flex: 0 0 auto; opacity: 0.6; }
     .orbit-palette-input {
@@ -996,12 +1012,8 @@
       font-weight: 650;
     }
     .orbit-palette-list {
-      max-height: 236px;
-      overflow-y: auto;
-      overscroll-behavior: contain;
-      margin-top: 6px;
-      scrollbar-width: thin;
-      scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+      margin-top: 2px;
+      padding-bottom: 2px;
     }
     .orbit-palette-group {
       padding: 7px 8px 3px;
@@ -1036,6 +1048,28 @@
     .orbit-palette-item .kbd { flex: 0 0 auto; font-size: 9.5px; color: rgba(255, 255, 255, 0.42); }
     .orbit-palette-item.on .kbd { color: rgba(24, 24, 27, 0.55); }
     .orbit-palette-empty { padding: 12px 9px; font-size: 11px; color: rgba(255, 255, 255, 0.45); }
+    .orbit-palette-foot {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 8px;
+      padding: 8px 9px 2px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 9.5px;
+      color: rgba(255, 255, 255, 0.38);
+    }
+    .orbit-palette-foot b {
+      display: inline-block;
+      min-width: 15px;
+      margin-right: 3px;
+      padding: 1px 4px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 4px;
+      color: rgba(255, 255, 255, 0.6);
+      font-size: 9px;
+      font-weight: 650;
+      text-align: center;
+    }
 
     @media (max-width: 620px) {
       .orbit-grid { flex-direction: column; }
@@ -1088,6 +1122,7 @@
       if (drawer.style.overflowY) drawer.style.overflowY = '';
       if (drawer.style.overscrollBehavior) drawer.style.overscrollBehavior = '';
     }
+    updatePaletteScroll();
   }
 
   const ACTIONS_CSS = `
@@ -1415,6 +1450,14 @@
     list.innerHTML = html;
     const active = list.querySelector('.orbit-palette-item.on');
     if (active) active.scrollIntoView({ block: 'nearest' });
+    updatePaletteScroll();
+  }
+
+  function updatePaletteScroll() {
+    const wrap = document.getElementById('orbitDrawer');
+    if (!wrap) return;
+    const scrolls = wrap.classList.contains('orbit-palette-open') && wrap.scrollHeight > wrap.clientHeight + 4;
+    wrap.classList.toggle('orbit-palette-scroll', scrolls);
   }
 
   function paletteSelect(index) {
@@ -1450,6 +1493,11 @@
     palette.query = '';
     palette.index = 0;
     el.hidden = false;
+    const wrap = document.getElementById('orbitDrawer');
+    if (wrap) {
+      wrap.classList.add('orbit-palette-open');
+      wrap.scrollTop = 0;
+    }
     const input = document.getElementById('orbitPaletteInput');
     if (input) {
       input.value = '';
@@ -1457,6 +1505,7 @@
     }
     post({ type: 'tb-palette-search', query: '' });
     normalizeDrawer();
+    updatePaletteScroll();
   }
 
   function closePalette() {
@@ -1466,6 +1515,11 @@
     palette.open = false;
     const el = document.getElementById('orbitPalette');
     if (el) el.hidden = true;
+    const wrap = document.getElementById('orbitDrawer');
+    if (wrap) {
+      wrap.classList.remove('orbit-palette-open');
+      wrap.classList.remove('orbit-palette-scroll');
+    }
     const input = document.getElementById('orbitPaletteInput');
     if (input && document.activeElement === input) input.blur();
     normalizeDrawer();
@@ -1553,6 +1607,11 @@
             <span class="orbit-palette-kbd">esc</span>
           </div>
           <div class="orbit-palette-list" id="orbitPaletteList" role="listbox" aria-label="Command palette results"></div>
+          <div class="orbit-palette-foot">
+            <span><b>↑</b><b>↓</b> move</span>
+            <span><b>↵</b> run</span>
+            <span><b>esc</b> close</span>
+          </div>
         </div>
         <button type="button" class="orbit-palette-launch" id="orbitPaletteOpen" title="Search widgets, notes and commands">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
@@ -1613,7 +1672,7 @@
         <div class="orbit-grid">
           <div class="orbit-viewer">
             <div class="orbit-mapwrap" id="orbitMapWrap">
-              <img id="orbitMap" alt="Board map" draggable="false" />
+              <img id="orbitMap" alt="Board map" draggable="false" hidden />
               <div class="orbit-mapempty" id="orbitMapEmpty">No objects yet</div>
             </div>
             <div class="orbit-nav">
@@ -1633,15 +1692,15 @@
             </div>
             <div class="orbit-devices" id="orbitDevices">
               <button type="button" class="orbit-act wide orbit-devices-toggle" id="orbitDevicesToggle" aria-expanded="false" aria-controls="orbitDevicesMenu" title="Open device options">
-                📱<span>Virtual devices</span>
+                <span class="orbit-act-ico">${ICONS.device}</span><span>Virtual devices</span>
                 <svg class="orbit-devices-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
               </button>
               <div class="orbit-devices-menu" id="orbitDevicesMenu" hidden role="menu">
-                <button type="button" role="menuitem" data-o="virtual-devices" title="Open Virtual devices simulators">🖥<span>Virtual devices</span></button>
-                <button type="button" role="menuitem" data-o="live-screen" title="Start the live screen and grant screen access">👁<span>Live screen</span></button>
-                <button type="button" role="menuitem" data-sim="duorex" title="Start the iPhone Duo simulator">📱<span>iPhone Duo</span></button>
-                <button type="button" role="menuitem" data-sim="terminal-phone" title="Start the iPhone simulator">📲<span>iPhone</span></button>
-                <button type="button" role="menuitem" data-sim="terminal-mac" title="Start the macOS VM">🖥<span>macOS VM</span></button>
+                <button type="button" role="menuitem" data-o="virtual-devices" title="Open Virtual devices simulators">${ICONS.screen}<span>Virtual devices</span></button>
+                <button type="button" role="menuitem" data-o="live-screen" title="Start the live screen and grant screen access">${ICONS.eye}<span>Live screen</span></button>
+                <button type="button" role="menuitem" data-sim="duorex" title="Start the iPhone Duo simulator">${ICONS.phone}<span>iPhone Duo</span></button>
+                <button type="button" role="menuitem" data-sim="terminal-phone" title="Start the iPhone simulator">${ICONS.phone}<span>iPhone</span></button>
+                <button type="button" role="menuitem" data-sim="terminal-mac" title="Start the macOS VM">${ICONS.screen}<span>macOS VM</span></button>
               </div>
             </div>
           </div>
@@ -1920,6 +1979,7 @@
         img.addEventListener('pointerup', endMap);
         img.addEventListener('pointercancel', endMap);
         img.addEventListener('error', () => {
+          img.hidden = true;
           img.style.display = 'none';
           img.removeAttribute('src');
           mapSrc = STATE.map;
@@ -2649,9 +2709,11 @@
           mapSrc = STATE.map;
           map.src = STATE.map;
         }
+        map.hidden = false;
         map.style.display = '';
         if (empty) empty.style.display = 'none';
       } else {
+        map.hidden = true;
         map.style.display = 'none';
         if (empty) empty.style.display = '';
       }

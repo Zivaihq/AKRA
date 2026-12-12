@@ -41,3 +41,7 @@ preload.bundle.js
 
 # Generated build stamp (npm run build:info)
 build-info.json
+
+# Playwright output
+test-results/
+playwright-report/

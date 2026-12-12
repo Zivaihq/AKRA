@@ -297,8 +297,10 @@ export function saveCurrentBoardState() {
   // Save frames
   if (ctx.frames?.getFrames) {
     board.frames = {};
-    for (const frame of ctx.frames.getFrames()) {
-      board.frames[frame.id] = { ...frame };
+    const liveFrames = ctx.frames.getFrames();
+    const frameList = Array.isArray(liveFrames) ? liveFrames : Object.values(liveFrames || {});
+    for (const frame of frameList) {
+      if (frame && frame.id) board.frames[frame.id] = { ...frame };
     }
   }
   // Save camera

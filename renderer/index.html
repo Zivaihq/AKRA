@@ -4,6 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
 <title>AKRA</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0d0a'/%3E%3Cpath d='M9 24 16 8l7 16h-3.6l-1.2-3H13.8l-1.2 3H9z' fill='%23c8ff3d'/%3E%3C/svg%3E" />
 <script>
 /* Global visibility guard for timers.
    Chromium throttles requestAnimationFrame in a hidden window but keeps running
@@ -607,7 +608,9 @@
     pointer-events: none;
     opacity: 0;
     visibility: hidden;
-    transition: opacity 200ms ease, visibility 200ms ease;
+    /* Visibility flips instantly so a dismissal is immediate even if the
+       opacity fade is interrupted; only the fade is animated. */
+    transition: opacity 200ms ease;
   }
   .tour-overlay.active { opacity: 1; visibility: visible; }
   .tour-backdrop {
@@ -4040,6 +4043,10 @@
       console.error('Export failed:', error);
     }
   }
+
+  // The drawer palette lives in another module scope, so expose the export
+  // entry point explicitly instead of relying on lexical scope.
+  window.AKRA_EXPORT_BOARD = exportBoard;
 
   function handlePaletteAction(action) {
     const { dispatch, ActionType } = window.actionsModule || {};
@@ -9762,6 +9769,7 @@
     { id: 'lock-view', label: 'Lock View', icon: 'check', keywords: 'lock pan zoom move', run: () => window.AKRA?.toggleLayoutLock?.() },
     { id: 'undo', label: 'Undo', icon: 'bolt', keywords: 'back undo history', run: () => { const inverse = window.actionsModule?.actionStack?.undo?.(); if (inverse) window.AKRA_APPLY_HISTORY?.(inverse); } },
     { id: 'redo', label: 'Redo', icon: 'bolt', keywords: 'forward redo history', run: () => { const replayed = window.actionsModule?.actionStack?.redo?.(); if (replayed) window.AKRA_APPLY_HISTORY?.(replayed); } },
+    { id: 'export-board', label: 'Export Board', icon: 'download', keywords: 'export save download json akra', run: () => window.AKRA_EXPORT_BOARD?.() },
     { id: 'save-bookmark', label: 'Save Camera Bookmark', icon: 'bookmark', keywords: 'camera bookmark save view', run: () => window.cameraBookmarksModule?.saveCameraBookmark() },
   ];
   const paletteItemsById = new Map();
