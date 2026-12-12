@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notch settings</title>
+<style>
+  :root { --bg:#f6f6f7; --panel:#fff; --line:rgba(24,24,27,.09); --text:#18181b; --muted:#71717a; --accent:#18181b; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+    font:13px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif; }
+  .wrap { max-width: 560px; margin: 0 auto; padding: 22px 22px 30px; }
+  h1 { font-size: 18px; margin: 0 0 3px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); font-size: 12px; margin: 0 0 18px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 10px; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
+  .row + .row { border-top: 1px solid var(--line); }
+  .row .grow { flex: 1; min-width: 0; }
+  .row b { display: block; font-size: 13px; }
+  .row span { display: block; color: var(--muted); font-size: 11.5px; }
+  .pill { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(24,24,27,.07); color: var(--muted); }
+  .pill.ok { background: rgba(21,128,61,.1); color: #15803d; }
+  .pill.bad { background: rgba(185,28,28,.1); color: #b91c1c; }
+  .pill.warn { background: rgba(161,98,7,.12); color: #a16207; }
+  input[type=checkbox] { width: 15px; height: 15px; }
+  button { font: inherit; height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; font-weight: 600; }
+  button:hover { background: rgba(24,24,27,.04); }
+  button.dark { background: var(--accent); color: #fff; border-color: transparent; }
+  button.dark:hover { background: #000; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .status { font-size: 11.5px; color: var(--muted); margin-top: 10px; min-height: 16px; }
+  .error { color: #b91c1c; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Notch</h1>
+  <p class="sub">Usage rings and task list at the top of the screen.</p>
+
+  <div class="card">
+    <h2>Notch</h2>
+    <div class="row">
+      <input type="checkbox" id="visible">
+      <div class="grow"><b>Show the notch</b><span>It stays above other windows on every Space.</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Providers</h2>
+    <div id="providers"></div>
+    <div class="status" id="providerStatus"></div>
+  </div>
+
+  <div class="card">
+    <h2>Actions</h2>
+    <div class="actions">
+      <button type="button" id="refresh" class="dark">Refresh now</button>
+      <button type="button" id="hide">Hide for 1 hour</button>
+      <button type="button" id="quit">Quit AKRA</button>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+</div>
+<script>
+  const invoke = (channel, ...args) => window.electronAPI.invoke(channel, ...args);
+  const $ = (id) => document.getElementById(id);
+  let snapshot = { providers: [], updatedAt: 0 };
+  let settings = { enabled: ['claude', 'codex'], visible: true };
+
+  const esc = (v) => String(v || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function providerRow(provider) {
+    const enabled = settings.enabled.includes(provider.id);
+    const top = Array.isArray(provider.windows) && provider.windows.length
+      ? Math.round(Math.max(...provider.windows.map((w) => w.used))) : null;
+    const kind = provider.state === 'ok' ? 'ok' : provider.state === 'needs-auth' ? 'warn' : 'bad';
+    const text = provider.state === 'ok' && top !== null ? top + '% used' : (provider.note || provider.state || 'No reading');
+    return '<label class="row">' +
+      '<input type="checkbox" data-id="' + esc(provider.id) + '"' + (enabled ? ' checked' : '') + '>' +
+      '<div class="grow"><b>' + esc(provider.name) + '</b><span>' + esc(text) + (provider.plan ? ' · ' + esc(provider.plan) : '') + '</span></div>' +
+      '<span class="pill ' + kind + '">' + esc(provider.state || 'idle') + '</span>' +
+      '</label>';
+  }
+
+  function render() {
+    $('visible').checked = settings.visible !== false;
+    const providers = snapshot.providers || [];
+    $('providers').innerHTML = providers.length
+      ? providers.map(providerRow).join('')
+      : '<div class="row"><span>No provider to read yet. Sign in to Claude Code or Codex on this Mac.</span></div>';
+    const when = snapshot.updatedAt ? new Date(snapshot.updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'not yet';
+    $('providerStatus').textContent = 'Last read: ' + when + '. A read happens every minute.';
+  }
+
+  async function load() {
+    const state = await invoke('notch:settings');
+    if (state && state.ok) {
+      settings = state.settings || settings;
+      snapshot = { providers: state.providers || [], updatedAt: state.updatedAt || 0 };
+    }
+    render();
+  }
+
+  $('providers').addEventListener('change', async (event) => {
+    const box = event.target.closest('input[data-id]');
+    if (!box) return;
+    const enabled = new Set(settings.enabled);
+    if (box.checked) enabled.add(box.dataset.id); else enabled.delete(box.dataset.id);
+    const order = ['claude', 'codex'].filter((id) => enabled.has(id));
+    settings.enabled = order;
+    try {
+      await invoke('notch:settings-set', { enabled: order });
+      $('status').textContent = 'Saved.';
+      setTimeout(load, 600);
+    } catch (error) {
+      $('status').textContent = String(error && error.message || error);
+      $('status').className = 'status error';
+    }
+  });
+
+  $('visible').addEventListener('change', async () => {
+    const visible = $('visible').checked;
+    settings.visible = visible;
+    await invoke('notch:settings-set', { visible });
+    $('status').textContent = visible ? 'The notch is on.' : 'The notch is off.';
+  });
+
+  $('refresh').addEventListener('click', async () => {
+    $('status').textContent = 'Reading providers…';
+    $('status').className = 'status';
+    const snap = await invoke('notch:refresh');
+    snapshot = snap || snapshot;
+    $('status').textContent = 'Reading done.';
+    await load();
+  });
+
+  $('hide').addEventListener('click', async () => {
+    await invoke('notch:hide');
+    $('status').textContent = 'The notch is hidden for one hour.';
+  });
+
+  $('quit').addEventListener('click', () => { invoke('notch:quit').catch(() => {}); });
+
+  load();
+  setInterval(load, 20000);
+</script>
+</body>
+</html>

@@ -75,6 +75,7 @@ loadEnvFile();
 const { supabaseService, syncEngine } = require('./services/supabase');
 const { vaultService } = require('./services/vault');
 const { processManager } = require('./services/process-manager');
+const notchProviders = require('./services/notch-providers');
 const { startMcpServer } = require('./mcp-server');
 
 const isDev = process.env.NODE_ENV === 'development';
@@ -114,7 +115,9 @@ const assetsDir = path.join(__dirname, 'assets');
 let mainWindow = null;
 let notchWindow = null;
 let notchTasks = [];
-let notchSize = { w: 300, h: 34 };
+let notchSize = { w: 300, h: 46 };
+let notchSettingsWindow = null;
+let notchHideTimer = null;
 let updateTimer = null;
 let isQuitting = false;
 let tbServer = null;
@@ -738,19 +741,47 @@ function createTray() {
   tray = new Tray(trayIcon);
   console.log('[tray] menu bar icon ready', JSON.stringify(tray.getBounds()));
   tray.setToolTip('AKRA');
-  
-  const contextMenu = Menu.buildFromTemplate([
+  tray.setContextMenu(buildTrayMenu());
+  tray.on('double-click', summonWindow);
+  return tray;
+}
+
+function readingLabel(provider) {
+  const windows = Array.isArray(provider && provider.windows) ? provider.windows : [];
+  if (provider && provider.state === 'ok' && windows.length) {
+    const top = windows.reduce((a, b) => (a.used >= b.used ? a : b));
+    return provider.name + ' · ' + Math.round(top.used) + '%';
+  }
+  if (provider && provider.state === 'needs-auth') return provider.name + ' · sign in';
+  if (provider && provider.state === 'error') return provider.name + ' · error';
+  return provider && provider.name ? provider.name + ' · no reading' : 'Usage';
+}
+
+function buildTrayMenu() {
+  const snap = notchProviders.snapshot();
+  const readings = (snap.providers || []).map((provider) => ({
+    label: readingLabel(provider),
+    click: () => { if (provider.manageUrl) shell.openExternal(provider.manageUrl); },
+  }));
+  return Menu.buildFromTemplate([
+    ...readings,
+    ...(readings.length ? [{ type: 'separator' }] : []),
     { label: 'Summon AKRA', click: () => summonWindow() },
+    { label: 'Notch settings…', click: () => openNotchSettings() },
+    { label: 'Refresh usage now', click: () => { notchProviders.refresh(true).catch(() => {}); } },
     { type: 'separator' },
     { label: 'New Board', click: () => mainWindow?.webContents.send('menu:new-board') },
     { label: 'Mute Sounds', type: 'checkbox', checked: false, click: () => mainWindow?.webContents.send('menu:toggle-mute') },
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() },
   ]);
-  
-  tray.setContextMenu(contextMenu);
-  tray.on('double-click', summonWindow);
-  return tray;
+}
+
+function updateTrayMenu() {
+  if (!tray) return;
+  try { tray.setContextMenu(buildTrayMenu()); } catch (_) {}
+  const parts = (notchProviders.snapshot().providers || []).map(readingLabel);
+  try { tray.setToolTip(parts.length ? 'AKRA · ' + parts.join(' · ') : 'AKRA'); } catch (_) {}
 }
 
 function summonWindow() {
@@ -773,7 +804,7 @@ function notchBounds(w, h) {
   const display = screen.getPrimaryDisplay();
   const b = display.bounds;
   const width = Math.max(240, Math.min(560, Math.round(Number(w) || 300)));
-  const height = Math.max(32, Math.min(420, Math.round(Number(h) || 34)));
+  const height = Math.max(32, Math.min(640, Math.round(Number(h) || 46)));
   return {
     x: Math.round(b.x + (b.width - width) / 2),
     y: Math.round(b.y),
@@ -828,7 +859,7 @@ ipcMain.handle('notch:update', async (_event, tasks) => {
 });
 
 ipcMain.handle('notch:resize', async (_event, size = {}) => {
-  notchSize = { w: Number(size.w) || 300, h: Number(size.h) || 34 };
+  notchSize = { w: Number(size.w) || 300, h: Number(size.h) || 46 };
   if (notchWindow && !notchWindow.isDestroyed()) {
     notchWindow.setBounds(notchBounds(notchSize.w, notchSize.h), false);
   }
@@ -847,6 +878,85 @@ ipcMain.handle('notch:focus-widget', async (_event, widgetId) => {
   }
   return { ok: true };
 });
+
+ipcMain.handle('notch:providers', async (_event, force) => notchProviders.refresh(!!force));
+
+ipcMain.handle('notch:refresh', async () => notchProviders.refresh(true));
+
+ipcMain.handle('notch:settings', async () => {
+  const settings = notchProviders.loadSettings();
+  const snap = notchProviders.snapshot();
+  return { ok: true, settings, providers: snap.providers, updatedAt: snap.updatedAt };
+});
+
+ipcMain.handle('notch:settings-set', async (_event, patch = {}) => {
+  const before = notchProviders.loadSettings();
+  const settings = notchProviders.saveSettings(patch || {});
+  if (settings.visible === false) hideNotchFor(12 * 60 * 60 * 1000);
+  else if (before.visible === false) showNotch();
+  if (Array.isArray(patch && patch.enabled)) {
+    notchProviders.refresh(true).catch(() => {});
+  }
+  updateTrayMenu();
+  return { ok: true, settings };
+});
+
+ipcMain.handle('notch:open-settings', async () => {
+  openNotchSettings();
+  return { ok: true };
+});
+
+ipcMain.handle('notch:hide', async () => {
+  hideNotchFor(60 * 60 * 1000);
+  return { ok: true };
+});
+
+ipcMain.handle('notch:quit', async () => {
+  app.quit();
+  return { ok: true };
+});
+
+function openNotchSettings() {
+  if (notchSettingsWindow && !notchSettingsWindow.isDestroyed()) {
+    notchSettingsWindow.show();
+    notchSettingsWindow.focus();
+    return;
+  }
+  if (!tbPort) return;
+  notchSettingsWindow = new BrowserWindow({
+    width: 580,
+    height: 660,
+    minWidth: 480,
+    minHeight: 520,
+    title: 'Notch settings',
+    backgroundColor: '#f6f6f7',
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.bundle.js'),
+      contextIsolation: true,
+      sandbox: true,
+    },
+  });
+  notchSettingsWindow.loadURL(`http://127.0.0.1:${tbPort}/renderer/notch-settings.html`);
+  notchSettingsWindow.once('ready-to-show', () => {
+    if (notchSettingsWindow && !notchSettingsWindow.isDestroyed()) notchSettingsWindow.show();
+  });
+  notchSettingsWindow.on('closed', () => { notchSettingsWindow = null; });
+}
+
+function showNotch() {
+  if (notchWindow && !notchWindow.isDestroyed()) notchWindow.showInactive();
+  notchProviders.saveSettings({ visible: true });
+  updateTrayMenu();
+}
+
+function hideNotchFor(ms) {
+  if (notchWindow && !notchWindow.isDestroyed()) notchWindow.hide();
+  notchProviders.saveSettings({ visible: false });
+  clearTimeout(notchHideTimer);
+  notchHideTimer = setTimeout(() => showNotch(), ms);
+  if (notchHideTimer && typeof notchHideTimer.unref === 'function') notchHideTimer.unref();
+}
 
 // ============================================================
 // APP LIFECYCLE
@@ -3031,6 +3141,12 @@ app.whenReady().then(async () => {
   createTray();
   createIntroWindows();
 
+  // Notch readings, like Codenotch: the providers already signed in on this Mac.
+  notchProviders.setSettingsFile(path.join(app.getPath('userData'), 'notch-settings.json'));
+  notchProviders.start(() => updateTrayMenu());
+  updateTrayMenu();
+  if (notchProviders.loadSettings().visible === false) hideNotchFor(12 * 60 * 60 * 1000);
+
   // Updates: clean up any half-finished swap, then watch GitHub on launch and
   // every five minutes. The typing bar also asks once a minute.
   cleanStaleUpdateArtifacts();
@@ -3104,6 +3220,12 @@ app.on('before-quit', () => {
 
 app.on('will-quit', () => {
   try { stopRakazo(); } catch (_) {}
+  try { notchProviders.stop(); } catch (_) {}
+  clearTimeout(notchHideTimer);
+  if (notchSettingsWindow && !notchSettingsWindow.isDestroyed()) {
+    try { notchSettingsWindow.destroy(); } catch (_) {}
+    notchSettingsWindow = null;
+  }
   if (updateTimer) clearInterval(updateTimer);
   try { processManager.shutdown(); } catch (_) {}
   globalShortcut.unregisterAll();
