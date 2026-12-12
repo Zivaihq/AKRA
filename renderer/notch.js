@@ -35,6 +35,14 @@
   const taskTotal = document.getElementById('nTaskTotal');
   const foot = document.getElementById('nFoot');
   const gear = document.getElementById('nGear');
+  const panel = document.getElementById('nPanel');
+
+  const EDGES = [['top', 'Top'], ['bottom', 'Bottom'], ['left', 'Left'], ['right', 'Right']];
+  const SIZES = [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']];
+  const VISIBILITY = [['always', 'Always'], ['hover', 'On hover'], ['hidden', 'Hidden']];
+  const RESETS = [['remaining', 'Remaining'], ['date', 'Reset date']];
+  let panelOpen = false;
+  let panelBuilt = false;
 
   let providers = [];
   let updatedAt = 0;
@@ -141,6 +149,7 @@
   }
 
   function shouldExpand() {
+    if (panelOpen) return true;
     if (prefs.visibility === 'always') return true;
     if (prefs.visibility === 'hidden') return false;
     return hovering || prefs.keepOpen === true;
@@ -149,6 +158,9 @@
   function render() {
     expanded = shouldExpand();
     notch.classList.toggle('expanded', expanded);
+
+    notch.classList.toggle('settings-open', panelOpen);
+    if (panelOpen && panelBuilt) syncPanel();
 
     providersRow.innerHTML = providers.map(providerCell).join('');
     noProviders.style.display = providers.length ? 'none' : '';
@@ -174,13 +186,88 @@
       (errors ? ' · ' + errors + ' failed' : '') + (more ? ' · +' + more + ' more' : '');
   }
 
+  function seg(key, items) {
+    return '<div class="s-seg" data-key="' + key + '">' + items.map(([value, label]) =>
+      '<button type="button" data-value="' + value + '" aria-pressed="' + String(prefs[key] === value) + '">' + esc(label) + '</button>'
+    ).join('') + '</div>';
+  }
+
+  function buildPanel() {
+    panel.innerHTML =
+      '<div class="s-head"><b>Notch settings</b><button class="s-back" type="button" data-act="back">Done</button></div>' +
+      '<div class="s-block"><div class="s-lab">Screen edge</div>' + seg('edge', EDGES) + '</div>' +
+      '<div class="s-block"><div class="s-lab">Size</div>' + seg('size', SIZES) + '</div>' +
+      '<div class="s-block"><div class="s-lab">At rest</div>' + seg('visibility', VISIBILITY) + '</div>' +
+      '<div class="s-block"><div class="s-lab">Reset time</div>' + seg('resetFormat', RESETS) + '</div>' +
+      '<div class="s-block"><div class="s-lab">Accent</div><div class="s-dots">' +
+        Object.keys(ACCENTS).map((name) =>
+          '<button class="s-dot" type="button" data-accent="' + name + '" title="' + name + '" aria-pressed="' + String(prefs.accent === name) + '" style="background:' + ACCENTS[name] + '"></button>'
+        ).join('') + '</div></div>' +
+      '<div class="s-block"><div class="s-acts">' +
+        '<button type="button" data-act="recentre">Recentre</button>' +
+        '<button type="button" data-act="refresh">Refresh</button>' +
+        '<button type="button" class="dark" data-act="quit">Quit</button>' +
+      '</div><div class="s-note">Option-drag the notch to slide it along its edge. A limit at 80% or 100% sends one notification.</div></div>';
+    panelBuilt = true;
+  }
+
+  function syncPanel() {
+    panel.querySelectorAll('.s-seg').forEach((group) => {
+      const key = group.dataset.key;
+      group.querySelectorAll('button[data-value]').forEach((button) => {
+        button.setAttribute('aria-pressed', String(prefs[key] === button.dataset.value));
+      });
+    });
+    panel.querySelectorAll('.s-dot').forEach((dot) => {
+      dot.setAttribute('aria-pressed', String(prefs.accent === dot.dataset.accent));
+    });
+  }
+
+  function setPref(key, value) {
+    prefs[key] = value;
+    applyPrefs();
+    layout();
+    invoke('notch:settings-set', { [key]: value }).catch(() => {});
+  }
+
+  function setPanel(open) {
+    panelOpen = open;
+    if (open && !panelBuilt) buildPanel();
+    layout();
+  }
+
+  panel.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-act]');
+    if (button) {
+      const act = button.dataset.act;
+      if (act === 'back') setPanel(false);
+      else if (act === 'recentre') invoke('notch:recenter').catch(() => {});
+      else if (act === 'refresh') invoke('notch:refresh').then(() => pollProviders()).catch(() => {});
+      else if (act === 'quit') invoke('notch:quit').catch(() => {});
+      return;
+    }
+    const choice = event.target.closest('.s-seg button[data-value]');
+    if (choice) {
+      setPref(choice.parentElement.dataset.key, choice.dataset.value);
+      return;
+    }
+    const dot = event.target.closest('.s-dot');
+    if (dot) setPref('accent', dot.dataset.accent);
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && panelOpen) setPanel(false);
+  });
+
   function measured() {
     return { w: Math.max(1, notch.offsetWidth), h: Math.max(1, notch.offsetHeight) };
   }
 
   async function resize() {
     const next = measured();
-    if (next.w === lastSize.w && next.h === lastSize.h) return;
+    // The main process also moves and resizes the window (an edge change or a
+    // recentre can shrink it), so compare with the real window too.
+    if (next.w === lastSize.w && next.h === lastSize.h && next.w === window.outerWidth && next.h === window.outerHeight) return;
     lastSize = next;
     try { await invoke('notch:resize', next); } catch (_) {}
   }
@@ -300,7 +387,7 @@
 
   gear.addEventListener('click', (event) => {
     event.stopPropagation();
-    invoke('notch:open-settings').catch(() => {});
+    setPanel(!panelOpen);
   });
 
   applyPrefs();

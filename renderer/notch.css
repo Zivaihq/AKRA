@@ -221,6 +221,64 @@ button.n-task { cursor: pointer; }
 .n-task time { font-size: calc(10.5px * var(--u)); color: #8e8e93; font-variant-numeric: tabular-nums; flex: 0 0 auto; }
 .n-none { padding: calc(10px * var(--u)) calc(8px * var(--u)) calc(12px * var(--u)); color: #6e6e73; font-size: calc(11px * var(--u)); }
 
+/* Settings sit inside the notch card, opened by the gear. */
+.n-settings { display: none; }
+#notch.settings-open .n-settings { display: block; }
+#notch.settings-open .n-detail,
+#notch.settings-open .n-tasks,
+#notch.settings-open .n-foot { display: none; }
+.s-head { display: flex; align-items: center; justify-content: space-between; padding: calc(2px * var(--u)) calc(2px * var(--u)) calc(8px * var(--u)); }
+.s-head b { font-size: calc(12px * var(--u)); font-weight: 650; }
+.s-back {
+  border: 0;
+  background: transparent;
+  color: #8e8e93;
+  font: inherit;
+  font-size: calc(11px * var(--u));
+  cursor: pointer;
+  padding: calc(4px * var(--u)) calc(8px * var(--u));
+  border-radius: calc(6px * var(--u));
+}
+.s-back:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.s-block { padding: calc(8px * var(--u)) 0; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.s-block:first-of-type { border-top: 0; }
+.s-lab { font-size: calc(11px * var(--u)); color: #d1d1d6; margin-bottom: calc(6px * var(--u)); }
+.s-seg { display: flex; gap: calc(4px * var(--u)); flex-wrap: wrap; }
+.s-seg button {
+  flex: 1 1 0;
+  min-width: calc(52px * var(--u));
+  height: calc(26px * var(--u));
+  border-radius: calc(7px * var(--u));
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: #d1d1d6;
+  font: inherit;
+  font-size: calc(10.5px * var(--u));
+  font-weight: 600;
+  cursor: pointer;
+}
+.s-seg button:hover { background: rgba(255, 255, 255, 0.1); }
+.s-seg button[aria-pressed="true"] { background: var(--accent); border-color: transparent; color: #fff; }
+.s-dots { display: flex; gap: calc(7px * var(--u)); flex-wrap: wrap; }
+.s-dot { width: calc(16px * var(--u)); height: calc(16px * var(--u)); border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
+.s-dot[aria-pressed="true"] { border-color: #fff; }
+.s-acts { display: flex; gap: calc(6px * var(--u)); }
+.s-acts button {
+  flex: 1;
+  height: calc(27px * var(--u));
+  border-radius: calc(7px * var(--u));
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  color: #f2f2f7;
+  font: inherit;
+  font-size: calc(10.5px * var(--u));
+  font-weight: 600;
+  cursor: pointer;
+}
+.s-acts button:hover { background: rgba(255, 255, 255, 0.13); }
+.s-acts button.dark { background: var(--accent); border-color: transparent; }
+.s-note { font-size: calc(9.5px * var(--u)); color: #6e6e73; margin-top: calc(8px * var(--u)); line-height: 1.35; }
+
 .n-foot {
   padding: calc(6px * var(--u)) 0 calc(2px * var(--u));
   font-size: calc(10px * var(--u));
