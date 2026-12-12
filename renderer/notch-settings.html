@@ -9,7 +9,7 @@
   * { box-sizing: border-box; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
     font:13px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif; }
-  .wrap { max-width: 560px; margin: 0 auto; padding: 22px 22px 30px; }
+  .wrap { max-width: 580px; margin: 0 auto; padding: 22px 22px 30px; }
   h1 { font-size: 18px; margin: 0 0 3px; letter-spacing: -0.01em; }
   .sub { color: var(--muted); font-size: 12px; margin: 0 0 18px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
@@ -19,30 +19,75 @@
   .row .grow { flex: 1; min-width: 0; }
   .row b { display: block; font-size: 13px; }
   .row span { display: block; color: var(--muted); font-size: 11.5px; }
+  .setting { padding: 9px 0; }
+  .setting + .setting { border-top: 1px solid var(--line); }
+  .setting .grow b { display:block; font-size:13px; }
+  .setting .grow span { display:block; color:var(--muted); font-size:11.5px; margin-top:1px; }
+  .seg { display: inline-flex; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
+  .seg button { height: 27px; padding: 0 11px; border-radius: 7px; border: 1px solid var(--line); background: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: transparent; }
+  .swatches { display: flex; gap: 7px; margin-top: 8px; }
+  .swatch { width: 20px; height: 20px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
+  .swatch[aria-pressed="true"] { border-color: var(--text); }
+  input[type=checkbox] { width: 15px; height: 15px; }
+  button.action { font: inherit; height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; font-weight: 600; }
+  button.action:hover { background: rgba(24,24,27,.04); }
+  button.action.dark { background: var(--accent); color: #fff; border-color: transparent; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .status { font-size: 11.5px; color: var(--muted); margin-top: 10px; min-height: 16px; }
   .pill { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(24,24,27,.07); color: var(--muted); }
   .pill.ok { background: rgba(21,128,61,.1); color: #15803d; }
   .pill.bad { background: rgba(185,28,28,.1); color: #b91c1c; }
   .pill.warn { background: rgba(161,98,7,.12); color: #a16207; }
-  input[type=checkbox] { width: 15px; height: 15px; }
-  button { font: inherit; height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; font-weight: 600; }
-  button:hover { background: rgba(24,24,27,.04); }
-  button.dark { background: var(--accent); color: #fff; border-color: transparent; }
-  button.dark:hover { background: #000; }
-  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-  .status { font-size: 11.5px; color: var(--muted); margin-top: 10px; min-height: 16px; }
-  .error { color: #b91c1c; }
+  .note { color: var(--muted); font-size: 11.5px; margin-top: 6px; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <h1>Notch</h1>
-  <p class="sub">Usage rings and task list at the top of the screen.</p>
+  <p class="sub">Usage rings and task list on a screen edge. Option-drag the notch to slide it along that edge.</p>
 
   <div class="card">
-    <h2>Notch</h2>
-    <div class="row">
-      <input type="checkbox" id="visible">
-      <div class="grow"><b>Show the notch</b><span>It stays above other windows on every Space.</span></div>
+    <h2>Placement</h2>
+    <div class="setting">
+      <div class="grow"><b>Screen edge</b><span>Left and right keep a vertical column. Top and bottom lay the rings in a row.</span></div>
+      <div class="seg" id="edge">
+        <button type="button" data-value="top">Top</button>
+        <button type="button" data-value="bottom">Bottom</button>
+        <button type="button" data-value="left">Left</button>
+        <button type="button" data-value="right">Right</button>
+      </div>
+    </div>
+    <div class="setting">
+      <div class="grow"><b>Size</b><span>Scales the rings, the text and the card together.</span></div>
+      <div class="seg" id="size">
+        <button type="button" data-value="small">Small</button>
+        <button type="button" data-value="medium">Medium</button>
+        <button type="button" data-value="large">Large</button>
+      </div>
+    </div>
+    <div class="setting">
+      <div class="grow"><b>At rest</b><span>Always show keeps the card open. Hidden removes the notch until you show it again.</span></div>
+      <div class="seg" id="visibility">
+        <button type="button" data-value="always">Always show</button>
+        <button type="button" data-value="hover">Expand on hover</button>
+        <button type="button" data-value="hidden">Hidden</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Readings</h2>
+    <div class="setting">
+      <div class="grow"><b>Reset time</b><span>How the card writes when a limit comes back.</span></div>
+      <div class="seg" id="resetFormat">
+        <button type="button" data-value="remaining">Time remaining</button>
+        <button type="button" data-value="date">Reset date</button>
+      </div>
+    </div>
+    <div class="setting">
+      <div class="grow"><b>Accent</b><span>Used by the settings orb and the working dot.</span></div>
+      <div class="swatches" id="accent"></div>
     </div>
   </div>
 
@@ -55,18 +100,23 @@
   <div class="card">
     <h2>Actions</h2>
     <div class="actions">
-      <button type="button" id="refresh" class="dark">Refresh now</button>
-      <button type="button" id="hide">Hide for 1 hour</button>
-      <button type="button" id="quit">Quit AKRA</button>
+      <button type="button" class="action dark" id="refresh">Refresh now</button>
+      <button type="button" class="action" id="recenter">Recentre</button>
+      <button type="button" class="action" id="hide">Hide for 1 hour</button>
+      <button type="button" class="action" id="quit">Quit AKRA</button>
     </div>
     <div class="status" id="status"></div>
+    <div class="note">A provider that crosses 80% or 100% raises one system notification.</div>
   </div>
 </div>
 <script>
   const invoke = (channel, ...args) => window.electronAPI.invoke(channel, ...args);
   const $ = (id) => document.getElementById(id);
   let snapshot = { providers: [], updatedAt: 0 };
-  let settings = { enabled: ['claude', 'codex'], visible: true };
+  let settings = { enabled: ['claude', 'codex'], visible: true, edge: 'top', size: 'medium', visibility: 'hover', resetFormat: 'remaining', accent: 'device', keepOpen: false };
+
+  const ACCENTS = ['device', 'pink', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'indigo', 'purple', 'white'];
+  const COLORS = { device: '#0a84ff', pink: '#ff375f', red: '#ff453a', orange: '#ff9f0a', yellow: '#ffd60a', green: '#30d158', teal: '#40c8e0', blue: '#0a84ff', indigo: '#5e5ce6', purple: '#bf5af2', white: '#f2f2f7' };
 
   const esc = (v) => String(v || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -83,8 +133,16 @@
       '</label>';
   }
 
-  function render() {
-    $('visible').checked = settings.visible !== false;
+  function paint() {
+    document.querySelectorAll('.seg').forEach((group) => {
+      const key = group.id;
+      group.querySelectorAll('button').forEach((button) => {
+        button.setAttribute('aria-pressed', String(settings[key] === button.dataset.value));
+      });
+    });
+    $('accent').innerHTML = ACCENTS.map((name) =>
+      '<button type="button" class="swatch" data-accent="' + name + '" title="' + name + '" aria-pressed="' + (settings.accent === name) + '" style="background:' + COLORS[name] + '"></button>'
+    ).join('');
     const providers = snapshot.providers || [];
     $('providers').innerHTML = providers.length
       ? providers.map(providerRow).join('')
@@ -99,8 +157,35 @@
       settings = state.settings || settings;
       snapshot = { providers: state.providers || [], updatedAt: state.updatedAt || 0 };
     }
-    render();
+    paint();
   }
+
+  async function setPrefs(patch, note) {
+    try {
+      const result = await invoke('notch:settings-set', patch);
+      if (result && result.settings) settings = result.settings;
+      paint();
+      $('status').textContent = note || 'Saved.';
+      $('status').className = 'status';
+    } catch (error) {
+      $('status').textContent = String(error && error.message || error);
+      $('status').className = 'status';
+    }
+  }
+
+  ['edge', 'size', 'visibility', 'resetFormat'].forEach((key) => {
+    $(key).addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-value]');
+      if (!button) return;
+      setPrefs({ [key]: button.dataset.value }, 'Saved.');
+    });
+  });
+
+  $('accent').addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-accent]');
+    if (!button) return;
+    setPrefs({ accent: button.dataset.accent }, 'Saved.');
+  });
 
   $('providers').addEventListener('change', async (event) => {
     const box = event.target.closest('input[data-id]');
@@ -109,30 +194,21 @@
     if (box.checked) enabled.add(box.dataset.id); else enabled.delete(box.dataset.id);
     const order = ['claude', 'codex'].filter((id) => enabled.has(id));
     settings.enabled = order;
-    try {
-      await invoke('notch:settings-set', { enabled: order });
-      $('status').textContent = 'Saved.';
-      setTimeout(load, 600);
-    } catch (error) {
-      $('status').textContent = String(error && error.message || error);
-      $('status').className = 'status error';
-    }
-  });
-
-  $('visible').addEventListener('change', async () => {
-    const visible = $('visible').checked;
-    settings.visible = visible;
-    await invoke('notch:settings-set', { visible });
-    $('status').textContent = visible ? 'The notch is on.' : 'The notch is off.';
+    await setPrefs({ enabled: order }, 'Saved.');
+    setTimeout(load, 600);
   });
 
   $('refresh').addEventListener('click', async () => {
     $('status').textContent = 'Reading providers…';
-    $('status').className = 'status';
     const snap = await invoke('notch:refresh');
     snapshot = snap || snapshot;
-    $('status').textContent = 'Reading done.';
     await load();
+    $('status').textContent = 'Reading done.';
+  });
+
+  $('recenter').addEventListener('click', async () => {
+    await invoke('notch:recenter');
+    $('status').textContent = 'The notch is back in the middle of its edge.';
   });
 
   $('hide').addEventListener('click', async () => {

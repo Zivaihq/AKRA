@@ -7,21 +7,21 @@
 <link rel="stylesheet" href="notch.css">
 </head>
 <body>
-<div id="notch">
-  <div class="n-top" id="nTop">
+<div id="notch" class="edge-top">
+  <div class="n-bar" id="nBar">
     <div class="n-providers" id="nProviders"></div>
     <div class="n-empty" id="nNoProviders">No provider signed in</div>
     <div class="n-chip" id="nChip"><span id="nTaskCount">0</span><span class="n-chip-label">tasks</span></div>
-    <button class="n-icon" id="nGear" type="button" title="Notch settings" aria-label="Notch settings">⚙</button>
+    <button class="n-orb" id="nGear" type="button" title="Notch settings" aria-label="Notch settings">⚙</button>
   </div>
-  <div class="n-body" id="nBody">
+  <div class="n-card" id="nCard">
     <div class="n-detail" id="nDetail"></div>
     <div class="n-tasks">
       <div class="n-sec"><span>AKRA tasks</span><em id="nTaskTotal"></em></div>
       <div id="nList"></div>
     </div>
+    <div class="n-foot" id="nFoot"></div>
   </div>
-  <div class="n-foot" id="nFoot"></div>
 </div>
 <script src="notch.js"></script>
 </body>

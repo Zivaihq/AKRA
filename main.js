@@ -120,6 +120,8 @@ let notchSettingsWindow = null;
 let notchHideTimer = null;
 let updateTimer = null;
 let isQuitting = false;
+const NOTCH_EDGES = ['top', 'bottom', 'left', 'right'];
+const usageAlerts = new Map();
 let tbServer = null;
 let tbPort = null;
 let callbackServer = null;
@@ -777,6 +779,32 @@ function buildTrayMenu() {
   ]);
 }
 
+// A provider that crosses 80% or 100% on a limit raises one system
+// notification per crossing, never one per reading.
+function checkUsageAlerts(snap) {
+  if (!snap || !Array.isArray(snap.providers)) return;
+  let Notification = null;
+  try { ({ Notification } = require('electron')); } catch (_) { return; }
+  if (!Notification) return;
+  if (typeof Notification.isSupported === 'function' && !Notification.isSupported()) return;
+  for (const provider of snap.providers) {
+    for (const window of provider.windows || []) {
+      const level = window.used >= 100 ? 100 : window.used >= 80 ? 80 : 0;
+      const key = provider.id + ':' + window.id;
+      const previous = usageAlerts.get(key) || 0;
+      if (level > previous) {
+        try {
+          new Notification({
+            title: provider.name + ' · ' + window.label,
+            body: Math.round(window.used) + '% used' + (level >= 100 ? ' · limit reached' : ''),
+          }).show();
+        } catch (_) {}
+      }
+      usageAlerts.set(key, level);
+    }
+  }
+}
+
 function updateTrayMenu() {
   if (!tray) return;
   try { tray.setContextMenu(buildTrayMenu()); } catch (_) {}
@@ -800,17 +828,34 @@ function summonWindow() {
 // MacBook camera cutout. It lists the widget tasks that are running. The board
 // sends the list over notch:update; the panel polls it and asks for its size.
 // ============================================================
+function notchPlacement() {
+  const prefs = notchProviders.loadSettings();
+  const edge = NOTCH_EDGES.includes(prefs.edge) ? prefs.edge : 'top';
+  const stored = prefs.positions && typeof prefs.positions === 'object' ? Number(prefs.positions[edge]) : NaN;
+  const fraction = Number.isFinite(stored) ? Math.max(0, Math.min(1, stored)) : 0.5;
+  return { edge, fraction };
+}
+
+// The notch pins to a physical screen edge, so the Dock does not move it. The
+// edge's stored fraction places it along that edge; 0.5 is the centre.
 function notchBounds(w, h) {
   const display = screen.getPrimaryDisplay();
   const b = display.bounds;
-  const width = Math.max(240, Math.min(560, Math.round(Number(w) || 300)));
-  const height = Math.max(32, Math.min(640, Math.round(Number(h) || 46)));
-  return {
-    x: Math.round(b.x + (b.width - width) / 2),
-    y: Math.round(b.y),
-    width,
-    height,
-  };
+  const width = Math.max(60, Math.min(900, Math.round(Number(w) || 300)));
+  const height = Math.max(32, Math.min(900, Math.round(Number(h) || 46)));
+  const { edge, fraction } = notchPlacement();
+  let x;
+  let y;
+  if (edge === 'top' || edge === 'bottom') {
+    const center = b.x + Math.round(fraction * b.width);
+    x = Math.round(Math.min(Math.max(center - width / 2, b.x), b.x + b.width - width));
+    y = edge === 'top' ? b.y : b.y + b.height - height;
+  } else {
+    const center = b.y + Math.round(fraction * b.height);
+    y = Math.round(Math.min(Math.max(center - height / 2, b.y), b.y + b.height - height));
+    x = edge === 'left' ? b.x : b.x + b.width - width;
+  }
+  return { x, y, width, height };
 }
 
 function createNotchWindow() {
@@ -866,6 +911,66 @@ ipcMain.handle('notch:resize', async (_event, size = {}) => {
   return { ok: true };
 });
 
+// Option-drag slides the notch along its edge. The position is kept per edge,
+// so moving to another edge and back returns it to the same place.
+ipcMain.handle('notch:drag', async (_event, delta) => {
+  if (!notchWindow || notchWindow.isDestroyed()) return { ok: false };
+  const { edge } = notchPlacement();
+  const b = screen.getPrimaryDisplay().bounds;
+  const current = notchWindow.getBounds();
+  const horizontal = edge === 'top' || edge === 'bottom';
+  const length = horizontal ? b.width : b.height;
+  const origin = horizontal ? b.x : b.y;
+  const center = horizontal ? current.x + current.width / 2 : current.y + current.height / 2;
+  const nextCenter = Math.min(Math.max(center + (Number(delta) || 0), origin + 24), origin + length - 24);
+  notchProviders.saveSettings({ positions: { [edge]: (nextCenter - origin) / length } });
+  notchWindow.setBounds(notchBounds(current.width, current.height), false);
+  return { ok: true };
+});
+
+ipcMain.handle('notch:drag-end', async () => {
+  if (notchWindow && !notchWindow.isDestroyed()) {
+    const bounds = notchWindow.getBounds();
+    notchWindow.setBounds(notchBounds(bounds.width, bounds.height), false);
+  }
+  return { ok: true };
+});
+
+function recenterNotch() {
+  const { edge } = notchPlacement();
+  notchProviders.saveSettings({ positions: { [edge]: 0.5 } });
+  if (notchWindow && !notchWindow.isDestroyed()) {
+    notchWindow.setBounds(notchBounds(notchSize.w, notchSize.h), false);
+  }
+}
+
+ipcMain.handle('notch:recenter', async () => {
+  recenterNotch();
+  return { ok: true };
+});
+
+ipcMain.handle('notch:menu', async () => {
+  const prefs = notchProviders.loadSettings();
+  const template = [
+    {
+      label: 'Keep open',
+      type: 'checkbox',
+      checked: prefs.keepOpen === true,
+      enabled: prefs.visibility === 'hover',
+      click: () => notchProviders.saveSettings({ keepOpen: prefs.keepOpen !== true }),
+    },
+    { type: 'separator' },
+    { label: 'Notch settings…', click: () => openNotchSettings() },
+    { label: 'Refresh now', click: () => notchProviders.refresh(true).catch(() => {}) },
+    { label: 'Recentre on this edge', click: () => recenterNotch() },
+    { type: 'separator' },
+    { label: 'Hide for 1 hour', click: () => hideNotchFor(60 * 60 * 1000) },
+    { label: 'Quit AKRA', click: () => app.quit() },
+  ];
+  Menu.buildFromTemplate(template).popup({ window: notchWindow || undefined });
+  return { ok: true };
+});
+
 ipcMain.handle('notch:focus', async () => {
   summonWindow();
   return { ok: true };
@@ -890,13 +995,14 @@ ipcMain.handle('notch:settings', async () => {
 });
 
 ipcMain.handle('notch:settings-set', async (_event, patch = {}) => {
-  const before = notchProviders.loadSettings();
   const settings = notchProviders.saveSettings(patch || {});
-  if (settings.visible === false) hideNotchFor(12 * 60 * 60 * 1000);
-  else if (before.visible === false) showNotch();
   if (Array.isArray(patch && patch.enabled)) {
     notchProviders.refresh(true).catch(() => {});
   }
+  if (notchWindow && !notchWindow.isDestroyed()) {
+    notchWindow.setBounds(notchBounds(notchSize.w, notchSize.h), false);
+  }
+  applyNotchVisibility();
   updateTrayMenu();
   return { ok: true, settings };
 });
@@ -945,9 +1051,18 @@ function openNotchSettings() {
 }
 
 function showNotch() {
+  const prefs = notchProviders.loadSettings();
+  if (prefs.visibility === 'hidden') return;
   if (notchWindow && !notchWindow.isDestroyed()) notchWindow.showInactive();
   notchProviders.saveSettings({ visible: true });
   updateTrayMenu();
+}
+
+function applyNotchVisibility() {
+  const prefs = notchProviders.loadSettings();
+  if (!notchWindow || notchWindow.isDestroyed()) return;
+  if (prefs.visibility === 'hidden' || prefs.visible === false) notchWindow.hide();
+  else notchWindow.showInactive();
 }
 
 function hideNotchFor(ms) {
@@ -3143,9 +3258,12 @@ app.whenReady().then(async () => {
 
   // Notch readings, like Codenotch: the providers already signed in on this Mac.
   notchProviders.setSettingsFile(path.join(app.getPath('userData'), 'notch-settings.json'));
-  notchProviders.start(() => updateTrayMenu());
+  notchProviders.start((snap) => {
+    updateTrayMenu();
+    checkUsageAlerts(snap);
+  });
   updateTrayMenu();
-  if (notchProviders.loadSettings().visible === false) hideNotchFor(12 * 60 * 60 * 1000);
+  applyNotchVisibility();
 
   // Updates: clean up any half-finished swap, then watch GitHub on launch and
   // every five minutes. The typing bar also asks once a minute.

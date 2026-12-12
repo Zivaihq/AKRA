@@ -17,7 +17,20 @@ let inflight = null;
 let timer = null;
 let onUpdate = null;
 let settingsFile = '';
-let settings = { enabled: ['claude', 'codex'], hideFor: 0, visible: true };
+const EDGES = ['top', 'bottom', 'left', 'right'];
+const DEFAULTS = {
+  enabled: ['claude', 'codex'],
+  hideFor: 0,
+  visible: true,
+  edge: 'top',
+  size: 'medium',
+  visibility: 'hover',
+  resetFormat: 'remaining',
+  accent: 'device',
+  keepOpen: false,
+  positions: {},
+};
+let settings = { ...DEFAULTS };
 
 function setSettingsFile(file) {
   settingsFile = file;
@@ -36,16 +49,28 @@ function loadSettings() {
   const stored = readJson(settingsFile);
   if (stored && typeof stored === 'object') {
     settings = {
+      ...DEFAULTS,
+      ...stored,
       enabled: Array.isArray(stored.enabled) && stored.enabled.length ? stored.enabled : ['claude', 'codex'],
       hideFor: Number(stored.hideFor) || 0,
       visible: stored.visible !== false,
+      edge: EDGES.includes(stored.edge) ? stored.edge : 'top',
+      size: ['small', 'medium', 'large'].includes(stored.size) ? stored.size : 'medium',
+      visibility: ['always', 'hover', 'hidden'].includes(stored.visibility) ? stored.visibility : 'hover',
+      resetFormat: ['remaining', 'date'].includes(stored.resetFormat) ? stored.resetFormat : 'remaining',
+      keepOpen: stored.keepOpen === true,
+      positions: stored.positions && typeof stored.positions === 'object' ? stored.positions : {},
     };
   }
   return settings;
 }
 
 function saveSettings(patch) {
-  settings = { ...settings, ...(patch || {}) };
+  const next = patch && typeof patch === 'object' ? { ...patch } : {};
+  if (next.positions && typeof next.positions === 'object') {
+    next.positions = { ...(settings.positions || {}), ...next.positions };
+  }
+  settings = { ...settings, ...next };
   if (Array.isArray(settings.enabled)) {
     settings.enabled = settings.enabled.filter((id) => id === 'claude' || id === 'codex');
   }

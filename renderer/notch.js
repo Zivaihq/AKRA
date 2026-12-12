@@ -1,18 +1,31 @@
 // renderer/notch.js
-// Draws the provider usage rings, the limit detail card and the AKRA task list.
+// Draws the provider usage rings, the limit card and the AKRA task list on any
+// screen edge, and handles hover, click-to-hold, Option-drag and the menu.
 
 (function () {
   'use strict';
 
-  const COLLAPSED_H = 46;
-  const COLLAPSED_MIN_W = 240;
-  const EXPANDED_W = 520;
   const MAX_TASK_ROWS = 5;
+  const SCALES = { small: 0.85, medium: 1, large: 1.2 };
+  const ACCENTS = {
+    device: '#0a84ff',
+    pink: '#ff375f',
+    red: '#ff453a',
+    orange: '#ff9f0a',
+    yellow: '#ffd60a',
+    green: '#30d158',
+    teal: '#40c8e0',
+    blue: '#0a84ff',
+    indigo: '#5e5ce6',
+    purple: '#bf5af2',
+    white: '#f2f2f7',
+  };
 
   const api = window.electronAPI || {};
   const invoke = typeof api.invoke === 'function' ? api.invoke : async () => null;
 
   const notch = document.getElementById('notch');
+  const bar = document.getElementById('nBar');
   const providersRow = document.getElementById('nProviders');
   const noProviders = document.getElementById('nNoProviders');
   const chip = document.getElementById('nChip');
@@ -21,23 +34,25 @@
   const list = document.getElementById('nList');
   const taskTotal = document.getElementById('nTaskTotal');
   const foot = document.getElementById('nFoot');
-  const top = document.getElementById('nTop');
   const gear = document.getElementById('nGear');
 
   let providers = [];
   let updatedAt = 0;
   let tasks = [];
+  let prefs = { edge: 'top', size: 'medium', visibility: 'hover', resetFormat: 'remaining', accent: 'device', keepOpen: false };
+  let hovering = false;
   let expanded = false;
-  let collapseTimer = 0;
   let lastSize = { w: 0, h: 0 };
-  let providerTimer = 0;
-  let taskTimer = 0;
+  let collapseTimer = 0;
+  let dragging = false;
+  let dragLast = 0;
+  let dragAxis = 'x';
+  let justDragged = false;
 
   const esc = (value) => String(value === undefined || value === null ? '' : value)
     .replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
   function ringColor(used) {
-    if (used >= 100) return '#ff4500';
     if (used >= 80) return '#ff4500';
     if (used >= 50) return '#f5e400';
     return '#28e07b';
@@ -62,13 +77,18 @@
     if (!resetsAt) return '';
     const diff = resetsAt - Date.now();
     if (diff <= 0) return 'Resetting…';
+    const date = new Date(resetsAt);
+    const time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (prefs.resetFormat === 'date') {
+      const sameDay = date.toDateString() === new Date().toDateString();
+      if (sameDay) return 'Resets at ' + time;
+      return 'Resets ' + date.toLocaleDateString([], { weekday: 'short' }) + ' ' + time;
+    }
     const mins = Math.round(diff / 60000);
     if (mins < 60) return 'Resets in ' + Math.max(1, mins) + ' min';
-    const date = new Date(resetsAt);
-    const sameDay = date.toDateString() === new Date().toDateString();
-    const time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    if (sameDay) return 'Resets at ' + time;
-    return 'Resets ' + date.toLocaleDateString([], { weekday: 'short' }) + ' ' + time;
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return 'Resets in ' + hours + 'h ' + (mins % 60) + 'm';
+    return 'Resets in ' + Math.floor(hours / 24) + ' Days ' + (hours % 24) + 'h';
   }
 
   function headline(provider) {
@@ -120,23 +140,28 @@
       '</' + tag + '>';
   }
 
+  function shouldExpand() {
+    if (prefs.visibility === 'always') return true;
+    if (prefs.visibility === 'hidden') return false;
+    return hovering || prefs.keepOpen === true;
+  }
+
   function render() {
+    expanded = shouldExpand();
     notch.classList.toggle('expanded', expanded);
 
     providersRow.innerHTML = providers.map(providerCell).join('');
     noProviders.style.display = providers.length ? 'none' : '';
 
     const errors = tasks.filter((task) => task.state === 'error').length;
-    const starting = tasks.some((task) => task.state === 'starting' || task.state === 'running');
     chip.classList.toggle('has-error', errors > 0);
     taskCount.textContent = String(tasks.length);
     chip.querySelector('.n-chip-label').textContent = tasks.length === 1 ? 'task' : 'tasks';
-    chip.title = starting ? 'Tasks are working' : 'No task is working';
+    chip.title = tasks.length + ' running tasks';
 
     if (!expanded) return;
 
     detail.innerHTML = providers.map(detailBlock).join('');
-
     list.innerHTML = tasks.length
       ? tasks.slice(0, MAX_TASK_ROWS).map(taskRow).join('')
       : '<div class="n-none">Nothing is running. Open a widget to see its task here.</div>';
@@ -149,17 +174,26 @@
       (errors ? ' · ' + errors + ' failed' : '') + (more ? ' · +' + more + ' more' : '');
   }
 
+  function measured() {
+    return { w: Math.max(1, notch.offsetWidth), h: Math.max(1, notch.offsetHeight) };
+  }
+
   async function resize() {
-    let next;
-    if (expanded) {
-      const bodyHeight = document.getElementById('nBody').scrollHeight;
-      next = { w: EXPANDED_W, h: Math.min(620, COLLAPSED_H + bodyHeight + 26) };
-    } else {
-      next = { w: Math.max(COLLAPSED_MIN_W, 148 + providers.length * 56), h: COLLAPSED_H };
-    }
+    const next = measured();
     if (next.w === lastSize.w && next.h === lastSize.h) return;
     lastSize = next;
     try { await invoke('notch:resize', next); } catch (_) {}
+  }
+
+  function layout() {
+    render();
+    requestAnimationFrame(() => { resize(); });
+  }
+
+  function applyPrefs() {
+    ['top', 'bottom', 'left', 'right'].forEach((edge) => notch.classList.toggle('edge-' + edge, prefs.edge === edge));
+    document.documentElement.style.setProperty('--u', String(SCALES[prefs.size] || 1));
+    document.documentElement.style.setProperty('--accent', ACCENTS[prefs.accent] || ACCENTS.blue);
   }
 
   async function pollProviders() {
@@ -170,8 +204,7 @@
         updatedAt = snap.updatedAt || 0;
       }
     } catch (_) {}
-    render();
-    resize();
+    layout();
   }
 
   async function pollTasks() {
@@ -181,38 +214,63 @@
     } catch (_) {
       tasks = [];
     }
-    render();
-    if (expanded) resize();
+    layout();
   }
 
-  function expand() {
+  async function pollPrefs() {
+    try {
+      const state = await invoke('notch:settings');
+      if (state && state.settings) {
+        const before = JSON.stringify(prefs);
+        prefs = { ...prefs, ...state.settings };
+        if (JSON.stringify(prefs) !== before) applyPrefs();
+      }
+    } catch (_) {}
+    layout();
+  }
+
+  notch.addEventListener('pointerenter', () => {
+    hovering = true;
     clearTimeout(collapseTimer);
-    if (expanded) return;
-    expanded = true;
-    render();
-    requestAnimationFrame(() => resize());
-  }
-
-  function collapseSoon() {
+    layout();
+  });
+  notch.addEventListener('pointerleave', () => {
+    hovering = false;
     clearTimeout(collapseTimer);
-    collapseTimer = setTimeout(() => {
-      if (notch.matches(':hover')) return;
-      expanded = false;
-      render();
-      resize();
-    }, 320);
-  }
-
-  notch.addEventListener('pointerenter', expand);
-  notch.addEventListener('pointerleave', collapseSoon);
+    collapseTimer = setTimeout(layout, 320);
+  });
   notch.addEventListener('contextmenu', (event) => {
     event.preventDefault();
-    invoke('notch:open-settings').catch(() => {});
+    invoke('notch:menu').catch(() => {});
   });
-  top.addEventListener('click', (event) => {
-    if (event.target.closest('[data-provider]') || event.target.closest('#nGear')) return;
-    if (!expanded) expand();
+
+  bar.addEventListener('pointerdown', (event) => {
+    if (!event.altKey) return;
+    event.preventDefault();
+    dragging = true;
+    dragAxis = prefs.edge === 'left' || prefs.edge === 'right' ? 'y' : 'x';
+    dragLast = dragAxis === 'y' ? event.screenY : event.screenX;
+    try { bar.setPointerCapture(event.pointerId); } catch (_) {}
   });
+
+  bar.addEventListener('pointermove', (event) => {
+    if (!dragging) return;
+    const now = dragAxis === 'y' ? event.screenY : event.screenX;
+    const delta = now - dragLast;
+    if (!delta) return;
+    dragLast = now;
+    invoke('notch:drag', delta).catch(() => {});
+  });
+
+  function endDrag() {
+    if (!dragging) return;
+    dragging = false;
+    justDragged = true;
+    setTimeout(() => { justDragged = false; }, 250);
+    invoke('notch:drag-end').catch(() => {});
+  }
+  bar.addEventListener('pointerup', endDrag);
+  bar.addEventListener('pointercancel', endDrag);
 
   document.addEventListener('click', (event) => {
     const providerButton = event.target.closest('[data-provider]');
@@ -230,6 +288,13 @@
     const widget = event.target.closest('[data-widget]');
     if (widget) {
       invoke('notch:focus-widget', widget.dataset.widget).catch(() => {});
+      return;
+    }
+    if (event.target.closest('#nGear') || event.target.closest('[data-widget]')) return;
+    if (event.target.closest('.n-bar') && prefs.visibility === 'hover' && !dragging && !justDragged) {
+      prefs.keepOpen = !prefs.keepOpen;
+      invoke('notch:settings-set', { keepOpen: prefs.keepOpen }).catch(() => {});
+      layout();
     }
   });
 
@@ -238,13 +303,12 @@
     invoke('notch:open-settings').catch(() => {});
   });
 
-  pollProviders();
-  pollTasks();
-  providerTimer = setInterval(pollProviders, 15000);
-  taskTimer = setInterval(pollTasks, 900);
-
-  window.addEventListener('beforeunload', () => {
-    clearInterval(providerTimer);
-    clearInterval(taskTimer);
+  applyPrefs();
+  pollPrefs().then(() => {
+    pollProviders();
+    pollTasks();
   });
+  setInterval(pollProviders, 15000);
+  setInterval(pollTasks, 900);
+  setInterval(pollPrefs, 3000);
 })();
