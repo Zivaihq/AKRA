@@ -107,7 +107,6 @@
       "preload.bundle.js",
       "build-info.json",
       "services/**",
-      "backend/**",
       "registry/**",
       "renderer/**",
       "assets/**",
