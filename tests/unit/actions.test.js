@@ -142,4 +142,53 @@ describe('Action Inverses', () => {
     
     expect(inverse.payload.locked).toBe(false);
   });
+
+  it('should turn a drawn stroke into a drawing delete when undone', () => {
+    const stroke = { id: 's1', points: [{ x: 0, y: 0 }] };
+    const action = {
+      type: ActionType.DRAW_STROKE,
+      payload: { strokeIds: ['s1'], strokes: [stroke] },
+    };
+    const inverse = actionStack.createInverse(action);
+
+    expect(inverse.type).toBe(ActionType.DELETE);
+    expect(inverse.payload.kind).toBe('drawing');
+    expect(inverse.payload.ids).toEqual(['s1']);
+    expect(inverse.payload.objects).toEqual([stroke]);
+  });
+
+  it('should restore erased strokes when undone', () => {
+    const removed = [{ id: 's2', points: [{ x: 5, y: 5 }] }];
+    const action = { type: ActionType.DRAW_ERASE, payload: { strokes: removed } };
+    const inverse = actionStack.createInverse(action);
+
+    expect(inverse.type).toBe(ActionType.CREATE);
+    expect(inverse.payload.kind).toBe('drawing');
+    expect(inverse.payload.strokes).toEqual(removed);
+  });
+
+  it('should swap frame geometry on undo', () => {
+    const action = {
+      type: ActionType.FRAME_UPDATE,
+      payload: { frameId: 'f1', previous: { x: 0, y: 0 }, current: { x: 40, y: 20 } },
+    };
+    const inverse = actionStack.createInverse(action);
+
+    expect(inverse.type).toBe(ActionType.FRAME_UPDATE);
+    expect(inverse.payload.previous).toEqual({ x: 40, y: 20 });
+    expect(inverse.payload.current).toEqual({ x: 0, y: 0 });
+  });
+
+  it('should restore a deleted frame from its snapshot', () => {
+    const frame = { id: 'f2', x: 10, y: 10, w: 300, h: 200 };
+    const action = {
+      type: ActionType.FRAME_DELETE,
+      payload: { frameId: 'f2', data: frame },
+    };
+    const inverse = actionStack.createInverse(action);
+
+    expect(inverse.type).toBe(ActionType.FRAME_CREATE);
+    expect(inverse.payload.frameId).toBe('f2');
+    expect(inverse.payload.data).toEqual(frame);
+  });
 });
