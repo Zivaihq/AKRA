@@ -147,13 +147,13 @@ class ActionStack {
         inversePayload = { ...payload, previous: payload.current, current: payload.previous };
         break;
       case ActionType.DRAW_STROKE:
-        inverseType = ActionType.DRAW_ERASE;
-        inversePayload = { strokeIds: payload.strokeIds };
+        inverseType = ActionType.DELETE;
+        inversePayload = { kind: 'drawing', ids: payload.strokeIds, objects: payload.strokes };
         break;
       case ActionType.DRAW_SHAPE:
       case ActionType.DRAW_TEXT:
         inverseType = ActionType.DELETE;
-        inversePayload = { ids: payload.ids, kind: 'drawing' };
+        inversePayload = { ids: payload.ids, kind: 'drawing', objects: payload.objects };
         break;
       case ActionType.DRAW_ERASE:
         inverseType = ActionType.CREATE;
@@ -546,7 +546,7 @@ export function dispatchUngroup(groupId, children, options = {}) {
 export function dispatchDrawStroke(strokeIds, options = {}) {
   return dispatch({
     type: ActionType.DRAW_STROKE,
-    payload: { strokeIds },
+    payload: { strokeIds, strokes: options.strokes || [] },
     source: options.source || 'user',
     runId: options.runId,
     description: options.description,

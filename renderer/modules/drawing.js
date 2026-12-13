@@ -57,6 +57,8 @@ export function initDrawing(context) {
   createToolbar();
   bindEvents();
   loadDrawing();
+  // The canvas is in screen space, so it must follow pan/zoom.
+  window.addEventListener('akra:camera-changed', () => redrawAll());
 }
 
 function createDrawingLayer() {
@@ -80,11 +82,10 @@ function createDrawingLayer() {
 function resizeDrawingLayer() {
   if (!drawingLayer) return;
   const dpr = window.devicePixelRatio || 1;
-  drawingLayer.width = window.innerWidth * dpr;
-  drawingLayer.height = window.innerHeight * dpr;
+  drawingLayer.width = Math.round(window.innerWidth * dpr);
+  drawingLayer.height = Math.round(window.innerHeight * dpr);
   drawingLayer.style.width = window.innerWidth + 'px';
   drawingLayer.style.height = window.innerHeight + 'px';
-  drawingCtx.scale(dpr, dpr);
   redrawAll();
 }
 
@@ -120,8 +121,11 @@ function createToolbar() {
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 19h14"/><path d="M5 12h14"/><path d="M5 5h14"/><circle cx="19" cy="19" r="3"/><circle cx="19" cy="12" r="3"/><circle cx="19" cy="5" r="3"/></svg>
       </button>
       <div class="toolbar-divider"></div>
-      <button class="tool-btn" data-tool="text" title="Text (T)">
+      <button class="tool-btn" data-tool="text" title="Text (T)" aria-label="Text tool">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+      </button>
+      <button class="tool-btn" data-sticky title="Sticky note (N)" aria-label="Add sticky note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v11l-5 5H4z"/><path d="M15 20v-5h5"/></svg>
       </button>
       <div class="toolbar-divider"></div>
       <button class="tool-btn" data-tool="eraser" title="Eraser (Backspace)">
@@ -152,8 +156,26 @@ function createToolbar() {
   
   // Bind toolbar events
   toolbar.querySelectorAll('.tool-btn[data-tool]').forEach(btn => {
-    btn.addEventListener('click', () => setTool(btn.dataset.tool));
+    btn.setAttribute('aria-pressed', btn.dataset.tool === currentTool ? 'true' : 'false');
+    if (!btn.getAttribute('aria-label')) btn.setAttribute('aria-label', btn.title.replace(/\s*\(.*\)$/, ''));
+    btn.addEventListener('click', () => {
+      setTool(btn.dataset.tool);
+      toolbar.querySelectorAll('.tool-btn[data-tool]').forEach((b) => {
+        b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+      });
+    });
   });
+  const stickyBtn = toolbar.querySelector('[data-sticky]');
+  if (stickyBtn) {
+    stickyBtn.addEventListener('click', () => {
+      const ctx = window.drawingContext;
+      const cam = ctx && ctx.camera;
+      const view = ctx && ctx.view;
+      const point = cam && view ? cam.screenToWorld(view.w / 2, view.h / 2) : { x: 0, y: 0 };
+      const create = (window.AKRA && window.AKRA.createNote) || (ctx && ctx.createNote);
+      if (typeof create === 'function') create('New note', 'amber', { x: point.x - 160, y: point.y - 112 });
+    });
+  }
   
   document.getElementById('drawing-color').addEventListener('input', (e) => {
     currentColor = e.target.value;
@@ -176,18 +198,10 @@ function createToolbar() {
 }
 
 function bindEvents() {
-  // Toggle drawing with D key
+  // Tool shortcuts when drawing is enabled. The D toggle lives in index.html so
+  // it is not handled twice (which cancelled itself out).
   document.addEventListener('keydown', (e) => {
     if (e.target.matches('input, textarea, [contenteditable]')) return;
-    
-    if (e.key === 'd' || e.key === 'D') {
-      if (!e.metaKey && !e.ctrlKey) {
-        e.preventDefault();
-        toggleDrawing();
-      }
-    }
-    
-    // Tool shortcuts when drawing is enabled
     if (drawingEnabled) {
       const tool = TOOL_SHORTCUTS[e.key.toLowerCase()];
       if (tool) {
@@ -197,13 +211,13 @@ function bindEvents() {
     }
   });
   
-  // Pointer events on world for drawing
-  const world = document.getElementById('world');
-  if (world) {
-    world.addEventListener('pointerdown', onPointerDown);
-    world.addEventListener('pointermove', onPointerMove);
-    world.addEventListener('pointerup', onPointerUp);
-    world.addEventListener('pointerleave', onPointerUp);
+  // Draw on the fixed canvas itself. #world is pointer-events:none, so binding
+  // there meant strokes only started on top of a widget.
+  if (drawingLayer) {
+    drawingLayer.addEventListener('pointerdown', onPointerDown);
+    drawingLayer.addEventListener('pointermove', onPointerMove);
+    drawingLayer.addEventListener('pointerup', onPointerUp);
+    drawingLayer.addEventListener('pointercancel', onPointerUp);
   }
   
   // Resize
@@ -240,7 +254,9 @@ function setTool(tool) {
   
   // Update UI
   document.querySelectorAll('.tool-btn[data-tool]').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.tool === tool);
+    const active = btn.dataset.tool === tool;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
   
   // Update cursor
@@ -279,6 +295,8 @@ function onPointerDown(e) {
       type: currentTool,
       startX: x,
       startY: y,
+      endX: x,
+      endY: y,
       x,
       y,
       w: 0,
@@ -303,7 +321,7 @@ function onPointerDown(e) {
         timestamp: Date.now(),
       };
       drawingState.texts.push(textObj);
-      dispatch({ type: ActionType.DRAW_TEXT, payload: { ids: [textObj.id] }, source: 'user' });
+      dispatch({ type: ActionType.DRAW_TEXT, payload: { ids: [textObj.id], objects: [textObj] }, source: 'user' });
       saveDrawing();
       redrawAll();
     }
@@ -328,8 +346,7 @@ function onPointerMove(e) {
   if (currentTool === 'pen' || currentTool === 'highlighter') {
     if (currentStroke) {
       currentStroke.points.push({ x, y, pressure: e.pressure || 1 });
-      // Live preview
-      drawStrokePreview(currentStroke);
+      redrawAll();
     }
   } else if (currentTool === 'rect' || currentTool === 'ellipse' || currentTool === 'line' || currentTool === 'arrow' || currentTool === 'connector') {
     if (currentStroke) {
@@ -337,8 +354,9 @@ function onPointerMove(e) {
       currentStroke.y = Math.min(currentStroke.startY, y);
       currentStroke.w = Math.abs(x - currentStroke.startX);
       currentStroke.h = Math.abs(y - currentStroke.startY);
+      currentStroke.endX = x;
+      currentStroke.endY = y;
       redrawAll();
-      drawShapePreview(currentStroke);
     }
   }
   
@@ -355,7 +373,7 @@ function onPointerUp(e) {
       // Smooth the stroke
       currentStroke.points = smoothStroke(currentStroke.points);
       drawingState.strokes.push(currentStroke);
-      dispatchDrawStroke([currentStroke.id]);
+      dispatchDrawStroke([currentStroke.id], { strokes: [currentStroke] });
       saveDrawing();
     }
     currentStroke = null;
@@ -363,7 +381,7 @@ function onPointerUp(e) {
   } else if (currentTool === 'rect' || currentTool === 'ellipse' || currentTool === 'line' || currentTool === 'arrow' || currentTool === 'connector') {
     if (currentStroke && (currentStroke.w > 5 || currentStroke.h > 5)) {
       drawingState.shapes.push(currentStroke);
-      dispatch({ type: ActionType.DRAW_SHAPE, payload: { ids: [currentStroke.id] }, source: 'user' });
+      dispatch({ type: ActionType.DRAW_SHAPE, payload: { ids: [currentStroke.id], objects: [currentStroke] }, source: 'user' });
       saveDrawing();
     }
     currentStroke = null;
@@ -393,7 +411,8 @@ function smoothStroke(points) {
 
 function eraseAt(x, y) {
   const eraseRadius = currentWidth * 5;
-  let erased = false;
+  const removedStrokes = [];
+  const removedShapes = [];
   
   // Erase strokes
   const remainingStrokes = [];
@@ -404,18 +423,11 @@ function eraseAt(x, y) {
       const dy = point.y - y;
       if (dx * dx + dy * dy < eraseRadius * eraseRadius) {
         keep = false;
-        erased = true;
         break;
       }
     }
     if (keep) remainingStrokes.push(stroke);
-  }
-  
-  if (erased) {
-    drawingState.strokes = remainingStrokes;
-    dispatchDrawErase([]);
-    saveDrawing();
-    redrawAll();
+    else removedStrokes.push(stroke);
   }
   
   // Erase shapes
@@ -425,15 +437,15 @@ function eraseAt(x, y) {
     const cy = shape.y + shape.h / 2;
     const dx = cx - x;
     const dy = cy - y;
-    if (dx * dx + dy * dy >= eraseRadius * eraseRadius) {
-      remainingShapes.push(shape);
-    } else {
-      erased = true;
-    }
+    if (dx * dx + dy * dy >= eraseRadius * eraseRadius) remainingShapes.push(shape);
+    else removedShapes.push(shape);
   }
   
-  if (erased) {
+  if (removedStrokes.length || removedShapes.length) {
+    drawingState.strokes = remainingStrokes;
     drawingState.shapes = remainingShapes;
+    // Store the actual removed geometry so undo can put it back.
+    dispatchDrawErase([...removedStrokes, ...removedShapes]);
     saveDrawing();
     redrawAll();
   }
@@ -486,6 +498,16 @@ function drawStrokePreview(stroke) {
   drawingCtx.restore();
 }
 
+function shapeEnd(shape) {
+  if (Number.isFinite(shape.endX) && Number.isFinite(shape.endY)) {
+    return { x: shape.endX, y: shape.endY };
+  }
+  return {
+    x: shape.startX + shape.w * (shape.startX < shape.x ? -1 : 1),
+    y: shape.startY + shape.h * (shape.startY < shape.y ? -1 : 1),
+  };
+}
+
 function drawShapePreview(shape) {
   if (!drawingCtx) return;
   
@@ -519,15 +541,16 @@ function drawShapePreview(shape) {
     }
     drawingCtx.stroke();
   } else if (shape.type === 'line' || shape.type === 'arrow' || shape.type === 'connector') {
+    const end = shapeEnd(shape);
     drawingCtx.beginPath();
     drawingCtx.moveTo(shape.startX, shape.startY);
-    drawingCtx.lineTo(shape.startX + (shape.w * (shape.startX < shape.x ? -1 : 1)), shape.startY + (shape.h * (shape.startY < shape.y ? -1 : 1)));
+    drawingCtx.lineTo(end.x, end.y);
     drawingCtx.stroke();
     
     if (shape.type === 'arrow' || shape.type === 'connector') {
       // Draw arrowhead
-      const endX = shape.startX + (shape.w * (shape.startX < shape.x ? -1 : 1));
-      const endY = shape.startY + (shape.h * (shape.startY < shape.y ? -1 : 1));
+      const endX = end.x;
+      const endY = end.y;
       const angle = Math.atan2(endY - shape.startY, endX - shape.startX);
       const headSize = 10;
       drawingCtx.beginPath();
@@ -548,18 +571,19 @@ function redrawAll() {
   
   const ctx = window.drawingContext;
   if (!ctx || !ctx.camera) return;
+  const dpr = window.devicePixelRatio || 1;
   
-  // Clear
+  // Reset the transform before clearing so repeated resizes never compound it.
+  drawingCtx.setTransform(1, 0, 0, 1, 0, 0);
   drawingCtx.clearRect(0, 0, drawingLayer.width, drawingLayer.height);
   
-  // Apply camera transform
+  // Apply camera transform. Canvas is in device pixels, so start with DPR.
   const cam = ctx.camera;
   const scale = cam.scale || 1;
-  const offsetX = -cam.x * scale;
-  const offsetY = -cam.y * scale;
   
+  drawingCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   drawingCtx.save();
-  drawingCtx.translate(offsetX, offsetY);
+  drawingCtx.translate(cam.x, cam.y);
   drawingCtx.scale(scale, scale);
   
   // Draw strokes
@@ -648,14 +672,15 @@ function drawShape(shape, selected = false) {
     }
     drawingCtx.stroke();
   } else if (shape.type === 'line' || shape.type === 'arrow' || shape.type === 'connector') {
+    const end = shapeEnd(shape);
     drawingCtx.beginPath();
     drawingCtx.moveTo(shape.startX, shape.startY);
-    drawingCtx.lineTo(shape.startX + shape.w * (shape.startX < shape.x ? -1 : 1), shape.startY + shape.h * (shape.startY < shape.y ? -1 : 1));
+    drawingCtx.lineTo(end.x, end.y);
     drawingCtx.stroke();
     
     if (shape.type === 'arrow' || shape.type === 'connector') {
-      const endX = shape.startX + shape.w * (shape.startX < shape.x ? -1 : 1);
-      const endY = shape.startY + shape.h * (shape.startY < shape.y ? -1 : 1);
+      const endX = end.x;
+      const endY = end.y;
       const angle = Math.atan2(endY - shape.startY, endX - shape.startX);
       const headSize = 10;
       drawingCtx.beginPath();
@@ -689,13 +714,15 @@ function drawText(text, selected = false) {
 }
 
 function clearDrawing() {
+  const removed = [...drawingState.strokes, ...drawingState.shapes, ...drawingState.texts];
+  if (!removed.length) return;
   drawingState.strokes = [];
   drawingState.shapes = [];
   drawingState.texts = [];
   drawingState.selectedStrokes.clear();
   saveDrawing();
   redrawAll();
-  dispatch({ type: ActionType.DRAW_ERASE, payload: { strokes: [] }, source: 'user' });
+  dispatch({ type: ActionType.DRAW_ERASE, payload: { strokes: removed }, source: 'user' });
 }
 
 function saveDrawing() {
@@ -731,6 +758,53 @@ export function setDrawingState(state) {
   drawingState.shapes = state.shapes || [];
   drawingState.texts = state.texts || [];
   drawingState.selectedStrokes.clear();
+  saveDrawing();
+  redrawAll();
+}
+
+function applyDrawingObject(obj) {
+  if (!obj || !obj.id) return;
+  if (obj.points) {
+    if (!drawingState.strokes.some((s) => s.id === obj.id)) drawingState.strokes.push(obj);
+  } else if (obj.type) {
+    if (!drawingState.shapes.some((s) => s.id === obj.id)) drawingState.shapes.push(obj);
+  } else if (obj.text !== undefined) {
+    if (!drawingState.texts.some((s) => s.id === obj.id)) drawingState.texts.push(obj);
+  }
+}
+
+function removeDrawingIds(ids) {
+  const set = new Set(ids || []);
+  drawingState.strokes = drawingState.strokes.filter((s) => !set.has(s.id));
+  drawingState.shapes = drawingState.shapes.filter((s) => !set.has(s.id));
+  drawingState.texts = drawingState.texts.filter((s) => !set.has(s.id));
+  set.forEach((id) => drawingState.selectedStrokes.delete(id));
+}
+
+// Apply a drawing history entry (or its inverse).
+export function applyHistory(action) {
+  if (!action || !action.payload) return;
+  const p = action.payload;
+  const type = action.type;
+  if (type === 'draw-stroke') {
+    (p.strokes || []).forEach(applyDrawingObject);
+  } else if (type === 'draw-shape' || type === 'draw-text') {
+    (p.objects || []).forEach(applyDrawingObject);
+  } else if (type === 'draw-erase') {
+    // An erase removes the strokes/shapes recorded in the payload.
+    const removed = p.strokes || [];
+    if (removed.length) removeDrawingIds(removed.map((s) => s.id));
+    else if (p.strokeIds) removeDrawingIds(p.strokeIds);
+  } else if (type === 'create' && p.kind === 'drawing') {
+    const items = p.strokes || p.objects || [];
+    items.forEach(applyDrawingObject);
+  } else if (type === 'delete' && p.kind === 'drawing') {
+    removeDrawingIds(p.ids || (p.objects || []).map((o) => o.id));
+  } else if (type === 'draw-move') {
+    // Geometry is already where it was; ignore here.
+    return;
+  }
+  saveDrawing();
   redrawAll();
 }
 

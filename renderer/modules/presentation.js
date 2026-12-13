@@ -15,6 +15,18 @@ let laserPointer = null;
 export function initPresentation() {
   // Keyboard handlers for presentation mode
   document.addEventListener('keydown', handlePresentationKeydown);
+  window.addEventListener('akra:presentation-start', (e) => {
+    const startFrame = e.detail && e.detail.startFrame;
+    startPresentation(startFrame);
+  });
+  window.addEventListener('akra:create-frame', () => {
+    const ctx = window.boardContext;
+    if (ctx && ctx.frames && ctx.frames.createFrame) {
+      const cam = ctx.camera;
+      const point = cam && ctx.view ? cam.screenToWorld(ctx.view.w / 2, ctx.view.h / 2) : { x: 0, y: 0 };
+      ctx.frames.createFrame(point.x - 300, point.y - 200, 600, 400, 'Frame');
+    }
+  });
 }
 
 function handlePresentationKeydown(e) {
@@ -49,7 +61,7 @@ function handlePresentationKeydown(e) {
   }
 }
 
-export function startPresentation() {
+export function startPresentation(startFrame = null) {
   if (presentationMode) return;
   
   // Get frames in order
@@ -64,16 +76,16 @@ export function startPresentation() {
     if (bookmarks.length > 0) {
       presentationFrames = bookmarks.map(b => ({ ...b, kind: 'bookmark' }));
     } else {
-      // Prompt to create frames
-      if (confirm('No frames or bookmarks found. Create frames for presentation?')) {
-        // Open frame creation
-        window.dispatchEvent(new CustomEvent('akra:create-frame'));
-      }
+      showToast('Add frames or camera bookmarks first');
       return;
     }
   }
   
   currentFrameIndex = 0;
+  if (startFrame) {
+    const index = presentationFrames.findIndex((f) => f.id === startFrame);
+    if (index >= 0) currentFrameIndex = index;
+  }
   presentationMode = true;
   
   // Create presentation UI
@@ -86,7 +98,7 @@ export function startPresentation() {
   hideChrome();
   
   // Go to first frame
-  gotoFrame(0);
+  gotoFrame(currentFrameIndex);
   
   // Notify
   window.dispatchEvent(new CustomEvent('akra:presentation-started'));
@@ -117,6 +129,7 @@ export function exitPresentation() {
   
   document.body.classList.remove('presentation-mode');
   showChrome();
+  document.removeEventListener('click', onPresentationClick);
   
   window.dispatchEvent(new CustomEvent('akra:presentation-ended'));
 }
@@ -124,21 +137,23 @@ export function exitPresentation() {
 function createPresentationUI() {
   presentationEl = document.createElement('div');
   presentationEl.id = 'presentation-overlay';
+  presentationEl.setAttribute('role', 'region');
+  presentationEl.setAttribute('aria-label', 'Presentation controls');
   presentationEl.innerHTML = `
     <div class="presentation-controls">
-      <div class="presentation-progress" role="progressbar" aria-label="Presentation progress">
-        ${presentationFrames.map((_, i) => `<span class="progress-dot" data-index="${i}"></span>`).join('')}
+      <div class="presentation-progress" role="progressbar" aria-label="Presentation progress" aria-valuemin="1" aria-valuemax="${presentationFrames.length}" aria-valuenow="${currentFrameIndex + 1}">
+        ${presentationFrames.map((_, i) => `<button type="button" class="progress-dot" data-index="${i}" aria-label="Go to slide ${i + 1}"></button>`).join('')}
       </div>
-      <div class="presentation-info">
+      <div class="presentation-info" aria-live="polite">
         <span class="frame-counter">${currentFrameIndex + 1} / ${presentationFrames.length}</span>
-        <span class="frame-title">${presentationFrames[0]?.title || 'Frame 1'}</span>
+        <span class="frame-title">${presentationFrames[currentFrameIndex]?.title || 'Frame 1'}</span>
       </div>
       <div class="presentation-hints">
-        <kbd>←</kbd><kbd>→</kbd> Navigate &nbsp;
-        <kbd>Space</kbd> Next &nbsp;
-        <kbd>L</kbd> Laser &nbsp;
-        <kbd>A</kbd> Auto-advance &nbsp;
-        <kbd>Esc</kbd> Exit
+        <span><kbd>←</kbd><kbd>→</kbd> Navigate</span>
+        <span><kbd>Space</kbd> Next</span>
+        <span><kbd>L</kbd> Laser</span>
+        <span><kbd>A</kbd> Auto-advance</span>
+        <span><kbd>Esc</kbd> Exit</span>
       </div>
     </div>
   `;
@@ -179,19 +194,14 @@ function gotoFrame(index) {
   if (frame.kind === 'bookmark') {
     gotoBookmark(frame.id);
   } else {
-    // Fly to frame
+    // Fly the camera so the frame is centred and fully visible.
     const ctx = window.boardContext;
     if (ctx && ctx.camera && ctx.camera.flyTo) {
-      // Fly to frame center with padding
-      const padding = 100;
-      ctx.camera.flyTo(
-        frame.x - padding,
-        frame.y - padding,
-        Math.min(
-          (ctx.view?.w || window.innerWidth) / (frame.w + padding * 2),
-          (ctx.view?.h || window.innerHeight) / (frame.h + padding * 2)
-        )
-      );
+      const padding = 80;
+      const vw = (ctx.view && ctx.view.w) || window.innerWidth;
+      const vh = (ctx.view && ctx.view.h) || window.innerHeight;
+      const scale = Math.max(0.08, Math.min(2.4, Math.min(vw / (frame.w + padding * 2), vh / (frame.h + padding * 2))));
+      ctx.camera.flyTo(frame.x + frame.w / 2, frame.y + frame.h / 2, scale);
     }
   }
   
@@ -225,7 +235,10 @@ function updatePresentationUI() {
   presentationEl.querySelectorAll('.progress-dot').forEach((dot, i) => {
     dot.classList.toggle('active', i === currentFrameIndex);
     dot.classList.toggle('visited', i < currentFrameIndex);
+    dot.setAttribute('aria-current', i === currentFrameIndex ? 'true' : 'false');
   });
+  const progress = presentationEl.querySelector('.presentation-progress');
+  if (progress) progress.setAttribute('aria-valuenow', String(currentFrameIndex + 1));
   
   // Update counter and title
   presentationEl.querySelector('.frame-counter').textContent = 
@@ -291,12 +304,18 @@ function hideChrome() {
   // Hide all UI chrome
   const chromeSelectors = [
     '#typing-bar',
+    '#typing-bar-wrap',
     '#drawer',
     '#widget-studio',
     '#settings-panel',
     '.obj-name',
     '.minimap',
+    '#cameraPanel',
+    '#orbit',
+    '#zoom',
+    '#layoutBtn',
     '#orb-toast',
+    '#drawing-toolbar',
   ];
   
   for (const selector of chromeSelectors) {

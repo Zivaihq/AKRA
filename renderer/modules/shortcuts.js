@@ -75,8 +75,10 @@ export const SHORTCUT_REGISTRY = [
   { id: 'draw-highlighter', keys: ['H (in drawing mode)'], category: 'Drawing', description: 'Highlighter tool' },
   { id: 'draw-shape', keys: ['R/E/L/A (in drawing mode)'], category: 'Drawing', description: 'Rectangle/Ellipse/Line/Arrow' },
   { id: 'draw-text', keys: ['T (in drawing mode)'], category: 'Drawing', description: 'Text tool' },
-  { id: 'draw-eraser', keys: ['E (in drawing mode)'], category: 'Drawing', description: 'Eraser' },
+  { id: 'draw-eraser', keys: ['Backspace', '⌫ (in drawing mode)'], category: 'Drawing', description: 'Eraser' },
   { id: 'draw-select', keys: ['V (in drawing mode)'], category: 'Drawing', description: 'Select strokes' },
+  { id: 'draw-connector', keys: ['C (in drawing mode)'], category: 'Drawing', description: 'Connector arrow' },
+  { id: 'sticky-note', keys: ['N'], category: 'Drawing', description: 'Add a sticky note to the canvas' },
   
   // Command Palette & Search
   { id: 'command-palette', keys: ['⌘K'], category: 'Command Palette', description: 'Open command palette' },

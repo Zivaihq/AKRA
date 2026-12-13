@@ -3,6 +3,7 @@
 
 let sheetContainer = null;
 let isSheetOpen = false;
+let previouslyFocused = null;
 
 function createShortcutsSheet() {
   if (sheetContainer) return sheetContainer;
@@ -97,6 +98,7 @@ function filterShortcuts(query) {
 function openShortcutsSheet() {
   if (isSheetOpen) return;
   isSheetOpen = true;
+  previouslyFocused = document.activeElement;
   
   if (!sheetContainer) createShortcutsSheet();
   
@@ -114,8 +116,13 @@ function closeShortcutsSheet() {
   if (!isSheetOpen) return;
   isSheetOpen = false;
   if (sheetContainer) {
+    untrapFocus(sheetContainer);
     sheetContainer.style.display = 'none';
   }
+  if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
+    try { previouslyFocused.focus(); } catch (_) {}
+  }
+  previouslyFocused = null;
 }
 
 function populateShortcutsSheet() {

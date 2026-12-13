@@ -661,4 +661,20 @@ export function onObjectDeleted(id) {
   updateSelectionUI_();
 }
 
+// Apply a group/ungroup history entry (or its inverse) without re-dispatching.
+export function applyHistory(action) {
+  if (!action || !action.payload) return;
+  const { type, payload } = action;
+  const children = payload.children || [];
+  if (type === 'group') {
+    groups[payload.groupId] = { id: payload.groupId, children: children.slice() };
+    children.forEach((id) => { objectToGroup[id] = payload.groupId; });
+  } else if (type === 'ungroup') {
+    delete groups[payload.groupId];
+    children.forEach((id) => { delete objectToGroup[id]; });
+  }
+  saveGroups();
+  updateSelectionUI_();
+}
+
 export { selection, groups, objectToGroup };

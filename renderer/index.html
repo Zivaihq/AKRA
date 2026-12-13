@@ -2626,6 +2626,31 @@
   }
   .smart-guide.horizontal { height: 1px; }
   .smart-guide.vertical { width: 1px; }
+
+  /* Persistent light outline around a grouped selection. */
+  .group-outline {
+    position: absolute;
+    border: 1px dashed rgba(59, 130, 246, 0.55);
+    border-radius: 10px;
+    pointer-events: none;
+    z-index: 150;
+  }
+
+  /* Accessibility: visible focus on every interactive control. */
+  :focus-visible {
+    outline: 2px solid #3b82f6;
+    outline-offset: 2px;
+  }
+  button:focus:not(:focus-visible),
+  input:focus:not(:focus-visible) {
+    outline: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shortcuts-sheet-overlay,
+    .shortcuts-sheet,
+    #presentation-overlay,
+    .smart-guide { animation: none !important; transition: none !important; }
+  }
   
   /* ============================================================
      PHASE 2: PRESENTATION MODE
@@ -2660,7 +2685,7 @@
     pointer-events: auto;
   }
   .presentation-progress { display: flex; gap: 6px; }
-  .progress-dot { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,0.2); border: none; cursor: pointer; transition: all 150ms ease; }
+  .progress-dot { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,0.2); border: none; padding: 0; cursor: pointer; transition: all 150ms ease; }
   .progress-dot:hover { background: rgba(255,255,255,0.4); transform: scale(1.2); }
   .progress-dot.active { background: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,0.3); }
   .progress-dot.visited { background: rgba(255,255,255,0.3); }
@@ -3967,12 +3992,12 @@
   import { initPolish } from './modules/polish.js';
   import { commandPalette } from './modules/command-palette.js';
   import { actionStack, dispatch, ActionType } from './modules/actions.js';
-  import { initFrames, getFrames, getFrameOrder, setFrameOrder, createFrame, deleteFrame, updateFrame, toggleFrameCollapse, moveFrame, resizeFrame, frameSelection, restoreFrames, frameMcpTools, setContext, FRAME_COLORS } from './modules/frames.js';
-  import { initSelection, getSelection, selectObject, toggleSelection, clearSelection, selectAll, startMarquee, groupSelection, ungroupSelection, isGroupSelected, alignSelection, distributeSelection, updateSmartGuides, clearSmartGuides, handleSelectionKeydown, loadGroups, onObjectDeleted, moveGroup, resizeGroup, selection, groups, objectToGroup } from './modules/selection.js';
+  import { initFrames, getFrames, getFrame, getFrameOrder, setFrameOrder, createFrame, deleteFrame, updateFrame, toggleFrameCollapse, moveFrame, resizeFrame, frameSelection, restoreFrames, restoreFrame, removeFrameSilent, applyFrameGeometry, applyHistory as applyFrameHistory, frameMcpTools, setContext, FRAME_COLORS } from './modules/frames.js';
+  import { initSelection, getSelection, selectObject, toggleSelection, clearSelection, selectAll, startMarquee, groupSelection, ungroupSelection, isGroupSelected, alignSelection, distributeSelection, updateSmartGuides, clearSmartGuides, handleSelectionKeydown, loadGroups, onObjectDeleted, moveGroup, resizeGroup, applyHistory as applySelectionHistory, selection, groups, objectToGroup } from './modules/selection.js';
   import { initBoards, getBoards, getCurrentBoard, getCurrentBoardId, createBoard, deleteBoard, renameBoard, duplicateBoard, reorderBoards, switchBoard, saveCurrentBoardState, loadBoardState, getTemplates, boardMcpTools, SINGLETON_WIDGETS, setBoardContext } from './modules/boards.js';
   import { initCameraBookmarks, saveCameraBookmark, gotoBookmark, gotoBookmarkByNumber, renameBookmark, deleteBookmark, reorderBookmarks, updateBookmark, getBookmarks, setBookmarks, bookmarkMcpTools, handleBookmarkKeydown } from './modules/camera-bookmarks.js';
   import { initPresentation, startPresentation, exitPresentation, isPresentationMode, getCurrentFrame } from './modules/presentation.js';
-  import { initDrawing, toggleDrawing, isDrawingEnabled, getDrawingState, setDrawingState, moveSelectedDrawing, updateConnectors, startConnector } from './modules/drawing.js';
+  import { initDrawing, toggleDrawing, isDrawingEnabled, getDrawingState, setDrawingState, moveSelectedDrawing, updateConnectors, startConnector, applyHistory as applyDrawingHistory } from './modules/drawing.js';
   import { SHORTCUT_REGISTRY, getShortcutsByCategory, getEffectiveKeys, loadUserShortcuts, saveUserShortcuts, setUserShortcut, resetUserShortcut, userShortcuts } from './modules/shortcuts.js';
   import { mountShortcutsSheet, renderShortcutsSheet, unmountShortcutsSheet } from './modules/shortcuts-sheet.js';
   import { initAgentVisual, showAgentCursor, showAgentHighlight, hideAgentCursor, pulseAgentHighlight, logAgentAction, updateAgentActionStatus, setCurrentRunId, getCurrentRunId, getAgentTimeline, getTimelineByRun, requestAgentUndo, getRevertibleActions, getNonRevertibleActions } from './modules/agent-visual.js';
@@ -3995,12 +4020,12 @@
   // Make modules globally accessible
   window.actionsModule = { actionStack, dispatch, ActionType };
   window.commandPaletteModule = { commandPalette };
-  window.framesModule = { initFrames, getFrames, getFrameOrder, setFrameOrder, createFrame, deleteFrame, updateFrame, toggleFrameCollapse, moveFrame, resizeFrame, frameSelection, restoreFrames, setContext, FRAME_COLORS };
-  window.selectionModule = { initSelection, getSelection, selectObject, toggleSelection, clearSelection, selectAll, startMarquee, groupSelection, ungroupSelection, isGroupSelected, alignSelection, distributeSelection, updateSmartGuides, clearSmartGuides, handleSelectionKeydown, loadGroups, onObjectDeleted, moveGroup, resizeGroup, selection, groups, objectToGroup };
+  window.framesModule = { initFrames, getFrames, getFrame, getFrameOrder, setFrameOrder, createFrame, deleteFrame, updateFrame, toggleFrameCollapse, moveFrame, resizeFrame, frameSelection, restoreFrames, restoreFrame, removeFrameSilent, applyFrameGeometry, applyHistory: applyFrameHistory, setContext, FRAME_COLORS };
+  window.selectionModule = { initSelection, getSelection, selectObject, toggleSelection, clearSelection, selectAll, startMarquee, groupSelection, ungroupSelection, isGroupSelected, alignSelection, distributeSelection, updateSmartGuides, clearSmartGuides, handleSelectionKeydown, loadGroups, onObjectDeleted, moveGroup, resizeGroup, applyHistory: applySelectionHistory, selection, groups, objectToGroup };
   window.boardsModule = { initBoards, getBoards, getCurrentBoard, getCurrentBoardId, createBoard, deleteBoard, renameBoard, duplicateBoard, reorderBoards, switchBoard, saveCurrentBoardState, loadBoardState, getTemplates, SINGLETON_WIDGETS };
   window.cameraBookmarksModule = { initCameraBookmarks, saveCameraBookmark, gotoBookmark, gotoBookmarkByNumber, renameBookmark, deleteBookmark, reorderBookmarks, updateBookmark, getBookmarks, setBookmarks };
   window.presentationModule = { initPresentation, startPresentation, exitPresentation, isPresentationMode, getCurrentFrame };
-  window.drawingModule = { initDrawing, toggleDrawing, isDrawingEnabled, getDrawingState, setDrawingState, moveSelectedDrawing, updateConnectors, startConnector };
+  window.drawingModule = { initDrawing, toggleDrawing, isDrawingEnabled, getDrawingState, setDrawingState, moveSelectedDrawing, updateConnectors, startConnector, applyHistory: applyDrawingHistory };
   window.shortcutsModule = { SHORTCUT_REGISTRY, getShortcutsByCategory, getEffectiveKeys, loadUserShortcuts, saveUserShortcuts, setUserShortcut, resetUserShortcut, userShortcuts };
   window.shortcutsSheetModule = { mountShortcutsSheet, renderShortcutsSheet, unmountShortcutsSheet };
   window.agentVisualModule = { initAgentVisual, showAgentCursor, showAgentHighlight, hideAgentCursor, pulseAgentHighlight, logAgentAction, updateAgentActionStatus, setCurrentRunId, getCurrentRunId, getAgentTimeline, getTimelineByRun, requestAgentUndo, getRevertibleActions, getNonRevertibleActions };
@@ -4062,6 +4087,7 @@
     
     // Set frames context
     window.framesModule.setContext({ widgets: core.widgets, world: document.getElementById('world'), objectEls: core.objectEls });
+    window.framesModule.restoreFrames();
     
     // Initialize command palette with search provider
     if (window.commandPaletteModule?.commandPalette) {
@@ -5050,6 +5076,17 @@
     const type = action.type;
     const id = p.id || p.frameId;
 
+    // Drawing actions carry their own payloads and are restored by the drawing
+    // module, including the CREATE/DELETE inverses of shapes and strokes.
+    if ((type === 'create' || type === 'delete') && p.kind === 'drawing') {
+      window.drawingModule?.applyHistory?.(action);
+      return;
+    }
+    if (String(type).startsWith('draw-')) {
+      window.drawingModule?.applyHistory?.(action);
+      return;
+    }
+
     if (type === 'move' || type === 'resize' || type === 'frame-change') {
       const next = p.current || p.previous;
       if (id && next && setHistoryGeometry(id, next)) {
@@ -5114,11 +5151,6 @@
       window.framesModule?.applyHistory?.(action);
       saveBoard();
       drawMiniMap();
-      return;
-    }
-
-    if (String(type).startsWith('draw-')) {
-      window.drawingModule?.applyHistory?.(action);
       return;
     }
 
@@ -6077,6 +6109,14 @@
   canvas.addEventListener('pointerdown', (e) => {
     if (input.pointerId !== null) return;
     cancelZoomEase();
+    // Shift + drag on empty canvas draws a marquee instead of panning.
+    if (e.shiftKey && window.selectionModule?.startMarquee) {
+      if (!e.metaKey && !e.ctrlKey) {
+        window.selectionModule.startMarquee(e.clientX, e.clientY, true);
+        e.preventDefault();
+        return;
+      }
+    }
     input.pointerId = e.pointerId;
     input.dragging = true;
     input.lastX = e.clientX;
@@ -10660,7 +10700,20 @@
 
   window.addEventListener('keydown', (e) => {
     // Don't intercept shortcuts when typing in inputs
-    const isInput = e.target.matches('input, textarea, [contenteditable="true"]');
+    const isInput = !!(e.target && e.target.matches && e.target.matches('input, textarea, [contenteditable="true"]'));
+
+    // In drawing mode Backspace is the eraser, not "delete selection".
+    if (!isInput && e.key === 'Backspace' && window.drawingModule?.isDrawingEnabled?.()) return;
+
+    // Delete / Backspace and arrow nudging act on the current selection.
+    if (!isInput && window.selectionModule?.handleSelectionKeydown?.(e)) return;
+
+    // Escape clears the selection (presentation mode owns Esc while active).
+    if (e.key === 'Escape' && !isInput && !window.presentationModule?.isPresentationMode?.()) {
+      window.selectionModule?.clearSelection?.();
+      clearSelection();
+      return;
+    }
     
     // ⌘K - Command Palette, in the typing bar drawer.
     if ((e.metaKey || e.ctrlKey) && String(e.key).toLowerCase() === 'k') {
@@ -10765,9 +10818,17 @@
     }
     
     // D - Drawing toggle
-    if (e.key === 'd' && !isInput && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (String(e.key).toLowerCase() === 'd' && !isInput && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       window.drawingModule?.toggleDrawing();
+      return;
+    }
+
+    // N - New sticky note at the centre of the view.
+    if (String(e.key).toLowerCase() === 'n' && !isInput && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      const point = camera.screenToWorld(view.w / 2, view.h / 2);
+      createNote('New note', 'amber', { x: point.x - 160, y: point.y - 112 });
       return;
     }
     
@@ -10787,11 +10848,12 @@
       const n = parseInt(e.key, 10);
       if (window.cameraBookmarksModule?.gotoBookmarkByNumber(n)) {
         e.preventDefault();
+        return;
       }
       return;
     }
     
-    // Arrow keys for canvas navigation (when not in input)
+    // Arrow keys pan the canvas when nothing is selected.
     if (!isInput && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
       // Handled by camera pan logic
       return;
@@ -11538,12 +11600,14 @@ void main(){
   window.AKRA = {
     widgets,
     notes,
+    state,
     camera,
     view,
     objectEls,
     applyObject,
     deleteWidget,
     deleteNote,
+    updateNote,
     createNote,
     createWidget,
     focusObject,
@@ -11551,6 +11615,7 @@ void main(){
     restoreWidgets,
     restoreNotes,
     restoreHidden: restoreAllObjects,
+    getHiddenIds: () => Object.keys(hiddenObjects),
     get hiddenObjects() { return hiddenObjects; },
     lodSuspended,
     toast: orbToast,

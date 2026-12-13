@@ -43,13 +43,22 @@ export function saveCameraBookmark(name = null, camera = null) {
   if (!cam) return null;
   
   const id = 'bm-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+  const view = ctx.view || {};
+  // Store the world point at the centre of the screen. That survives window
+  // resizes, unlike a raw camera offset.
+  const center = cam.screenToWorld
+    ? cam.screenToWorld(view.w / 2, view.h / 2)
+    : { x: (view.w / 2 - cam.x) / cam.scale, y: (view.h / 2 - cam.y) / cam.scale };
+  const cx = center.x;
+  const cy = center.y;
   
   const bookmark = {
     id,
-    name: name || `Bookmark ${bookmarks.length + 1}`,
-    x: cam.x,
-    y: cam.y,
+    name: name || `View ${bookmarks.length + 1}`,
+    x: cx,
+    y: cy,
     scale: cam.scale,
+    version: 2,
     order: bookmarks.length,
     createdAt: Date.now(),
   };
@@ -61,7 +70,7 @@ export function saveCameraBookmark(name = null, camera = null) {
   dispatchCameraBookmark('add', { ...bookmark });
   
   // Show toast
-  showToast(`Saved bookmark: ${bookmark.name}`);
+  showToast(`Saved ${bookmark.name} · press ${bookmarks.length} to jump back`);
   
   return bookmark;
 }
@@ -74,10 +83,16 @@ export function gotoBookmark(bookmarkId, animate = true) {
   const ctx = window.boardContext;
   if (!ctx || !ctx.camera) return false;
   
-  if (animate && ctx.camera.flyTo) {
-    ctx.camera.flyTo(bookmark.x, bookmark.y, bookmark.scale);
+  if (bookmark.version === 2 && ctx.camera.flyTo) {
+    if (animate) ctx.camera.flyTo(bookmark.x, bookmark.y, bookmark.scale);
+    else ctx.camera.centerOn(bookmark.x, bookmark.y, bookmark.scale);
+  } else if (animate && ctx.camera.flyTo && bookmark.center) {
+    ctx.camera.flyTo(bookmark.center.x, bookmark.center.y, bookmark.scale);
   } else if (ctx.camera.setState) {
+    // Legacy bookmarks stored camera offsets.
     ctx.camera.setState({ x: bookmark.x, y: bookmark.y, scale: bookmark.scale });
+  } else if (ctx.camera.centerOn) {
+    ctx.camera.centerOn(bookmark.x, bookmark.y, bookmark.scale);
   }
   
   dispatchCameraBookmark('goto', { ...bookmark });
@@ -90,6 +105,7 @@ export function gotoBookmarkByNumber(n) {
   const bookmark = getBookmarks()[n - 1];
   if (bookmark) {
     gotoBookmark(bookmark.id);
+    showToast(`Jumped to ${bookmark.name}`);
     return true;
   }
   return false;
@@ -152,10 +168,15 @@ export function updateBookmark(bookmarkId) {
   const cam = ctx.camera.getState?.() || ctx.camera;
   if (!cam) return false;
   
+  const view = ctx.view || {};
+  const center = cam.screenToWorld
+    ? cam.screenToWorld(view.w / 2, view.h / 2)
+    : { x: (view.w / 2 - cam.x) / cam.scale, y: (view.h / 2 - cam.y) / cam.scale };
   const previous = { x: bookmark.x, y: bookmark.y, scale: bookmark.scale };
-  bookmark.x = cam.x;
-  bookmark.y = cam.y;
+  bookmark.x = center.x;
+  bookmark.y = center.y;
   bookmark.scale = cam.scale;
+  bookmark.version = 2;
   saveBookmarks();
   
   dispatchCameraBookmark('update', { ...bookmark, previous });

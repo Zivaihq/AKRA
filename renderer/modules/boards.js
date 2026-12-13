@@ -1,7 +1,7 @@
 // renderer/modules/boards.js
 // Multiple boards/workspaces + templates
 
-import { dispatch, ActionType, dispatchBoardCreate, dispatchBoardSwitch } from './actions.js';
+import { dispatch, actionStack, ActionType, dispatchBoardCreate, dispatchBoardSwitch } from './actions.js';
 
 const BOARDS_KEY = 'wb:v1:boards';
 const BOARD_ORDER_KEY = 'wb:v1:board-order';
@@ -272,7 +272,10 @@ export function switchBoard(boardId) {
   
   saveBoards();
   
+  // History is per board; carrying entries across boards would apply moves to
+  // objects that no longer exist.
   dispatchBoardSwitch(boardId, { previousBoardId });
+  actionStack.clear();
   
   // Notify UI
   window.dispatchEvent(new CustomEvent('akra:board-switched', { 

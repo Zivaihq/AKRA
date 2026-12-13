@@ -42,6 +42,10 @@ export function getFrames() {
   return frames;
 }
 
+export function getFrame(id) {
+  return frames[id] || null;
+}
+
 export function getFrameOrder() {
   return [...frameOrder];
 }
@@ -138,14 +142,16 @@ export function frameSelection(widgetIds, title = 'Frame') {
   
   // Calculate bounds
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const liveState = (window.AKRA && window.AKRA.state) || {};
   for (const id of widgetIds) {
-    const widget = widgets[id];
+    const widget = liveState[id] || widgets[id];
     if (!widget) continue;
     minX = Math.min(minX, widget.x);
     minY = Math.min(minY, widget.y);
     maxX = Math.max(maxX, widget.x + widget.w);
     maxY = Math.max(maxY, widget.y + widget.h);
   }
+  if (!Number.isFinite(minX)) return null;
   
   // Add padding
   const padding = 40;
@@ -213,7 +219,7 @@ export function toggleFrameCollapse(id) {
 }
 
 // Move frame (and contained widgets)
-export function moveFrame(id, dx, dy) {
+export function moveFrame(id, dx, dy, options = {}) {
   const frame = frames[id];
   if (!frame) return;
   
@@ -233,12 +239,12 @@ export function moveFrame(id, dx, dy) {
   }
   
   saveFrames();
-  dispatchFrameUpdate(id, previous, { ...frame });
+  if (!options.silent) dispatchFrameUpdate(id, previous, { ...frame });
   renderFrame(frame);
 }
 
 // Resize frame
-export function resizeFrame(id, dw, dh) {
+export function resizeFrame(id, dw, dh, options = {}) {
   const frame = frames[id];
   if (!frame) return;
   
@@ -247,7 +253,7 @@ export function resizeFrame(id, dw, dh) {
   frame.h = Math.max(MIN_FRAME_SIZE, frame.h + dh);
   
   saveFrames();
-  dispatchFrameUpdate(id, previous, { ...frame });
+  if (!options.silent) dispatchFrameUpdate(id, previous, { ...frame });
   renderFrame(frame);
 }
 
@@ -404,6 +410,8 @@ function startFrameDrag(frameId, clientX, clientY) {
     frameId,
     startX: frame.x,
     startY: frame.y,
+    x: frame.x,
+    y: frame.y,
     clientX,
     clientY,
   };
@@ -415,17 +423,36 @@ function startFrameDrag(frameId, clientX, clientY) {
 
 function onFrameDragMove(e) {
   if (!frameDragState) return;
-  const dx = e.clientX - frameDragState.clientX;
-  const dy = e.clientY - frameDragState.clientY;
-  moveFrame(frameDragState.frameId, dx, dy);
+  const scale = (window.boardContext && window.boardContext.camera && window.boardContext.camera.scale) || 1;
+  const dx = (e.clientX - frameDragState.clientX) / scale;
+  const dy = (e.clientY - frameDragState.clientY) / scale;
+  moveFrame(frameDragState.frameId, dx, dy, { silent: true });
   frameDragState.clientX = e.clientX;
   frameDragState.clientY = e.clientY;
+  const frame = frames[frameDragState.frameId];
+  if (frame) {
+    frameDragState.x = frame.x;
+    frameDragState.y = frame.y;
+  }
 }
 
 function onFrameDragEnd() {
   document.removeEventListener('pointermove', onFrameDragMove);
   document.removeEventListener('pointerup', onFrameDragEnd);
   document.body.style.cursor = '';
+  if (frameDragState && !frameDragState.resizing) {
+    const { frameId, startX, startY, x, y } = frameDragState;
+    const frame = frames[frameId];
+    if (frame && (startX !== x || startY !== y)) {
+      dispatchFrameUpdate(frameId, { x: startX, y: startY }, { ...frame });
+    }
+  } else if (frameDragState && frameDragState.resizing) {
+    const { frameId, startW, startH } = frameDragState;
+    const frame = frames[frameId];
+    if (frame && (startW !== frame.w || startH !== frame.h)) {
+      dispatchFrameUpdate(frameId, { w: startW, h: startH }, { ...frame });
+    }
+  }
   frameDragState = null;
 }
 
@@ -449,9 +476,10 @@ function startFrameResize(frameId, clientX, clientY) {
 
 function onFrameResizeMove(e) {
   if (!frameDragState || !frameDragState.resizing) return;
-  const dx = e.clientX - frameDragState.clientX;
-  const dy = e.clientY - frameDragState.clientY;
-  resizeFrame(frameDragState.frameId, dx, dy);
+  const scale = (window.boardContext && window.boardContext.camera && window.boardContext.camera.scale) || 1;
+  const dx = (e.clientX - frameDragState.clientX) / scale;
+  const dy = (e.clientY - frameDragState.clientY) / scale;
+  resizeFrame(frameDragState.frameId, dx, dy, { silent: true });
   frameDragState.clientX = e.clientX;
   frameDragState.clientY = e.clientY;
 }
@@ -621,6 +649,71 @@ export function restoreFrames() {
     if (frame) {
       renderFrame(frame);
       updateFrameWidgets(frame);
+    }
+  }
+}
+
+// Recreate a frame from a history snapshot without emitting a new action.
+export function restoreFrame(data) {
+  if (!data || !data.id) return false;
+  if (frames[data.id]) return true;
+  const frame = { ...data };
+  frames[frame.id] = frame;
+  if (!frameOrder.includes(frame.id)) frameOrder.push(frame.id);
+  saveFrames();
+  renderFrame(frame);
+  updateFrameWidgets(frame);
+  return true;
+}
+
+// Remove a frame from history without emitting a new action.
+export function removeFrameSilent(id) {
+  const frame = frames[id];
+  if (!frame) return false;
+  const idx = frameOrder.indexOf(id);
+  if (idx >= 0) frameOrder.splice(idx, 1);
+  frameOrder.forEach((fid, i) => { if (frames[fid]) frames[fid].order = i; });
+  delete frames[id];
+  saveFrames();
+  const el = document.getElementById(id);
+  if (el) el.remove();
+  return true;
+}
+
+// Move/resize a frame silently from a history entry.
+export function applyFrameGeometry(id, next) {
+  const frame = frames[id];
+  if (!frame || !next) return false;
+  if (Number.isFinite(next.x)) frame.x = next.x;
+  if (Number.isFinite(next.y)) frame.y = next.y;
+  if (Number.isFinite(next.w)) frame.w = Math.max(MIN_FRAME_SIZE, next.w);
+  if (Number.isFinite(next.h)) frame.h = Math.max(MIN_FRAME_SIZE, next.h);
+  saveFrames();
+  renderFrame(frame);
+  return true;
+}
+
+export function applyHistory(action) {
+  if (!action || !action.payload) return;
+  const p = action.payload;
+  switch (action.type) {
+    case 'frame-create':
+      restoreFrame(p.data && p.data.frame ? p.data.frame : p.data);
+      break;
+    case 'frame-delete':
+      removeFrameSilent(p.frameId);
+      break;
+    case 'frame-update':
+      applyFrameGeometry(p.frameId, p.current || p.previous);
+      break;
+    case 'frame-collapse': {
+      const frame = frames[p.frameId];
+      if (frame) {
+        frame.collapsed = !!p.collapsed;
+        saveFrames();
+        renderFrame(frame);
+      }
+      break;
     }
   }
 }
