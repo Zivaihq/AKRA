@@ -1203,8 +1203,55 @@ ipcMain.handle('mic:request-permission', async () => {
 });
 
 ipcMain.handle('system:open-mic-settings', async () => {
-  shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone');
+  shell.openExternal(SYSTEM_PERMISSION_PANES.microphone);
   return { ok: true };
+});
+
+// macOS keeps every privacy switch in System Settings, but each one opens on
+// its own pane. The typing bar lists the switches the app needs and sends the
+// user to the right pane in one click.
+const SYSTEM_PERMISSION_PANES = {
+  microphone: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
+  camera: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Camera',
+  screen: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
+  accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
+};
+
+// Status per permission: 'granted', 'denied', 'restricted', 'not-determined'
+// or 'unknown' when macOS will not say.
+function systemPermissionItems() {
+  if (process.platform !== 'darwin') return [];
+  const media = [
+    ['microphone', 'Microphone'],
+    ['camera', 'Camera'],
+    ['screen', 'Screen Recording'],
+  ];
+  const items = media.map(([key, label]) => {
+    let status = 'unknown';
+    try {
+      status = systemPreferences.getMediaAccessStatus(key) || 'unknown';
+    } catch (_) {}
+    return { key, label, status };
+  });
+  let accessibility = 'not-determined';
+  try {
+    accessibility = systemPreferences.isTrustedAccessibilityClient(false) ? 'granted' : 'not-determined';
+  } catch (_) {}
+  items.push({ key: 'accessibility', label: 'Accessibility', status: accessibility });
+  return items;
+}
+
+ipcMain.handle('permissions:status', () => ({ ok: true, items: systemPermissionItems() }));
+
+ipcMain.handle('permissions:open-settings', async (_event, key) => {
+  const pane = SYSTEM_PERMISSION_PANES[String(key || '')];
+  if (!pane) return { ok: false, error: 'Unknown permission' };
+  try {
+    await shell.openExternal(pane);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
 });
 
 ipcMain.handle('wallet:get-install-info', async () => {
@@ -3395,10 +3442,10 @@ async function requestSystemPermissions() {
   if (process.platform !== 'darwin') return;
   const missing = [];
   const panes = {
-    Microphone: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
-    Camera: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Camera',
-    'Screen Recording': 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
-    Accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
+    Microphone: SYSTEM_PERMISSION_PANES.microphone,
+    Camera: SYSTEM_PERMISSION_PANES.camera,
+    'Screen Recording': SYSTEM_PERMISSION_PANES.screen,
+    Accessibility: SYSTEM_PERMISSION_PANES.accessibility,
   };
 
   // macOS shows its own prompt for these two.

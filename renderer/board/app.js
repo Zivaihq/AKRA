@@ -6421,6 +6421,31 @@
     }
   }
 
+  // The drawer lists the macOS permissions AKRA needs, so the bar reads the
+  // live status here and asks for the matching System Settings pane.
+  async function replyPermissions() {
+    if (!window.electronAPI || !window.electronAPI.invoke) return;
+    try {
+      const result = await window.electronAPI.invoke('permissions:status');
+      postToTypingBar({ type: 'tb-permissions-state', items: (result && result.items) || [] });
+    } catch (_) {
+      postToTypingBar({ type: 'tb-permissions-state', items: [] });
+    }
+  }
+
+  async function handlePermissionMessage(d) {
+    if (!window.electronAPI || !window.electronAPI.invoke) return;
+    if (d.type === 'tb-open-permission') {
+      try {
+        await window.electronAPI.invoke('permissions:open-settings', String(d.key || ''));
+      } catch (_) {}
+      // macOS updates the switch while the user is away; re-read shortly after.
+      setTimeout(replyPermissions, 900);
+      return;
+    }
+    await replyPermissions();
+  }
+
   async function handleNotchMessage(d) {
     if (!window.electronAPI || !window.electronAPI.invoke) return;
     if (d.type === 'tb-notch-get') {
@@ -6454,6 +6479,10 @@
     if (!d) return;
     if (d.type === 'tb-notch-get' || d.type === 'tb-notch-refresh' || d.type === 'tb-notch-set' || d.type === 'tb-notch-action') {
       handleNotchMessage(d);
+      return;
+    }
+    if (d.type === 'tb-permissions-get' || d.type === 'tb-open-permission') {
+      handlePermissionMessage(d);
       return;
     }
     if (d.type === 'tb-robot-frame') {

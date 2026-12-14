@@ -11,7 +11,7 @@ import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from
 import { motion, AnimatePresence } from 'motion/react';
 import { MicIcon } from './Icons';
 import { playSound } from '../utils/audio';
-import { X, Paperclip, Image as ImageIcon, FileText, Settings } from 'lucide-react';
+import { X, Paperclip, Image as ImageIcon, FileText, Settings, ShieldCheck } from 'lucide-react';
 import { RobotHead } from 'robot-heads';
 import { useMicrophone } from 'voice-glow';
 import { NotchSettingsPanel, type NotchSettings, type NotchState } from './NotchSettingsPanel';
@@ -28,6 +28,16 @@ const MODELS = [
 ] as const;
 
 type ModelId = (typeof MODELS)[number]['id'];
+
+type PermissionItem = { key: string; label: string; status: string };
+
+// Shown until the host answers, so the drawer always lists what AKRA needs.
+const PERMISSIONS_FALLBACK: PermissionItem[] = [
+  { key: 'microphone', label: 'Microphone', status: 'unknown' },
+  { key: 'camera', label: 'Camera', status: 'unknown' },
+  { key: 'screen', label: 'Screen Recording', status: 'unknown' },
+  { key: 'accessibility', label: 'Accessibility', status: 'unknown' },
+];
 
 function SettingsSwitch({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) {
   return (
@@ -74,6 +84,9 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
   const [notchOpen, setNotchOpen] = useState(false);
   const [notchState, setNotchState] = useState<NotchState | null>(null);
 
+  // macOS permissions the app needs, with a one-click trip to System Settings.
+  const [permissions, setPermissions] = useState<PermissionItem[] | null>(null);
+
   const updateSetting = useCallback(
     (patch: { sound?: boolean; amberCaret?: boolean; model?: ModelId }) => {
       if (typeof patch.sound === 'boolean') setSoundOn(patch.sound);
@@ -116,6 +129,27 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
     return () => clearInterval(timer);
   }, [isOpen, notchOpen, requestNotch]);
 
+  const requestPermissions = useCallback(() => {
+    postToHost({ type: 'tb-permissions-get' });
+  }, [postToHost]);
+
+  // Poll while the drawer is open: the user flips a switch in System Settings
+  // and the drawer picks the new state up without a reload.
+  useEffect(() => {
+    if (!isOpen) return;
+    requestPermissions();
+    const timer = setInterval(requestPermissions, 2500);
+    return () => clearInterval(timer);
+  }, [isOpen, requestPermissions]);
+
+  const openPermissionSettings = useCallback(
+    (key: string) => {
+      postToHost({ type: 'tb-open-permission', key });
+      if (soundOn) playSound('select');
+    },
+    [postToHost, soundOn]
+  );
+
   useEffect(() => {
     const onHostMessage = (event: MessageEvent) => {
       const data = event.data;
@@ -140,6 +174,8 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
         setQuery(data.prompt);
         setCaretPosition(data.prompt.length);
         inputRef.current?.focus();
+      } else if (data.type === 'tb-permissions-state' && Array.isArray(data.items)) {
+        setPermissions(data.items as PermissionItem[]);
       } else if (data.type === 'tb-notch-state') {
         setNotchState({
           settings: data.settings,
@@ -684,6 +720,57 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
               onRecenter={() => postToHost({ type: 'tb-notch-action', action: 'recenter' })}
               onHide={() => postToHost({ type: 'tb-notch-action', action: 'hide' })}
             />
+
+            {/* Permissions — every switch AKRA needs, each one opens its own
+                part of macOS System Settings. */}
+            <div className="mx-4 mb-2 w-[calc(100%-2rem)] rounded-2xl border border-white/12 bg-black/30 px-3 py-2.5 text-white/80">
+              <div className="mb-1 flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+                <div className="flex items-center gap-1.5 text-[12px] font-medium text-white/90">
+                  <ShieldCheck size={13} className="text-amber-400" />
+                  <span>Permissions</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={requestPermissions}
+                  className="text-[10px] text-white/45 transition-colors hover:text-white cursor-pointer"
+                >
+                  Refresh
+                </button>
+              </div>
+
+              {(permissions && permissions.length > 0 ? permissions : PERMISSIONS_FALLBACK).map((item) => {
+                const on = item.status === 'granted';
+                const stateLabel = on ? 'On' : item.status === 'unknown' ? 'Check' : 'Needed';
+                return (
+                  <div key={item.key} className="flex items-center justify-between gap-2 py-1">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span
+                        className={`size-1.5 shrink-0 rounded-full ${on ? 'bg-emerald-400' : 'bg-amber-400'}`}
+                      />
+                      <span className="truncate text-[12px]">{item.label}</span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className={`text-[10px] ${on ? 'text-emerald-300' : 'text-amber-300'}`}>
+                        {stateLabel}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => openPermissionSettings(item.key)}
+                        title={`Open ${item.label} in System Settings`}
+                        aria-label={`Open ${item.label} in System Settings`}
+                        className="rounded-full border border-white/15 bg-white/10 px-2.5 py-[3px] text-[10px] font-medium text-white/80 transition-colors hover:bg-white/20 hover:text-white cursor-pointer"
+                      >
+                        Open
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+
+              <p className="mt-1.5 text-[10px] leading-snug text-white/40">
+                Open shows this permission in System Settings. Switch AKRA on there.
+              </p>
+            </div>
 
             {/* Action Buttons — no separators */}
             <div className="flex items-center justify-end gap-2 w-full px-4 pt-1 pb-3 flex-wrap">
