@@ -559,9 +559,11 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
                   aria-label="Close drawer"
                   className="flex size-8 items-center justify-center rounded-full transition-all duration-200 hover:bg-white/10 active:scale-95 cursor-pointer"
                 >
-                  <span className="flex size-9 items-center justify-center rounded-full bg-white/95 shadow-sm">
-                    <img src="/drawer-icon.png" alt="" className="h-6 w-auto object-contain" />
-                  </span>
+                  <img
+                    src="/drawer-icon.png"
+                    alt=""
+                    className="h-6 w-auto object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]"
+                  />
                 </button>
               </div>
 
@@ -892,9 +894,11 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
             aria-label={isOpen ? 'Close drawer' : 'Open drawer'}
             aria-expanded={isOpen}
           >
-            <span className="flex size-7 items-center justify-center rounded-full bg-white/95 shadow-sm">
-              <img src="/drawer-icon.png" alt="" className="h-5 w-auto object-contain" />
-            </span>
+            <img
+              src="/drawer-icon.png"
+              alt=""
+              className="h-5 w-auto object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]"
+            />
           </button>
         </div>
       </div>
