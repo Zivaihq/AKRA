@@ -1,4 +1,4 @@
-const { app, BrowserWindow, session, ipcMain, dialog, shell, clipboard, Menu, Tray, nativeImage, systemPreferences, safeStorage, globalShortcut, screen, powerMonitor } = require('electron');
+const { app, BrowserWindow, session, ipcMain, dialog, shell, clipboard, Menu, Tray, nativeImage, systemPreferences, safeStorage, globalShortcut, screen, powerMonitor, desktopCapturer } = require('electron');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
@@ -3388,6 +3388,70 @@ function installCspFilter() {
   });
 }
 
+/* A feature that asks for its permission late can fail without a word. Ask for
+   everything the app needs at launch, and send the user to the one place that
+   can grant the rest. */
+async function requestSystemPermissions() {
+  if (process.platform !== 'darwin') return;
+  const missing = [];
+  const panes = {
+    Microphone: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
+    Camera: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Camera',
+    'Screen Recording': 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
+    Accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
+  };
+
+  // macOS shows its own prompt for these two.
+  for (const kind of ['microphone', 'camera']) {
+    try {
+      if (systemPreferences.getMediaAccessStatus(kind) === 'granted') continue;
+      const granted = await systemPreferences.askForMediaAccess(kind);
+      if (!granted) missing.push(kind === 'microphone' ? 'Microphone' : 'Camera');
+    } catch (error) {
+      console.warn(`Could not ask for ${kind} access:`, error.message);
+    }
+  }
+
+  // Screen recording has no prompt of its own: asking for a capture source
+  // puts the app in the macOS list, so the user only has to switch it on.
+  try {
+    if (systemPreferences.getMediaAccessStatus('screen') !== 'granted') {
+      await desktopCapturer
+        .getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } })
+        .catch(() => []);
+      missing.push('Screen Recording');
+    }
+  } catch (error) {
+    console.warn('Could not check screen access:', error.message);
+  }
+
+  // The notch readings and the palette hotkeys need Accessibility.
+  try {
+    if (!systemPreferences.isTrustedAccessibilityClient(false)) {
+      systemPreferences.isTrustedAccessibilityClient(true);
+      missing.push('Accessibility');
+    }
+  } catch (error) {
+    console.warn('Could not check accessibility access:', error.message);
+  }
+
+  if (missing.length === 0) return;
+  try {
+    const { response } = await dialog.showMessageBox({
+      type: 'info',
+      buttons: ['Open System Settings', 'Later'],
+      defaultId: 0,
+      cancelId: 1,
+      message: 'AKRA needs a few permissions',
+      detail:
+        `Switch these on for AKRA so every feature works:\n\n• ${missing.join('\n• ')}` +
+        '\n\nKeychain, files and notifications ask on first use.',
+    });
+    const pane = panes[missing[0]];
+    if (response === 0 && pane) shell.openExternal(pane);
+  } catch (_) {}
+}
+
 app.whenReady().then(async () => {
   // The app started as an accessory process (no Dock icon, no menu bar).
   // Force a normal app so the Dock tile and app switcher entry are present.
@@ -3413,10 +3477,8 @@ app.whenReady().then(async () => {
   await clipboardHistory.start();
   await startCallbackServer();
   
-  // Request mic permission for voice input
-  try {
-    await systemPreferences.askForMediaAccess('microphone');
-  } catch (_) {}
+  // Voice, camera, screen and accessibility permissions, all at launch.
+  await requestSystemPermissions();
   
   // Start servers
   await startTypingBarServer();

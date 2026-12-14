@@ -11,7 +11,7 @@ import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from
 import { motion, AnimatePresence } from 'motion/react';
 import { MicIcon } from './Icons';
 import { playSound } from '../utils/audio';
-import { X, Paperclip, Image as ImageIcon, FileText, Settings, ChevronDown } from 'lucide-react';
+import { X, Paperclip, Image as ImageIcon, FileText, Settings } from 'lucide-react';
 import { RobotHead } from 'robot-heads';
 import { useMicrophone } from 'voice-glow';
 import { NotchSettingsPanel, type NotchSettings, type NotchState } from './NotchSettingsPanel';
@@ -130,6 +130,12 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
         setCaretPosition(0);
         setAttachments([]);
         inputRef.current?.focus();
+      } else if (data.type === 'tb-open-drawer') {
+        // The board asks for the drawer (command palette, sign-in cover), so
+        // the bar has to obey its host.
+        setIsOpen(true);
+      } else if (data.type === 'tb-close-drawer') {
+        setIsOpen(false);
       } else if (data.type === 'tb-prompt' && typeof data.prompt === 'string') {
         setQuery(data.prompt);
         setCaretPosition(data.prompt.length);
@@ -424,6 +430,8 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
         return;
       }
 
+      // Enter sends. Cmd+Enter and Ctrl+Enter send too, so the bar needs no
+      // send button at all.
       if (e.key === 'Enter' && !e.shiftKey) {
         if (isListening) {
           stopListening();
@@ -523,10 +531,10 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
                 duration: 0.22,
               },
             }}
-            className="w-full overflow-hidden mb-3 origin-bottom"
+            className="w-full overflow-hidden origin-bottom"
           >
             <div
-              className="w-full flex flex-col items-center justify-center text-white/90 rounded-[32px] spotlight-drawer-glass border border-white/15 shadow-none"
+              className="w-full flex flex-col items-center justify-center text-white/90 rounded-t-[32px] rounded-b-[22px] spotlight-drawer-glass border border-white/15 shadow-none"
               style={{
                 transform: 'translateZ(0)',
                 WebkitMaskImage: '-webkit-radial-gradient(white, black)',
@@ -551,7 +559,9 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
                   aria-label="Close drawer"
                   className="flex size-8 items-center justify-center rounded-full transition-all duration-200 hover:bg-white/10 active:scale-95 cursor-pointer"
                 >
-                  <img src="/88.png" alt="" className="size-5 object-contain" />
+                  <span className="flex size-9 items-center justify-center rounded-full bg-white/95 shadow-sm">
+                    <img src="/drawer-icon.png" alt="" className="h-6 w-auto object-contain" />
+                  </span>
                 </button>
               </div>
 
@@ -852,7 +862,8 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
           />
         </div>
 
-        {/* Right side controls: Clear '✕' + Call Button + Open Drawer Button */}
+        {/* Right side controls: Clear '✕' + the drawer button. Writing sends
+            itself, so the bar has no send button. */}
         <div className="flex items-center gap-1.5 shrink-0">
           {query && (
             <button
@@ -865,8 +876,8 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
             </button>
           )}
 
-          {/* Quiet drawer trigger. The drawer keeps the big 88 button in its
-              own header; the bar only needs a small affordance. */}
+          {/* The drawer button: the chrome monogram from the AKRA mark. The
+              drawer header shows the same button, so the control reads as one. */}
           <button
             type="button"
             onClick={(e) => {
@@ -881,7 +892,9 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
             aria-label={isOpen ? 'Close drawer' : 'Open drawer'}
             aria-expanded={isOpen}
           >
-            <ChevronDown size={14} className={`transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`} />
+            <span className="flex size-7 items-center justify-center rounded-full bg-white/95 shadow-sm">
+              <img src="/drawer-icon.png" alt="" className="h-5 w-auto object-contain" />
+            </span>
           </button>
         </div>
       </div>
