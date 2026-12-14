@@ -526,7 +526,7 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
             className="w-full overflow-hidden mb-3 origin-bottom"
           >
             <div
-              className="w-full flex flex-col items-center justify-center text-white/90 rounded-[32px] spotlight-glass-top border border-white/15 shadow-none"
+              className="w-full flex flex-col items-center justify-center text-white/90 rounded-[32px] spotlight-drawer-glass border border-white/15 shadow-none"
               style={{
                 transform: 'translateZ(0)',
                 WebkitMaskImage: '-webkit-radial-gradient(white, black)',
