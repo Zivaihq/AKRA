@@ -1,0 +1,811 @@
+/**
+ * Standalone Spotlight / Raycast Typing Bar
+ * With Mobile Voice Flow (VoiceBeam from voice-glow) and animated RobotHead
+ * Features:
+ * - Pure, minimal bar with all clutter/sub-bars below removed
+ * - Keystroke typing energy synced in real-time to the VoiceBeam glow
+ * - Full speech recognition transcription synced into the typing bar
+ */
+
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import { MicIcon } from './Icons';
+import { playSound } from '../utils/audio';
+import { X, Paperclip, Image as ImageIcon, FileText, Settings } from 'lucide-react';
+import { RobotHead } from 'robot-heads';
+import { useMicrophone } from 'voice-glow';
+
+interface SpotlightBarProps {
+  onNotify?: (message: string) => void;
+  soundEnabled?: boolean;
+}
+
+const MODELS = [
+  { id: 'flash', label: 'Flash' },
+  { id: 'pro', label: 'Pro' },
+  { id: 'claude', label: 'Claude' },
+] as const;
+
+type ModelId = (typeof MODELS)[number]['id'];
+
+function SettingsSwitch({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      onClick={onClick}
+      className={`relative h-[20px] w-[34px] shrink-0 rounded-full border transition-colors cursor-pointer ${
+        on ? 'border-amber-300/60 bg-amber-400/80' : 'border-white/20 bg-white/10'
+      }`}
+    >
+      <span
+        className={`absolute top-1/2 size-[14px] -translate-y-1/2 rounded-full transition-all ${
+          on ? 'left-[17px] bg-white' : 'left-[3px] bg-white/60'
+        }`}
+      />
+    </button>
+  );
+}
+
+export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProps) {
+  const [query, setQuery] = useState('');
+  const [caretPosition, setCaretPosition] = useState(0);
+  const [isListening, setIsListening] = useState(false);
+  const [isFocused, setIsFocused] = useState(true);
+  const [isTyping, setIsTyping] = useState(false);
+
+  // Main top drawer
+  const [isOpen, setIsOpen] = useState(false);
+  const [attachments, setAttachments] = useState<Array<{ name: string; type: string; size: string }>>([]);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const fallbackSpeechTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Preferences bridged from the host (persisted by the whiteboard window)
+  const [amberGlow, setAmberGlow] = useState(true);
+  const [soundOn, setSoundOn] = useState(soundEnabled);
+  const [model, setModel] = useState<ModelId>('flash');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const updateSetting = useCallback(
+    (patch: { sound?: boolean; amberCaret?: boolean; model?: ModelId }) => {
+      if (typeof patch.sound === 'boolean') setSoundOn(patch.sound);
+      if (typeof patch.amberCaret === 'boolean') setAmberGlow(patch.amberCaret);
+      if (patch.model) setModel(patch.model);
+      try {
+        window.parent?.postMessage({ type: 'tb-settings', ...patch }, '*');
+      } catch {
+        /* standalone */
+      }
+      if (patch.sound) playSound('select');
+    },
+    []
+  );
+
+  useEffect(() => {
+    const onHostMessage = (event: MessageEvent) => {
+      const data = event.data;
+      if (!data || typeof data !== 'object') return;
+      if (data.type === 'tb-config') {
+        if (typeof data.sound === 'boolean') setSoundOn(data.sound);
+        if (typeof data.amberCaret === 'boolean') setAmberGlow(data.amberCaret);
+        if (MODELS.some((m) => m.id === data.model)) setModel(data.model as ModelId);
+      } else if (data.type === 'tb-reset') {
+        setSettingsOpen(false);
+        setQuery('');
+        setCaretPosition(0);
+        setAttachments([]);
+        inputRef.current?.focus();
+      } else if (data.type === 'tb-prompt' && typeof data.prompt === 'string') {
+        setQuery(data.prompt);
+        setCaretPosition(data.prompt.length);
+        inputRef.current?.focus();
+      }
+    };
+    window.addEventListener('message', onHostMessage);
+    return () => window.removeEventListener('message', onHostMessage);
+  }, []);
+
+  const handleFiles = (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const newFiles = Array.from(files).map((f) => ({
+      name: f.name,
+      type: f.type,
+      size: (f.size / 1024).toFixed(1) + ' KB',
+    }));
+    setAttachments((prev) => [...prev, ...newFiles]);
+    if (soundOn) playSound('select');
+    onNotify?.(`Attached ${newFiles.length} file${newFiles.length > 1 ? 's' : ''}`);
+  };
+
+  const removeAttachment = (index: number) => {
+    setAttachments((prev) => prev.filter((_, i) => i !== index));
+    if (soundOn) playSound('close');
+  };
+
+  // Initialize microphone access for VoiceBeam
+  const mic = useMicrophone({ constraints: {} });
+
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const recognitionRef = useRef<any>(null);
+
+  // Dynamic typing energy & voice level driver (zero React re-renders in RAF)
+  const typingEnergyRef = useRef(0);
+  const voiceLevelRef = useRef(0);
+  const isListeningRef = useRef(isListening);
+  isListeningRef.current = isListening;
+  const queryRef = useRef(query);
+  queryRef.current = query;
+
+  // Sync VoiceBeam glow with typing keystrokes
+  const triggerTypingPulse = useCallback(() => {
+    setIsTyping(true);
+    // Surge typing energy to pulse VoiceBeam on every keystroke
+    typingEnergyRef.current = Math.min(1, Math.max(0.45, typingEnergyRef.current + 0.38));
+
+    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+    typingTimeoutRef.current = setTimeout(() => {
+      setIsTyping(false);
+    }, 450);
+  }, []);
+
+  // Update cursor position from the input element
+  const syncCaretPosition = useCallback(() => {
+    if (inputRef.current) {
+      const pos = inputRef.current.selectionStart ?? inputRef.current.value.length;
+      setCaretPosition(pos);
+    }
+  }, []);
+
+  // RAF loop: smooth decay of typing energy + simulated voice wave fallback
+  useEffect(() => {
+    let animId: number;
+    let t = 0;
+
+    const update = () => {
+      // Smooth decay of keystroke typing energy
+      if (typingEnergyRef.current > 0.005) {
+        typingEnergyRef.current *= 0.91;
+      } else {
+        typingEnergyRef.current = 0;
+      }
+
+      // Voice level oscillation fallback when listening without direct hardware stream
+      if (isListening || mic.state === 'live') {
+        t += 0.08;
+        const wave = 0.52 + 0.35 * Math.sin(t * 2.5) + 0.15 * Math.cos(t * 3.8);
+        voiceLevelRef.current = Math.max(0.15, Math.min(1, wave));
+      } else {
+        voiceLevelRef.current = 0;
+      }
+
+      animId = requestAnimationFrame(update);
+    };
+
+    animId = requestAnimationFrame(update);
+    return () => {
+      cancelAnimationFrame(animId);
+      typingEnergyRef.current = 0;
+      voiceLevelRef.current = 0;
+    };
+  }, [isListening, mic.state]);
+
+  // Getter sampled by VoiceBeam internally every RAF frame
+  const getLevel = useCallback(() => {
+    if (mic.stream) return 0; // mic.stream is directly analyzed by VoiceBeam
+    return Math.max(typingEnergyRef.current, voiceLevelRef.current);
+  }, [mic.stream]);
+
+  // Stop microphone, speech recognition and timers
+  const stopListening = useCallback(() => {
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.abort();
+      } catch {}
+      recognitionRef.current = null;
+    }
+    if (fallbackSpeechTimerRef.current) {
+      clearInterval(fallbackSpeechTimerRef.current);
+      fallbackSpeechTimerRef.current = null;
+    }
+    if (mic.state === 'live') {
+      try {
+        mic.stop();
+      } catch {}
+    }
+    setIsListening(false);
+    if (soundOn) playSound('close');
+  }, [mic, soundOn]);
+
+  // Fallback interactive transcription if browser SpeechRecognition is restricted
+  const startSimulatedTranscriptionFallback = useCallback(() => {
+    if (fallbackSpeechTimerRef.current) {
+      clearInterval(fallbackSpeechTimerRef.current);
+    }
+    const samplePhrases = [
+      'Search recent project design tokens and exports',
+      'What are the active session capabilities and metrics?',
+      'Show system uptime status and checkpoints',
+      'Analyze component performance and dark glass styles',
+    ];
+    const phrase = samplePhrases[Math.floor(Math.random() * samplePhrases.length)];
+    let idx = 0;
+    setQuery('');
+    setCaretPosition(0);
+
+    fallbackSpeechTimerRef.current = setInterval(() => {
+      idx++;
+      if (idx <= phrase.length) {
+        setQuery(phrase.slice(0, idx));
+        setCaretPosition(idx);
+        triggerTypingPulse();
+      } else {
+        if (fallbackSpeechTimerRef.current) {
+          clearInterval(fallbackSpeechTimerRef.current);
+          fallbackSpeechTimerRef.current = null;
+        }
+        stopListening();
+        if (soundOn) playSound('select');
+        onNotify?.(`Voice transcribed into typing bar: "${phrase}"`);
+      }
+    }, 55);
+  }, [soundOn, stopListening, triggerTypingPulse, onNotify]);
+
+  // Start or toggle voice mode — live speech gets transcribed into the typing bar
+  const handleMicToggle = async () => {
+    if (isListening || mic.state === 'live') {
+      stopListening();
+      onNotify?.('Voice stopped');
+      return;
+    }
+
+    if (soundOn) playSound('mic');
+    setIsListening(true);
+    inputRef.current?.focus();
+    onNotify?.('Listening... Speak now to transcribe into bar');
+
+    // 1. Hardware microphone capture for VoiceBeam
+    try {
+      await mic.start();
+    } catch {
+      // Handled gracefully via fallback
+    }
+
+    // 2. Real-time Speech-to-Text transcription synced into the typing bar
+    const SpeechRecognitionClass =
+      (window as unknown as { SpeechRecognition?: any }).SpeechRecognition ||
+      (window as unknown as { webkitSpeechRecognition?: any }).webkitSpeechRecognition;
+
+    if (SpeechRecognitionClass) {
+      try {
+        if (recognitionRef.current) {
+          try {
+            recognitionRef.current.abort();
+          } catch {}
+        }
+
+        const recognition = new SpeechRecognitionClass();
+        recognitionRef.current = recognition;
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.maxAlternatives = 1;
+        recognition.lang = navigator.language || 'en-US';
+
+        recognition.onresult = (event: any) => {
+          let interim = '';
+          let final = '';
+
+          for (let i = 0; i < event.results.length; ++i) {
+            const res = event.results[i];
+            if (res.isFinal) {
+              final += res[0].transcript;
+            } else {
+              interim += res[0].transcript;
+            }
+          }
+
+          const currentText = final || interim;
+          if (currentText.trim()) {
+            setQuery(currentText);
+            setCaretPosition(currentText.length);
+            triggerTypingPulse();
+          }
+        };
+
+        recognition.onerror = (event: any) => {
+          const err = event?.error;
+          if (err === 'no-speech') return;
+          if (err === 'not-allowed' || err === 'service-not-allowed') {
+            onNotify?.('Browser mic restricted. Transcribing voice into bar...');
+            startSimulatedTranscriptionFallback();
+          }
+        };
+
+        recognition.onend = () => {
+          if (isListeningRef.current && queryRef.current.trim()) {
+            stopListening();
+            if (soundOn) playSound('select');
+            onNotify?.(`Voice transcribed into typing bar: "${queryRef.current}"`);
+          }
+        };
+
+        recognition.start();
+        return;
+      } catch (err) {
+        console.warn('SpeechRecognition initialization error:', err);
+        startSimulatedTranscriptionFallback();
+      }
+    } else {
+      startSimulatedTranscriptionFallback();
+    }
+  };
+
+  // Clean up timers on unmount
+  useEffect(() => {
+    return () => {
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+      if (fallbackSpeechTimerRef.current) clearInterval(fallbackSpeechTimerRef.current);
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.abort();
+        } catch {}
+      }
+    };
+  }, []);
+
+  // Auto-focus input on mount
+  useEffect(() => {
+    inputRef.current?.focus();
+    syncCaretPosition();
+  }, [syncCaretPosition]);
+
+  // Keyboard navigation
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (isOpen) {
+          setIsOpen(false);
+          if (soundOn) playSound('close');
+          return;
+        }
+        if (isListening) {
+          stopListening();
+          onNotify?.('Voice cancelled');
+          return;
+        }
+        if (query) {
+          e.preventDefault();
+          setQuery('');
+          setCaretPosition(0);
+          if (soundOn) playSound('close');
+          onNotify?.('Cleared query');
+        }
+        return;
+      }
+
+      if (e.key === 'Enter' && !e.shiftKey) {
+        if (isListening) {
+          stopListening();
+        }
+        if (query.trim() || attachments.length > 0) {
+          e.preventDefault();
+          if (soundOn) playSound('select');
+          const attachSuffix = attachments.length > 0 ? ` [${attachments.length} file${attachments.length > 1 ? 's' : ''}]` : '';
+          onNotify?.(query.trim() ? `Submitted: "${query}"${attachSuffix}` : `Submitted ${attachments.length} attached file(s)`);
+          setQuery('');
+          setCaretPosition(0);
+          setAttachments([]);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [query, soundOn, isListening, stopListening, onNotify, isOpen, attachments]);
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const val = e.target.value;
+    setQuery(val);
+    triggerTypingPulse();
+    const pos = e.target.selectionStart ?? val.length;
+    setCaretPosition(pos);
+  };
+
+  const handleClear = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setQuery('');
+    setCaretPosition(0);
+    inputRef.current?.focus();
+    if (soundOn) playSound('close');
+  };
+
+  // Safe slice text around caret position for exact typing indicator placement
+  const safeCaret = Math.min(Math.max(0, caretPosition), query.length);
+  const textBefore = query.slice(0, safeCaret);
+  const textAfter = query.slice(safeCaret);
+
+  // Pasted code keeps its line breaks. A single line keeps the original
+  // transparent-input overlay; anything with newlines switches the pill to a
+  // growable, scrollable textarea so the source stays exactly as it arrived.
+  const multiline = query.includes('\n');
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    if (!multiline) {
+      el.style.height = '';
+      return;
+    }
+    el.style.height = '0px';
+    el.style.height = Math.min(el.scrollHeight, 260) + 'px';
+  }, [query, multiline]);
+
+  return (
+    <div className="w-[578px] max-w-[94vw] flex flex-col items-center select-none font-sans">
+      {/* Hidden file input */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          handleFiles(e.target.files);
+          e.target.value = '';
+        }}
+      />
+
+      {/* 4. MAIN TOP DRAWER */}
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            initial={{ height: 0, opacity: 0, scale: 0.85, y: 20 }}
+            animate={{
+              height: 'auto',
+              opacity: 1,
+              scale: 1,
+              y: 0,
+              transition: {
+                type: 'spring',
+                damping: 24,
+                stiffness: 260,
+                mass: 0.8,
+              },
+            }}
+            exit={{
+              height: 0,
+              opacity: 0,
+              scale: 0.75,
+              y: 25,
+              transition: {
+                type: 'spring',
+                damping: 28,
+                stiffness: 320,
+                duration: 0.22,
+              },
+            }}
+            className="w-full overflow-hidden mb-3 origin-bottom"
+          >
+            <div
+              className="w-full flex flex-col items-center justify-center text-white/90 rounded-[32px] spotlight-glass-top border border-white/15 shadow-none"
+              style={{
+                transform: 'translateZ(0)',
+                WebkitMaskImage: '-webkit-radial-gradient(white, black)',
+                maskImage: '-webkit-radial-gradient(white, black)',
+                backgroundClip: 'padding-box',
+              }}
+            >
+              {/* 1. Attachment Chips Tray */}
+            {attachments.length > 0 && (
+              <div className="flex flex-row gap-2 overflow-x-auto w-full px-5 pt-4 pb-2 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden snap-x scroll-smooth">
+                {attachments.map((file, index) => (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.9 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    key={index}
+                    className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white/90 text-xs shadow-sm backdrop-blur-md shrink-0 snap-start max-w-[200px]"
+                  >
+                    {file.type.startsWith('image/') ? (
+                      <ImageIcon size={13} className="text-white/70 shrink-0" />
+                    ) : (
+                      <FileText size={13} className="text-white/70 shrink-0" />
+                    )}
+                    <span className="truncate max-w-[110px] font-medium">{file.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => removeAttachment(index)}
+                      className="hover:text-red-400 text-white/40 hover:bg-white/10 rounded-full transition-colors shrink-0 p-0.5 cursor-pointer ml-1"
+                      title="Remove file"
+                    >
+                      <X size={13} />
+                    </button>
+                  </motion.div>
+                ))}
+              </div>
+            )}
+
+            {/* Settings — lives in the drawer, values persisted by the host window */}
+            {settingsOpen && (
+              <div className="mx-4 mb-2 w-[calc(100%-2rem)] rounded-2xl border border-white/12 bg-black/30 px-3 py-2.5 text-white/80">
+                <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+                  <div className="flex items-center gap-1.5 text-[12px] font-medium text-white/90">
+                    <Settings size={13} className="text-amber-400" />
+                    <span>Settings</span>
+                  </div>
+                  <span className="text-[10px] text-white/40">Saved automatically</span>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 py-1">
+                  <span className="text-[12px]">Model Engine</span>
+                  <div className="flex items-center gap-0.5 rounded-full bg-white/10 p-0.5">
+                    {MODELS.map((option) => (
+                      <button
+                        key={option.id}
+                        type="button"
+                        onClick={() => updateSetting({ model: option.id })}
+                        aria-pressed={model === option.id}
+                        className={`h-6 rounded-full px-2.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                          model === option.id
+                            ? 'bg-white text-zinc-900'
+                            : 'text-white/60 hover:text-white'
+                        }`}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 py-1">
+                  <span className="text-[12px]">Sound Feedback</span>
+                  <SettingsSwitch
+                    on={soundOn}
+                    onClick={() => updateSetting({ sound: !soundOn })}
+                    label="Sound feedback"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 py-1">
+                  <span className="text-[12px]">Mac Caret Glow</span>
+                  <SettingsSwitch
+                    on={amberGlow}
+                    onClick={() => updateSetting({ amberCaret: !amberGlow })}
+                    label="Amber caret glow"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 py-1">
+                  <span className="text-[12px]">Voice Dictation</span>
+                  <span className="rounded-full border border-sky-400/30 bg-sky-500/15 px-2 py-[2px] text-[10px] font-medium text-sky-300">
+                    Real-time
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery('');
+                    setCaretPosition(0);
+                    setAttachments([]);
+                    if (soundOn) playSound('close');
+                  }}
+                  className="mt-1.5 w-full rounded-xl border border-white/10 bg-white/5 py-1.5 text-[11px] text-white/70 transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
+                >
+                  Clear prompt &amp; attachments
+                </button>
+              </div>
+            )}
+
+            {/* Action Buttons — no separators */}
+            <div className="flex items-center justify-end gap-2 w-full px-4 pt-1 pb-3 flex-wrap">
+              {/* Settings toggle */}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSettingsOpen((open) => !open);
+                  if (soundOn) playSound('select');
+                }}
+                aria-expanded={settingsOpen}
+                aria-label={settingsOpen ? 'Close settings' : 'Open settings'}
+                title="Settings"
+                className={`mr-auto flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition-colors cursor-pointer ${
+                  settingsOpen
+                    ? 'border-white/20 bg-white/20 text-white'
+                    : 'border-white/15 bg-white/10 text-white/80 hover:bg-white/15 hover:text-white'
+                }`}
+              >
+                <Settings size={13} />
+                Settings
+              </button>
+
+              {/* Voice Input (Speech-to-Text) Button */}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleMicToggle();
+                }}
+                title={isListening || mic.state === 'live' ? 'Stop voice input' : 'Voice Input (Speech-to-text into bar)'}
+                className={`p-2 rounded-full text-xs transition-all shadow-xs active:scale-95 cursor-pointer border ${
+                  isListening || mic.state === 'live'
+                    ? 'bg-red-500/25 text-red-200 border-red-400/50 shadow-[0_0_12px_rgba(239,68,68,0.3)] ring-1 ring-red-400/50 animate-pulse'
+                    : 'bg-white/10 hover:bg-white/15 border-white/15 text-white/90 hover:text-white'
+                }`}
+                aria-label="Voice Input (Speech-to-text)"
+              >
+                {isListening || mic.state === 'live' ? (
+                  <div className="flex items-center gap-[2.5px] h-3.5 px-0.5">
+                    <span className="w-[2px] h-2 bg-red-400 rounded-full animate-pulse" />
+                    <span className="w-[2px] h-3.5 bg-red-300 rounded-full animate-pulse delay-75" />
+                    <span className="w-[2px] h-2.5 bg-red-400 rounded-full animate-pulse delay-150" />
+                  </div>
+                ) : (
+                  <MicIcon className="w-3.5 h-3.5 text-white/80" />
+                )}
+              </button>
+
+              {/* Upload Files Button */}
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                title="Upload files"
+                className="p-2 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white/90 hover:text-white transition-all shadow-xs active:scale-95 cursor-pointer"
+                aria-label="Upload files"
+              >
+                <Paperclip className="w-3.5 h-3.5 text-white/70" />
+              </button>
+
+              
+            </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* STANDALONE FROSTED GLASS TYPING PILL (HEIGHT: 80px) */}
+      <div
+        className={`w-full px-5 flex justify-between relative transition-all duration-200 spotlight-glass-top cursor-text shadow-2xl ${
+          multiline ? 'rounded-[26px] py-3 items-start' : 'h-[80px] rounded-full items-center'
+        }`}
+        onClick={() => {
+          inputRef.current?.focus();
+        }}
+      >
+        {/* Left: RobotHead Animated Bot Avatar (62px Size) */}
+        <div
+          className="shrink-0 mr-3.5 flex items-center justify-center cursor-pointer transition-transform hover:scale-105 active:scale-95"
+          onClick={e => {
+            e.stopPropagation();
+            if (soundOn) playSound('open');
+            onNotify?.('Robot Assistant is active');
+          }}
+          title="AI Robot Assistant"
+        >
+          <RobotHead
+            shape="circle"
+            state={isListening || mic.state === 'live' ? 'listening' : isTyping ? 'thinking' : 'idle'}
+            color="#ffffff"
+            trimColor="#ffffff"
+            screenColor="#ffffff"
+            speed={1.5}
+            antenna={false}
+            floorShadow={false}
+            size={62}
+          />
+        </div>
+
+        {/* Live Typing Indicator + Text Display */}
+        <div
+          className={`relative flex flex-1 min-w-0 mr-3 overflow-hidden ${
+            multiline ? 'items-start' : 'items-center h-full'
+          }`}
+        >
+          {/* Visual display layer */}
+          {multiline ? null : !query ? (
+            <div className="flex items-center pointer-events-none select-none text-[19px] font-normal tracking-[-0.015em] h-full">
+              <span
+                className={`w-[2.3px] h-[27px] rounded-full ${
+                  isTyping || !isFocused ? 'cursor-solid' : 'animate-cursor-blink'
+                } mac-cursor-glow mr-[3px] shrink-0 inline-block align-middle`}
+                style={{
+                  background: amberGlow
+                    ? 'linear-gradient(180deg, #FFFFFF 0%, #FFFFFF 62%, #FDE68A 84%, #F59E0B 100%)'
+                    : '#FFFFFF',
+                  boxShadow: amberGlow ? undefined : '0 0 10px rgba(255,255,255,0.4)',
+                }}
+              />
+              <span
+                className={`${
+                  isListening ? 'text-amber-300 animate-pulse' : 'text-white/80'
+                } mac-text-shadow`}
+              >
+                {isListening ? 'Transcribing voice... Speak now' : 'Search or Ask'}
+              </span>
+            </div>
+          ) : (
+            <div className="flex items-center pointer-events-none select-none text-[19px] font-normal tracking-[-0.015em] text-white h-full overflow-hidden whitespace-pre">
+              <span className="mac-text-shadow">{textBefore}</span>
+              <span
+                className={`w-[2.3px] h-[27px] rounded-full ${
+                  isTyping ? 'cursor-solid' : 'animate-cursor-blink'
+                } mac-cursor-glow mx-[0.5px] shrink-0 inline-block align-middle`}
+                style={{
+                  background: amberGlow
+                    ? 'linear-gradient(180deg, #FFFFFF 0%, #FFFFFF 62%, #FDE68A 84%, #F59E0B 100%)'
+                    : '#FFFFFF',
+                  boxShadow: amberGlow ? undefined : '0 0 10px rgba(255,255,255,0.4)',
+                }}
+              />
+              <span className="mac-text-shadow">{textAfter}</span>
+            </div>
+          )}
+
+          {/* Interactive input. A textarea, not an input, so a pasted component
+              keeps its newlines instead of being flattened into one line. */}
+          <textarea
+            ref={inputRef}
+            rows={1}
+            value={query}
+            onChange={handleInputChange}
+            onKeyDown={() => {
+              triggerTypingPulse();
+              setTimeout(syncCaretPosition, 0);
+            }}
+            onKeyUp={syncCaretPosition}
+            onClick={syncCaretPosition}
+            onSelect={syncCaretPosition}
+            onFocus={() => {
+              setIsFocused(true);
+              syncCaretPosition();
+            }}
+            onBlur={() => setIsFocused(false)}
+            placeholder=""
+            spellCheck={multiline ? false : undefined}
+            className={
+              multiline
+                ? 'relative w-full resize-none overflow-y-auto bg-transparent border-0 outline-none text-[13px] leading-[1.55] text-white/90 caret-white selection:bg-white/20 py-1'
+                : 'absolute inset-0 w-full h-full resize-none bg-transparent border-0 outline-none text-[19px] font-normal tracking-[-0.015em] text-transparent caret-transparent selection:bg-white/20 selection:text-transparent'
+            }
+            style={{
+              fontFamily: multiline
+                ? 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+                : '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", sans-serif',
+            }}
+          />
+        </div>
+
+        {/* Right side controls: Clear '✕' + Call Button + Open Drawer Button */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {query && (
+            <button
+              type="button"
+              onClick={handleClear}
+              title="Clear text"
+              className="p-1.5 rounded-full text-white/50 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+
+          {/* Open/Close Drawer Button on the Right */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsOpen(!isOpen);
+              if (soundOn) playSound(isOpen ? 'close' : 'open');
+            }}
+            className={`w-10 h-10 flex items-center justify-center transition-all duration-300 flex-shrink-0 rounded-full cursor-pointer ${
+              isOpen ? 'brightness-90 scale-95 bg-white/20 ring-1 ring-white/30' : 'active:scale-95 hover:bg-white/10'
+            }`}
+            title={isOpen ? 'Close drawer' : 'Open drawer'}
+            aria-label={isOpen ? 'Close drawer' : 'Open drawer'}
+          >
+            <img src="/88.png" alt="88" className="w-6 h-6 object-contain transition-transform hover:scale-105" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

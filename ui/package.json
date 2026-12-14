@@ -1,0 +1,35 @@
+{
+  "name": "akra-typing-bar",
+  "private": true,
+  "version": "1.3.0",
+  "type": "module",
+  "description": "AKRA's Spotlight typing bar and drawer. Builds into resources/typing-bar.",
+  "scripts": {
+    "dev": "vite --port=3000",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@radix-ui/react-avatar": "^1.3.1",
+    "@radix-ui/react-hover-card": "^1.2.1",
+    "@radix-ui/react-separator": "^1.2.0",
+    "date-fns": "^4.4.0",
+    "lucide-react": "^0.546.0",
+    "motion": "^12.23.24",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "robot-heads": "^0.2.0",
+    "voice-glow": "^0.3.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.1",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.0"
+  }
+}
