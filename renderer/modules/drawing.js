@@ -66,7 +66,9 @@ function createDrawingLayer() {
   drawingLayer.id = 'drawing-layer';
   drawingLayer.style.position = 'fixed';
   drawingLayer.style.inset = '0';
-  drawingLayer.style.zIndex = '5'; // Below widgets (z-index 10) but above board
+  // Above #world (z-index 10) so drawing lands on top of every widget, but
+  // below the app UI (typing bar 50, draw button 60, toolbar 1000).
+  drawingLayer.style.zIndex = '20';
   drawingLayer.style.pointerEvents = 'none'; // We handle pointer events on world
   drawingCtx = drawingLayer.getContext('2d');
   
@@ -142,7 +144,7 @@ function createToolbar() {
       </div>
       <div class="layer-toggle">
         <label>
-          <input type="checkbox" id="drawing-over-widgets" />
+          <input type="checkbox" id="drawing-over-widgets" checked />
           <span>Over widgets</span>
         </label>
       </div>
@@ -187,7 +189,8 @@ function createToolbar() {
   });
   
   document.getElementById('drawing-over-widgets').addEventListener('change', (e) => {
-    drawingLayer.style.zIndex = e.target.checked ? '15' : '5';
+    // Over widgets: above #world (10) and below the app UI (50+).
+    drawingLayer.style.zIndex = e.target.checked ? '20' : '5';
   });
   
   document.getElementById('clear-drawing').addEventListener('click', () => {
@@ -201,7 +204,9 @@ function bindEvents() {
   // Tool shortcuts when drawing is enabled. The D toggle lives in index.html so
   // it is not handled twice (which cancelled itself out).
   document.addEventListener('keydown', (e) => {
-    if (e.target.matches('input, textarea, [contenteditable]')) return;
+    // e.target can be the document itself (no focused element), which has no
+    // matches(); guard it so tool shortcuts do not throw.
+    if (e.target && e.target.matches && e.target.matches('input, textarea, [contenteditable]')) return;
     if (drawingEnabled) {
       const tool = TOOL_SHORTCUTS[e.key.toLowerCase()];
       if (tool) {
@@ -230,6 +235,8 @@ export function toggleDrawing() {
   if (toolbar) {
     toolbar.classList.toggle('hidden', !drawingEnabled);
   }
+  // Let the dock button mirror the mode when it is switched with the D key.
+  window.dispatchEvent(new CustomEvent('akra:drawing-toggle', { detail: { enabled: drawingEnabled, tool: currentTool } }));
   
   // Change cursor
   document.body.style.cursor = drawingEnabled ? 'crosshair' : '';

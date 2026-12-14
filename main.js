@@ -1,4 +1,4 @@
-const { app, BrowserWindow, session, ipcMain, dialog, shell, clipboard, Menu, Tray, nativeImage, systemPreferences, safeStorage, globalShortcut, screen } = require('electron');
+const { app, BrowserWindow, session, ipcMain, dialog, shell, clipboard, Menu, Tray, nativeImage, systemPreferences, safeStorage, globalShortcut, screen, powerMonitor } = require('electron');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
@@ -472,6 +472,9 @@ function startTypingBarServer() {
   return new Promise((resolve, reject) => {
     const server = express();
     server.use(express.static(typingBarDir, { index: 'index.html', extensions: ['html'] }));
+    // The AKRA Hub widget became ARGON and moved into its own folder. Boards
+    // saved before the rename still ask for the old path, so send it to ARGON.
+    server.get('/renderer/widgets/akra-hub*', (_req, res) => res.redirect(302, '/renderer/widgets/argon/index.html'));
     server.use('/renderer', express.static(rendererDir, { index: 'index.html', extensions: ['html'] }));
     server.use('/assets', express.static(assetsDir));
     server.use('/orbit', express.static(path.join(app.getPath('userData'), 'orbit')));
@@ -621,7 +624,7 @@ function createMenuBar() {
     {
       label: 'View',
       submenu: [
-        { label: 'AKRA Hub', accelerator: 'Cmd+Shift+H', click: () => openHub() },
+        { label: 'ARGON', accelerator: 'Cmd+Shift+H', click: () => openHub() },
         { label: 'Cloud Pool', accelerator: 'Cmd+Shift+K', click: () => openCloudPool() },
         { type: 'separator' },
         { label: 'Toggle Theme', accelerator: 'Ctrl+Cmd+T', click: () => mainWindow?.webContents.send('menu:toggle-theme') },
@@ -678,7 +681,7 @@ function createMenuBar() {
 }
 
 // ============================================================
-// AKRA HUB WINDOW
+// ARGON WINDOW
 // A separate, sandboxed window for the cleaner, vault, AI providers and the
 // unified feed/inbox. It uses the same preload bridge as the board.
 // ============================================================
@@ -695,7 +698,7 @@ function openHub() {
     height: 760,
     minWidth: 860,
     minHeight: 560,
-    title: 'AKRA Hub',
+    title: 'ARGON',
     backgroundColor: '#f6f6f7',
     show: false,
     webPreferences: {
@@ -830,39 +833,70 @@ function summonWindow() {
 // ============================================================
 function notchPlacement() {
   const prefs = notchProviders.loadSettings();
-  const edge = NOTCH_EDGES.includes(prefs.edge) ? prefs.edge : 'top';
+  const edge = NOTCH_EDGES.includes(prefs.edge) ? prefs.edge : 'right';
   const stored = prefs.positions && typeof prefs.positions === 'object' ? Number(prefs.positions[edge]) : NaN;
   const fraction = Number.isFinite(stored) ? Math.max(0, Math.min(1, stored)) : 0.5;
   return { edge, fraction };
 }
 
+// Codenotch's window is a fixed transparent stage, not a box around the pill:
+// the card, tail, settings orb and carry dots all live outside the pill, so
+// the window has to hold them before any of them is drawn. The two shapes are
+// the upstream design widths (NOTCH_W upright, NOTCH_W_FLAT lying flat).
+function notchLayout(edge) {
+  if (edge === 'top' || edge === 'bottom') return { w: 650, h: 320 };
+  return { w: 360, h: 560 };
+}
+
 // The notch pins to a physical screen edge, so the Dock does not move it. The
 // edge's stored fraction places it along that edge; 0.5 is the centre.
-function notchBounds(w, h) {
+function notchBounds(edgeInput, fractionInput) {
   const display = screen.getPrimaryDisplay();
   const b = display.bounds;
-  const width = Math.max(60, Math.min(900, Math.round(Number(w) || 300)));
-  const height = Math.max(32, Math.min(900, Math.round(Number(h) || 46)));
   const { edge, fraction } = notchPlacement();
+  const useEdge = NOTCH_EDGES.includes(edgeInput) ? edgeInput : edge;
+  const useFraction = Number.isFinite(Number(fractionInput)) ? Number(fractionInput) : fraction;
+  const { w: width, h: height } = notchLayout(useEdge);
   let x;
   let y;
-  if (edge === 'top' || edge === 'bottom') {
-    const center = b.x + Math.round(fraction * b.width);
+  if (useEdge === 'top' || useEdge === 'bottom') {
+    const center = b.x + Math.round(useFraction * b.width);
     x = Math.round(Math.min(Math.max(center - width / 2, b.x), b.x + b.width - width));
-    y = edge === 'top' ? b.y : b.y + b.height - height;
+    y = useEdge === 'top' ? b.y : b.y + b.height - height;
   } else {
-    const center = b.y + Math.round(fraction * b.height);
+    const center = b.y + Math.round(useFraction * b.height);
     y = Math.round(Math.min(Math.max(center - height / 2, b.y), b.y + b.height - height));
-    x = edge === 'left' ? b.x : b.x + b.width - width;
+    x = useEdge === 'left' ? b.x : b.x + b.width - width;
   }
   return { x, y, width, height };
+}
+
+function placeNotchWindow() {
+  if (!notchWindow || notchWindow.isDestroyed()) return;
+  const { edge, fraction } = notchPlacement();
+  notchWindow.setBounds(notchBounds(edge, fraction), false);
+}
+
+// The page draws the pill for the edge it is told, so the stage must sit on
+// that same edge. The window is created before any setting exists (the
+// default edge is "top"), so without this the notch stayed in a top-edge
+// stage with a right-edge pill floating near the top of the screen.
+function syncNotchBounds() {
+  if (!notchWindow || notchWindow.isDestroyed()) return;
+  const { edge, fraction } = notchPlacement();
+  const want = notchBounds(edge, fraction);
+  const have = notchWindow.getBounds();
+  if (have.x !== want.x || have.y !== want.y || have.width !== want.width || have.height !== want.height) {
+    notchWindow.setBounds(want, false);
+  }
 }
 
 function createNotchWindow() {
   if (notchWindow && !notchWindow.isDestroyed()) return notchWindow;
   if (!tbPort) return null;
+  const { edge, fraction } = notchPlacement();
   notchWindow = new BrowserWindow({
-    ...notchBounds(notchSize.w, notchSize.h),
+    ...notchBounds(edge, fraction),
     frame: false,
     transparent: true,
     backgroundColor: '#00000000',
@@ -876,6 +910,7 @@ function createNotchWindow() {
     alwaysOnTop: true,
     roundedCorners: false,
     focusable: false,
+    acceptFirstMouse: true,
     type: process.platform === 'darwin' ? 'panel' : undefined,
     show: false,
     webPreferences: {
@@ -887,14 +922,28 @@ function createNotchWindow() {
   try {
     notchWindow.setAlwaysOnTop(true, 'screen-saver');
     notchWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    // The stage is mostly transparent: clicks pass through until the page says
+    // the pointer is over the pill, card, orb or dots. Forwarded moves keep the
+    // page able to notice that it is the one being pointed at.
+    notchWindow.setIgnoreMouseEvents(true, { forward: true });
   } catch (_) {}
   notchWindow.loadURL(`http://127.0.0.1:${tbPort}/renderer/notch.html`);
-  notchWindow.once('ready-to-show', () => {
-    if (notchWindow && !notchWindow.isDestroyed()) notchWindow.showInactive();
-  });
+  // Show only if the settings say so: showing here unconditionally put the
+  // notch on screen again after "Hidden" had already hidden it.
+  notchWindow.once('ready-to-show', () => applyNotchVisibility());
   notchWindow.on('closed', () => { notchWindow = null; });
   return notchWindow;
 }
+
+ipcMain.handle('notch:set-ignore', async (_event, ignore) => {
+  if (!notchWindow || notchWindow.isDestroyed()) return { ok: false };
+  try {
+    notchWindow.setIgnoreMouseEvents(!!ignore, { forward: true });
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
 
 ipcMain.handle('notch:tasks', async () => notchTasks);
 
@@ -904,10 +953,10 @@ ipcMain.handle('notch:update', async (_event, tasks) => {
 });
 
 ipcMain.handle('notch:resize', async (_event, size = {}) => {
-  notchSize = { w: Number(size.w) || 300, h: Number(size.h) || 46 };
-  if (notchWindow && !notchWindow.isDestroyed()) {
-    notchWindow.setBounds(notchBounds(notchSize.w, notchSize.h), false);
-  }
+  // The window is a fixed Codenotch stage sized by the edge, not by its
+  // contents; a page asking to shrink itself would clip the card and orb.
+  notchSize = { w: Number(size.w) || notchSize.w || 360, h: Number(size.h) || notchSize.h || 560 };
+  placeNotchWindow();
   return { ok: true };
 });
 
@@ -924,24 +973,19 @@ ipcMain.handle('notch:drag', async (_event, delta) => {
   const center = horizontal ? current.x + current.width / 2 : current.y + current.height / 2;
   const nextCenter = Math.min(Math.max(center + (Number(delta) || 0), origin + 24), origin + length - 24);
   notchProviders.saveSettings({ positions: { [edge]: (nextCenter - origin) / length } });
-  notchWindow.setBounds(notchBounds(current.width, current.height), false);
+  placeNotchWindow();
   return { ok: true };
 });
 
 ipcMain.handle('notch:drag-end', async () => {
-  if (notchWindow && !notchWindow.isDestroyed()) {
-    const bounds = notchWindow.getBounds();
-    notchWindow.setBounds(notchBounds(bounds.width, bounds.height), false);
-  }
+  placeNotchWindow();
   return { ok: true };
 });
 
 function recenterNotch() {
   const { edge } = notchPlacement();
   notchProviders.saveSettings({ positions: { [edge]: 0.5 } });
-  if (notchWindow && !notchWindow.isDestroyed()) {
-    notchWindow.setBounds(notchBounds(notchSize.w, notchSize.h), false);
-  }
+  placeNotchWindow();
 }
 
 ipcMain.handle('notch:recenter', async () => {
@@ -990,6 +1034,9 @@ ipcMain.handle('notch:refresh', async () => notchProviders.refresh(true));
 
 ipcMain.handle('notch:settings', async () => {
   const settings = notchProviders.loadSettings();
+  // The panel polls this and draws from the answer, so make the window agree
+  // with it even when the edge was changed by something other than the panel.
+  syncNotchBounds();
   const snap = notchProviders.snapshot();
   return { ok: true, settings, providers: snap.providers, updatedAt: snap.updatedAt };
 });
@@ -1000,7 +1047,7 @@ ipcMain.handle('notch:settings-set', async (_event, patch = {}) => {
     notchProviders.refresh(true).catch(() => {});
   }
   if (notchWindow && !notchWindow.isDestroyed()) {
-    notchWindow.setBounds(notchBounds(notchSize.w, notchSize.h), false);
+    placeNotchWindow();
   }
   applyNotchVisibility();
   updateTrayMenu();
@@ -1063,6 +1110,25 @@ function applyNotchVisibility() {
   if (!notchWindow || notchWindow.isDestroyed()) return;
   if (prefs.visibility === 'hidden' || prefs.visible === false) notchWindow.hide();
   else notchWindow.showInactive();
+}
+
+// A panel at the screen-saver level also shows over the login window and stays
+// there while the Mac sleeps. Take it away while the screen is locked and put
+// it back afterwards, as the Mac's own notch is never there.
+function watchScreenLock() {
+  if (!powerMonitor) return;
+  try {
+    powerMonitor.on('lock-screen', () => {
+      if (notchWindow && !notchWindow.isDestroyed()) notchWindow.hide();
+    });
+    powerMonitor.on('suspend', () => {
+      if (notchWindow && !notchWindow.isDestroyed()) notchWindow.hide();
+    });
+    powerMonitor.on('unlock-screen', () => applyNotchVisibility());
+    powerMonitor.on('resume', () => applyNotchVisibility());
+  } catch (error) {
+    console.warn('Could not watch screen lock:', error.message);
+  }
 }
 
 function hideNotchFor(ms) {
@@ -1812,6 +1878,8 @@ const { createMacCleaner } = require('./services/mac-cleaner');
 const { createAiHub } = require('./services/ai-hub');
 const { createFeedStore, createFeedService } = require('./services/unified-feed');
 const { createMailBridge } = require('./services/mail-bridge');
+const { createUnifiedDb } = require('./services/unified-db');
+const { createSocialBridge } = require('./services/social-bridge');
 
 const macCleaner = createMacCleaner();
 const aiHub = createAiHub({ vault: vaultService });
@@ -1821,6 +1889,39 @@ const mailBridge = createMailBridge({
   vault: vaultService,
   storageDir: path.join(app.getPath('userData'), 'inbox'),
 });
+// One local database for every message. SQLite is built into Electron's Node.
+const unifiedDb = createUnifiedDb({ filePath: path.join(app.getPath('userData'), 'unified-inbox.sqlite') });
+const socialBridge = createSocialBridge({ vault: vaultService });
+
+// Email entries keep their IMAP uid in `raw` so Mark read and Reply can reach
+// the server through the mail bridge.
+function emailToUnified(account, message) {
+  const from = message.from || {};
+  return {
+    id: 'email:' + account.id + ':' + String(message.uid || message.id || ''),
+    platform: 'email',
+    kind: 'email',
+    accountId: account.id,
+    accountLabel: account.label || account.email,
+    sourceId: String(message.uid || message.id || ''),
+    author: from.name || from.address || 'Unknown',
+    handle: from.address || '',
+    subject: message.subject || '',
+    text: message.text || message.snippet || '',
+    date: message.date || '',
+    unread: message.unread !== false,
+    raw: { uid: message.uid, messageId: message.messageId },
+  };
+}
+
+async function mirrorInbox(accountId) {
+  const accounts = await mailBridge.listAccounts();
+  const account = accounts.find((entry) => entry.id === accountId);
+  if (!account) return 0;
+  const messages = await mailBridge.messages(accountId);
+  unifiedDb.upsertMessages(messages.map((message) => emailToUnified(account, message)));
+  return messages.length;
+}
 
 function safeHandler(fn) {
   return async (_event, ...args) => {
@@ -1850,10 +1951,60 @@ ipcMain.handle('feed:items', safeHandler(async (query) => ({ items: await feedSt
 ipcMain.handle('inbox:accounts', safeHandler(async () => ({ accounts: await mailBridge.listAccounts() })));
 ipcMain.handle('inbox:add-account', safeHandler((account) => mailBridge.addAccount(account)));
 ipcMain.handle('inbox:remove-account', safeHandler(async (id) => ({ removed: await mailBridge.removeAccount(id) })));
-ipcMain.handle('inbox:sync', safeHandler((id, options) => mailBridge.sync(id, options)));
-ipcMain.handle('inbox:messages', safeHandler(async (id) => ({ messages: await mailBridge.messages(id) })));
-ipcMain.handle('inbox:mark-read', safeHandler((id, uid) => mailBridge.markRead(id, uid)));
+ipcMain.handle('inbox:sync', safeHandler(async (id, options) => {
+  const result = await mailBridge.sync(id, options);
+  await mirrorInbox(id);
+  return result;
+}));
+ipcMain.handle('inbox:messages', safeHandler(async (id) => {
+  const messages = await mailBridge.messages(id);
+  await mirrorInbox(id);
+  return { messages };
+}));
+ipcMain.handle('inbox:mark-read', safeHandler(async (id, uid) => {
+  const result = await mailBridge.markRead(id, uid);
+  unifiedDb.markRead('email:' + id + ':' + String(uid), true);
+  return result;
+}));
 ipcMain.handle('inbox:send', safeHandler((message) => mailBridge.send(message)));
+
+// Unified inbox: emails, social DMs, comments and mentions in one list.
+ipcMain.handle('unified:list', safeHandler((query) => ({ messages: unifiedDb.listMessages(query) })));
+ipcMain.handle('unified:stats', safeHandler(async () => ({
+  backend: unifiedDb.backend,
+  platforms: unifiedDb.counts(),
+})));
+ipcMain.handle('unified:mark-read', safeHandler(async (id, read) => ({
+  read: await unifiedDb.markRead(id, read !== false),
+})));
+ipcMain.handle('unified:mark-all-read', safeHandler(async (platform) => ({
+  changed: await unifiedDb.markAllRead({ platform: platform || '' }),
+})));
+ipcMain.handle('unified:get', safeHandler(async (id) => ({ message: await unifiedDb.getMessage(id) })));
+
+ipcMain.handle('social:platforms', safeHandler(async () => ({ platforms: socialBridge.platforms() })));
+ipcMain.handle('social:accounts', safeHandler(async () => ({ accounts: await socialBridge.listAccounts() })));
+ipcMain.handle('social:add-account', safeHandler((account) => socialBridge.addAccount(account)));
+ipcMain.handle('social:remove-account', safeHandler(async (id) => {
+  const removed = await socialBridge.removeAccount(id);
+  if (removed) unifiedDb.removeAccount(id);
+  return { removed };
+}));
+ipcMain.handle('social:sync', safeHandler(async (id) => {
+  const result = await socialBridge.sync(id);
+  const stored = unifiedDb.upsertMessages(result.messages);
+  return { synced: stored.total, added: stored.added, errors: result.errors };
+}));
+ipcMain.handle('social:sync-all', safeHandler(async () => {
+  const result = await socialBridge.sync();
+  const stored = unifiedDb.upsertMessages(result.messages);
+  return { synced: stored.total, added: stored.added, errors: result.errors };
+}));
+ipcMain.handle('social:reply', safeHandler(async (request) => {
+  const message = await unifiedDb.getMessage(request && request.messageId);
+  if (!message) throw new Error('That message is no longer in the inbox');
+  return socialBridge.reply({ message, text: request && request.text });
+}));
 
 // ============================================================
 // CLOVE: the Clove board card
@@ -3159,7 +3310,8 @@ const WIDGET_NETWORK = {
   'calendar-tasks': ['https://calendar.google.com', 'https://oauth2.googleapis.com'],
   'web-clipper': ['https:'],
   'media-player': [],
-  'freellmapi': ['http://127.0.0.1:31415', 'http://localhost:31415', 'http://127.0.0.1:3001', 'http://localhost:3001'],
+  // ARGON embeds the FreeLLMAPI dashboard in its own sidebar section.
+  'argon': ['http://127.0.0.1:31415', 'http://localhost:31415', 'http://127.0.0.1:3001', 'http://localhost:3001'],
   'access-control': ['https://js.whop.com', 'https://whop.com', 'https://*.whop.com'],
 };
 
@@ -3196,7 +3348,7 @@ function widgetCsp(targetUrl) {
   const embedsPayments = widgetId === 'access-control';
   const connect = ["'self'"].concat(hosts).join(' ');
   const script = ["'self'", "'unsafe-inline'", "'unsafe-eval'"].concat(embedsPayments ? hosts : []).join(' ');
-  const frame = ["'self'", 'blob:'].concat(widgetId === 'chat-embed' || widgetId === 'freellmapi' || embedsPayments ? hosts : []).join(' ');
+  const frame = ["'self'", 'blob:'].concat(widgetId === 'chat-embed' || widgetId === 'argon' || embedsPayments ? hosts : []).join(' ');
   return "default-src 'self'; script-src " + script + "; style-src 'self' 'unsafe-inline'; " +
     "img-src 'self' data: blob: https:; font-src 'self' data: https:; " +
     'connect-src ' + connect + '; frame-src ' + frame + "; media-src 'self' blob: https:";
@@ -3237,6 +3389,11 @@ app.whenReady().then(async () => {
 
   // Initialize services
   await vaultService.initialize();
+  // Mail synced before this version still belongs in the unified inbox.
+  mailBridge
+    .listAccounts()
+    .then((accounts) => Promise.all(accounts.map((account) => mirrorInbox(account.id))))
+    .catch((error) => console.warn('Could not mirror the inbox:', error.message));
   await supabaseService.initialize();
   await clipboardHistory.start();
   await startCallbackServer();
@@ -3249,6 +3406,11 @@ app.whenReady().then(async () => {
   // Start servers
   await startTypingBarServer();
   
+  // The notch reads its edge and visibility from this file, so it must be
+  // known before the notch window is created: creating the window first used
+  // the built-in default edge and put the notch at the top of the screen.
+  notchProviders.setSettingsFile(path.join(app.getPath('userData'), 'notch-settings.json'));
+
   // Create UI
   createMainWindow();
   createNotchWindow();
@@ -3257,13 +3419,13 @@ app.whenReady().then(async () => {
   createIntroWindows();
 
   // Notch readings, like Codenotch: the providers already signed in on this Mac.
-  notchProviders.setSettingsFile(path.join(app.getPath('userData'), 'notch-settings.json'));
   notchProviders.start((snap) => {
     updateTrayMenu();
     checkUsageAlerts(snap);
   });
   updateTrayMenu();
   applyNotchVisibility();
+  watchScreenLock();
 
   // Updates: clean up any half-finished swap, then watch GitHub on launch and
   // every five minutes. The typing bar also asks once a minute.

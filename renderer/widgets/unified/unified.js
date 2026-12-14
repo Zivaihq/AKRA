@@ -1,6 +1,7 @@
 // renderer/widgets/unified/unified.js
 // One widget for messages and feeds, in the style of the Relay app.
-// It talks to the board through the shared widget bridge.
+// The inbox reads one local database that holds email, social DMs, comments
+// and mentions, so a Bluesky reply sits next to a Gmail thread.
 
 (function () {
   'use strict';
@@ -10,14 +11,19 @@
   const state = {
     view: 'inbox',
     accounts: [],
-    accountId: '',
+    social: [],
+    platformMeta: [],
+    stats: [],
+    accountFilter: '',
+    platformFilter: '',
     messages: [],
-    selectedUid: null,
+    selectedId: null,
     feeds: [],
     feedFilter: '',
     items: [],
     query: '',
     busy: false,
+    addOpen: false,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -61,6 +67,22 @@
     return (parts[0] || '?').slice(0, 1) + (parts[1] ? parts[1].slice(0, 1) : '');
   }
 
+  function platformInfo(id) {
+    return state.platformMeta.find((entry) => entry.id === id) || null;
+  }
+
+  function platformLabel(id) {
+    if (id === 'email') return 'Email';
+    const info = platformInfo(id);
+    return info ? info.label : id;
+  }
+
+  function platformShort(id) {
+    if (id === 'email') return '@';
+    const info = platformInfo(id);
+    return info ? info.short : '·';
+  }
+
   function setStatus(message, isError) {
     const node = $('status');
     node.textContent = message || '';
@@ -73,117 +95,137 @@
 
   // ---------------- inbox ----------------
 
-  async function loadAccounts() {
-    let result;
-    try {
-      result = await api('inbox:accounts');
-    } catch (error) {
-      setStatus(error.message || 'Could not reach the inbox', true);
-      return;
-    }
-    if (!result || !result.ok) {
-      setStatus((result && result.error) || 'Could not load accounts', true);
-      return;
-    }
-    state.accounts = result.accounts || [];
-    if (!state.accounts.some((account) => account.id === state.accountId)) {
-      state.accountId = state.accounts.length ? state.accounts[0].id : '';
+  async function loadInbox() {
+    const [accounts, social, platforms, stats, list] = await Promise.all([
+      api('inbox:accounts').catch((error) => ({ ok: false, error: error.message })),
+      api('social:accounts').catch((error) => ({ ok: false, error: error.message })),
+      api('social:platforms').catch(() => ({ ok: false })),
+      api('unified:stats').catch((error) => ({ ok: false, error: error.message })),
+      api('unified:list', {
+        accountId: state.accountFilter,
+        platform: state.platformFilter,
+        query: state.query,
+        limit: 300,
+      }).catch((error) => ({ ok: false, error: error.message })),
+    ]);
+
+    state.accounts = (accounts && accounts.ok && accounts.accounts) || [];
+    state.social = (social && social.ok && social.accounts) || [];
+    state.platformMeta = (platforms && platforms.ok && platforms.platforms) || [];
+    state.stats = (stats && stats.ok && stats.platforms) || [];
+
+    if (!list || !list.ok) {
+      setStatus((list && list.error) || 'Could not read the inbox', true);
+      state.messages = [];
+    } else {
+      state.messages = list.messages || [];
+      if (!state.messages.some((message) => message.id === state.selectedId)) {
+        state.selectedId = state.messages.length ? state.messages[0].id : null;
+      }
+      if (stats && stats.ok) setSyncNote(storageNote(stats.backend));
     }
     renderAccounts();
-    if (state.accountId) await loadMessages();
-    else {
-      state.messages = [];
-      renderMessages();
-    }
+    renderPlatforms();
+    renderMessages();
+    renderConversation();
+  }
+
+  function storageNote(backend) {
+    const social = state.social.length;
+    const mail = state.accounts.length;
+    const where = backend === 'sqlite' ? 'local SQLite' : 'local file';
+    return mail + ' mail · ' + social + ' social · ' + where;
   }
 
   function renderAccounts() {
     const box = $('accounts');
     box.textContent = '';
-    if (!state.accounts.length) {
-      box.append(el('span', { class: 'title', text: 'No account' }));
+    const entries = [
+      ...state.accounts.map((account) => ({
+        id: account.id,
+        label: account.label || account.email,
+        kind: 'email',
+        canDelete: false,
+      })),
+      ...state.social.map((account) => ({
+        id: account.id,
+        label: account.label || account.platformLabel,
+        kind: 'social',
+        canDelete: true,
+        error: account.error,
+      })),
+    ];
+    if (!entries.length) {
+      box.append(el('span', { class: 'title', text: 'No account yet' }));
       return;
     }
-    state.accounts.forEach((account) => {
+    entries.forEach((entry) => {
       const pill = el('button', {
-        class: 'pill' + (account.id === state.accountId ? ' on' : ''),
-        text: account.label || account.email,
-        title: account.email + ' · ' + account.host,
+        class: 'pill' + (entry.id === state.accountFilter ? ' on' : ''),
+        text: entry.label,
+        title: entry.error ? 'Last error: ' + entry.error : entry.kind === 'email' ? 'Mail account' : 'Social account',
       });
-      pill.addEventListener('click', async () => {
-        state.accountId = account.id;
-        state.selectedUid = null;
-        renderAccounts();
-        await loadMessages();
+      pill.addEventListener('click', () => {
+        state.accountFilter = state.accountFilter === entry.id ? '' : entry.id;
+        loadInbox();
       });
       box.append(pill);
     });
   }
 
-  async function loadMessages() {
-    if (!state.accountId) return;
-    let result;
-    try {
-      result = await api('inbox:messages', state.accountId);
-    } catch (error) {
-      setStatus(error.message || 'Could not read messages', true);
-      return;
-    }
-    if (!result || !result.ok) {
-      setStatus((result && result.error) || 'Could not read messages', true);
-      return;
-    }
-    state.messages = result.messages || [];
-    if (!state.messages.some((message) => message.uid === state.selectedUid)) {
-      state.selectedUid = state.messages.length ? state.messages[0].uid : null;
-    }
-    renderMessages();
-    renderConversation();
-  }
-
-  function visibleMessages() {
-    const query = state.query.trim().toLowerCase();
-    if (!query) return state.messages;
-    return state.messages.filter((message) => {
-      const haystack = [
-        message.subject,
-        message.snippet,
-        message.text,
-        message.from && message.from.name,
-        message.from && message.from.address,
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-      return haystack.includes(query);
+  function renderPlatforms() {
+    const box = $('platforms');
+    box.textContent = '';
+    if (!state.stats.length) return;
+    const total = state.stats.reduce((sum, entry) => sum + entry.total, 0);
+    const all = el('button', {
+      class: 'chip' + (state.platformFilter === '' ? ' on' : ''),
+      text: 'All ' + total,
     });
+    all.addEventListener('click', () => {
+      state.platformFilter = '';
+      loadInbox();
+    });
+    box.append(all);
+    state.stats
+      .slice()
+      .sort((a, b) => b.total - a.total)
+      .forEach((entry) => {
+        const chip = el('button', {
+          class: 'chip' + (state.platformFilter === entry.platform ? ' on' : ''),
+          text: platformLabel(entry.platform) + ' ' + entry.total,
+        });
+        if (entry.unread) chip.append(el('span', { class: 'unread', text: String(entry.unread) }));
+        chip.addEventListener('click', () => {
+          state.platformFilter = state.platformFilter === entry.platform ? '' : entry.platform;
+          loadInbox();
+        });
+        box.append(chip);
+      });
   }
 
   function renderMessages() {
     const box = $('messages');
     box.textContent = '';
-    const unread = state.messages.filter((message) => message.unread).length;
+    const unread = state.stats.reduce((sum, entry) => sum + entry.unread, 0);
     $('unreadCount').textContent = unread ? String(unread) : '';
-    const messages = visibleMessages();
-    if (!messages.length) {
+    if (!state.messages.length) {
+      const hasAccounts = state.accounts.length || state.social.length;
       box.append(
         el('div', { class: 'empty' }, [
-          el('strong', { text: state.accounts.length ? 'No messages' : 'No mail account yet' }),
-          state.accounts.length
-            ? 'Press Sync to fetch the latest mail.'
-            : 'Add an account in the Hub window, then sync here.',
+          el('strong', { text: hasAccounts ? 'No messages here' : 'No inbox yet' }),
+          hasAccounts ? 'Press Sync to fetch mail and social messages.' : 'Add a mail account in the Hub, or a social account here.',
         ]),
       );
       return;
     }
-    messages.forEach((message) => {
-      const from = message.from || {};
-      const row = el('div', { class: 'row' + (message.uid === state.selectedUid ? ' on' : '') }, [
-        el('div', { class: 'avatar', text: initials(from.name, from.address) }),
+    state.messages.forEach((message) => {
+      const row = el('div', { class: 'row' + (message.id === state.selectedId ? ' on' : '') }, [
+        el('div', { class: 'avatar badge-' + message.platform, text: platformShort(message.platform) }),
         el('div', { class: 'body' }, [
           el('div', { class: 'who' }, [
             message.unread ? el('span', { class: 'dot' }) : null,
-            el('span', { class: 'name', text: from.name || from.address || 'Unknown' }),
+            el('span', { class: 'name', text: message.author || message.handle || 'Unknown' }),
             el('span', { class: 'when', text: timeAgo(message.date) }),
           ]),
           el('div', { class: 'subject', text: message.subject || '(no subject)' }),
@@ -196,45 +238,78 @@
   }
 
   async function selectMessage(message) {
-    state.selectedUid = message.uid;
+    state.selectedId = message.id;
     renderMessages();
     renderConversation();
-    if (!message.unread || !message.uid) return;
+    if (!message.unread) return;
     message.unread = false;
-    const result = await api('inbox:mark-read', state.accountId, message.uid);
-    if (!result || !result.ok) {
-      setStatus((result && result.error) || 'Could not mark the message as read', true);
-    }
+    try {
+      await api('unified:mark-read', message.id, true);
+      if (message.platform === 'email' && message.raw && message.raw.uid) {
+        await api('inbox:mark-read', message.accountId, message.raw.uid);
+      }
+      const entry = state.stats.find((item) => item.platform === message.platform);
+      if (entry && entry.unread > 0) entry.unread -= 1;
+      renderPlatforms();
+    } catch (_) {}
+  }
+
+  function canReplyTo(message) {
+    if (message.platform === 'email') return true;
+    const account = state.social.find((entry) => entry.id === message.accountId);
+    return Boolean(account && account.canReply);
   }
 
   function renderConversation() {
     const pane = $('conversation');
     pane.textContent = '';
-    const message = state.messages.find((item) => item.uid === state.selectedUid);
+    const message = state.messages.find((item) => item.id === state.selectedId);
     if (!message) {
       pane.append(
         el('div', { class: 'empty' }, [
           el('strong', { text: 'Pick a message' }),
-          'The full text and a reply box show here.',
+          'Email, social DMs, comments and mentions all land here.',
+          el('button', { class: 'btn primary add-open', text: 'Connect a social account' }),
         ]),
       );
+      pane.querySelector('.add-open').addEventListener('click', openAddAccount);
       return;
     }
-    const from = message.from || {};
+
+    const who = [message.author || message.handle, message.handle && message.author !== message.handle ? message.handle : '']
+      .filter(Boolean)
+      .join(' · ');
     pane.append(
       el('div', { class: 'mail-head' }, [
-        el('h2', { text: message.subject || '(no subject)' }),
+        el('div', { class: 'head-line' }, [
+          el('h2', { text: message.subject || '(no subject)' }),
+          el('span', { class: 'tag tag-' + message.platform, text: platformLabel(message.platform) }),
+        ]),
         el('div', {
           class: 'meta',
-          text: [from.name || from.address, message.date ? new Date(message.date).toLocaleString() : '']
-            .filter(Boolean)
-            .join(' · '),
+          text: [who, message.date ? new Date(message.date).toLocaleString() : ''].filter(Boolean).join(' · '),
         }),
       ]),
       el('div', { class: 'scroll' }, [
         el('div', { class: 'mail-body', text: message.text || message.snippet || '(empty message)' }),
+        message.url
+          ? el('button', {
+              class: 'btn open-link',
+              text: 'Open on ' + platformLabel(message.platform),
+              onclick: () => api('orbit:open-external', message.url),
+            })
+          : null,
       ]),
     );
+
+    if (!canReplyTo(message)) {
+      pane.append(
+        el('div', { class: 'composer note' }, [
+          'This platform does not take replies from the app. Answer it on ' + platformLabel(message.platform) + '.',
+        ]),
+      );
+      return;
+    }
 
     const reply = el('textarea', { placeholder: 'Write a reply…' });
     const send = el('button', { class: 'btn primary', text: 'Send' });
@@ -246,12 +321,15 @@
       setStatus('Sending…');
       let result;
       try {
-        result = await api('inbox:send', {
-          accountId: state.accountId,
-          to: from.address,
-          subject: 'Re: ' + (message.subject || ''),
-          text,
-        });
+        result =
+          message.platform === 'email'
+            ? await api('inbox:send', {
+                accountId: message.accountId,
+                to: message.handle,
+                subject: 'Re: ' + (message.subject || ''),
+                text,
+              })
+            : await api('social:reply', { messageId: message.id, text });
       } catch (error) {
         result = { ok: false, error: error.message };
       }
@@ -262,30 +340,140 @@
         return;
       }
       reply.value = '';
-      setStatus('Reply sent to ' + (from.address || 'the sender'));
+      setStatus('Reply sent');
     });
     pane.append(el('div', { class: 'composer' }, [reply, send]));
   }
 
   async function syncInbox() {
-    if (!state.accountId) {
-      setStatus('Add a mail account first', true);
+    if (!state.accounts.length && !state.social.length) {
+      setStatus('Add an account first', true);
       return;
     }
     setStatus('Syncing…');
-    let result;
-    try {
-      result = await api('inbox:sync', state.accountId, { limit: 30 });
-    } catch (error) {
-      result = { ok: false, error: error.message };
+    const errors = [];
+    for (const account of state.accounts) {
+      try {
+        const result = await api('inbox:sync', account.id, { limit: 30 });
+        if (!result || !result.ok) errors.push(result && result.error ? result.error : account.label);
+      } catch (error) {
+        errors.push(error.message);
+      }
     }
-    if (!result || !result.ok) {
-      setStatus((result && result.error) || 'Sync failed', true);
-      return;
+    if (state.social.length) {
+      try {
+        const result = await api('social:sync-all');
+        if (!result || !result.ok) errors.push(result && result.error ? result.error : 'Social sync');
+        else (result.errors || []).forEach((entry) => errors.push(entry.platform + ': ' + entry.error));
+      } catch (error) {
+        errors.push(error.message);
+      }
     }
-    setStatus('Fetched ' + (result.added || 0) + ' new message(s)');
     setSyncNote('Synced ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-    await loadMessages();
+    await loadInbox();
+    setStatus(errors.length ? errors.slice(0, 2).join(' · ') : 'Up to date', errors.length > 0);
+  }
+
+  // ---------------- add a social account ----------------
+
+  function openAddAccount() {
+    state.addOpen = true;
+    renderConversation();
+    const pane = $('conversation');
+    pane.textContent = '';
+    const platforms = state.platformMeta;
+    const picker = el('select', { id: 'acctPlatform' });
+    platforms.forEach((entry) => picker.append(el('option', { value: entry.id, text: entry.label })));
+    const label = el('input', { id: 'acctLabel', placeholder: 'Name in the inbox (optional)' });
+    const handle = el('input', { id: 'acctHandle', placeholder: 'Bluesky handle' });
+    const target = el('input', { id: 'acctTarget', placeholder: 'Account or page id' });
+    const secret = el('input', { id: 'acctSecret', type: 'password', placeholder: 'App password or token' });
+    const targetFieldLabel = el('span', { text: 'Account id' });
+    const secretFieldLabel = el('span', { text: 'Key' });
+    const handleRow = el('label', { class: 'field' }, [el('span', { text: 'Handle' }), handle]);
+
+    function syncFields() {
+      const info = platformInfo(picker.value) || {};
+      handleRow.style.display = picker.value === 'bluesky' ? '' : 'none';
+      targetFieldLabel.textContent = info.targetLabel || 'Account id';
+      secretFieldLabel.textContent = info.secretLabel || 'Key';
+      target.placeholder = info.targetLabel || 'Account id';
+      secret.placeholder = info.secretLabel || 'Key';
+      handle.placeholder = info.handleLabel || 'Handle';
+    }
+    picker.addEventListener('change', syncFields);
+    syncFields();
+
+    const save = el('button', { class: 'btn primary', text: 'Connect' });
+    save.addEventListener('click', async () => {
+      save.disabled = true;
+      setStatus('Connecting…');
+      let result;
+      try {
+        result = await api('social:add-account', {
+          platform: picker.value,
+          label: label.value.trim(),
+          handle: handle.value.trim(),
+          targetId: target.value.trim(),
+          secret: secret.value,
+        });
+      } catch (error) {
+        result = { ok: false, error: error.message };
+      }
+      save.disabled = false;
+      if (!result || !result.ok) {
+        setStatus((result && result.error) || 'Could not connect that account', true);
+        return;
+      }
+      state.addOpen = false;
+      setStatus('Connected ' + (result.account ? result.account.label : 'the account'));
+      await syncInbox();
+    });
+    const cancel = el('button', { class: 'btn', text: 'Cancel' });
+    cancel.addEventListener('click', () => {
+      state.addOpen = false;
+      renderConversation();
+    });
+
+    const list = el('div', { class: 'connected' });
+    state.social.forEach((account) => {
+      const remove = el('button', { class: 'btn ghost', text: 'Remove' });
+      remove.addEventListener('click', async () => {
+        await api('social:remove-account', account.id);
+        if (state.accountFilter === account.id) state.accountFilter = '';
+        await loadInbox();
+        openAddAccount();
+      });
+      list.append(
+        el('div', { class: 'connected-row' }, [
+          el('div', { class: 'avatar badge-' + account.platform, text: platformShort(account.platform) }),
+          el('div', { class: 'body' }, [
+            el('div', { class: 'name', text: account.label }),
+            el('div', { class: 'snippet', text: account.error || platformLabel(account.platform) }),
+          ]),
+          remove,
+        ]),
+      );
+    });
+
+    pane.append(
+      el('div', { class: 'scroll add-panel' }, [
+        el('h2', { text: 'Connect a social account' }),
+        el('p', {
+          class: 'hint',
+          text: 'The app reads DMs, comments and mentions through the platform’s official API. Keys stay in the vault.',
+        }),
+        el('label', { class: 'field' }, [el('span', { text: 'Platform' }), picker]),
+        el('label', { class: 'field' }, [el('span', { text: 'Label' }), label]),
+        handleRow,
+        el('label', { class: 'field' }, [targetFieldLabel, target]),
+        el('label', { class: 'field' }, [secretFieldLabel, secret]),
+        el('div', { class: 'row-actions' }, [save, cancel]),
+        state.social.length ? el('h3', { text: 'Connected' }) : null,
+        list,
+      ]),
+    );
+    pane.querySelector('input')?.focus();
   }
 
   // ---------------- feed ----------------
@@ -451,7 +639,7 @@
     $('view-inbox').classList.toggle('on', view === 'inbox');
     $('view-feed').classList.toggle('on', view === 'feed');
     setStatus('');
-    if (view === 'inbox') loadAccounts();
+    if (view === 'inbox') loadInbox();
     else loadFeeds();
   }
 
@@ -467,10 +655,10 @@
     inboxTab.addEventListener('click', () => setView('inbox'));
     feedTab.addEventListener('click', () => setView('feed'));
 
-    const search = el('input', { class: 'search', id: 'search', placeholder: 'Search' });
+    const search = el('input', { class: 'search', id: 'search', placeholder: 'Search all' });
     search.addEventListener('input', () => {
       state.query = search.value;
-      if (state.view === 'inbox') renderMessages();
+      if (state.view === 'inbox') loadInbox();
       else renderItems();
     });
 
@@ -501,8 +689,12 @@
               el('span', { class: 'title', text: 'Messages' }),
               el('div', { class: 'spacer' }),
               el('button', { class: 'btn', id: 'sync', text: 'Sync' }),
+              el('button', { class: 'btn', id: 'addAccount', text: '＋', title: 'Connect a social account' }),
             ]),
-            el('div', { class: 'pane-head', id: 'accounts' }),
+            !state.addOpen
+              ? el('div', { class: 'pane-head accounts', id: 'accounts' })
+              : el('div', { class: 'pane-head accounts', id: 'accounts', hidden: '' }),
+            el('div', { class: 'chips inner', id: 'platforms' }),
             el('div', { class: 'scroll', id: 'messages' }),
           ]),
           el('div', { class: 'pane detail-pane', id: 'conversation' }),
@@ -527,6 +719,7 @@
     );
 
     $('sync').addEventListener('click', syncInbox);
+    $('addAccount').addEventListener('click', openAddAccount);
     $('feedRefresh').addEventListener('click', refreshFeeds);
     $('feedAdd').addEventListener('click', addFeed);
     $('feedUrl').addEventListener('keydown', (event) => {

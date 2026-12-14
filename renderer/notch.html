@@ -2,27 +2,80 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>AKRA Notch</title>
 <link rel="stylesheet" href="notch.css">
 </head>
 <body>
-<div id="notch" class="edge-top">
-  <div class="n-bar" id="nBar">
-    <div class="n-providers" id="nProviders"></div>
-    <div class="n-empty" id="nNoProviders">No provider signed in</div>
-    <div class="n-chip" id="nChip"><span id="nTaskCount">0</span><span class="n-chip-label">tasks</span></div>
-    <button class="n-orb" id="nGear" type="button" title="Notch settings" aria-label="Notch settings">⚙</button>
+<div id="root">
+  <svg id="aaDefs" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none" aria-hidden="true">
+    <defs>
+      <filter id="ssaaSmooth" x="-25%" y="-25%" width="150%" height="150%" color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="0.38" result="aaBlur"/>
+        <feComponentTransfer in="aaBlur">
+          <feFuncA type="linear" slope="1.10" intercept="-0.02"/>
+        </feComponentTransfer>
+      </filter>
+      <filter id="ssaa8x" x="-35%" y="-35%" width="170%" height="170%" color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="0.62" result="aaBlur"/>
+        <feComponentTransfer in="aaBlur">
+          <feFuncA type="linear" slope="1.18" intercept="-0.03"/>
+        </feComponentTransfer>
+      </filter>
+      <filter id="ssaaUltra" x="-45%" y="-45%" width="190%" height="190%" color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="0.90" result="aaBlur"/>
+        <feComponentTransfer in="aaBlur">
+          <feFuncA type="linear" slope="1.30" intercept="-0.05"/>
+        </feComponentTransfer>
+      </filter>
+    </defs>
+  </svg>
+  <div id="card"></div>
+  <div id="tail"></div>
+  <svg id="grip" viewBox="-83 -83 166 166" aria-hidden="true">
+    <defs>
+      <filter id="gripGoo" x="-83" y="-83" width="166" height="166" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceAlpha" stdDeviation="0" result="blur"/>
+        <feColorMatrix in="blur" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 18 -8.5" result="shape"/>
+        <feMorphology in="shape" operator="erode" radius="1" result="inner"/>
+        <feFlood class="rim" result="rimColour"/>
+        <feComposite in="rimColour" in2="shape" operator="in" result="rim"/>
+        <feFlood class="fill" result="fillColour"/>
+        <feComposite in="fillColour" in2="inner" operator="in" result="body"/>
+        <feMerge><feMergeNode in="rim"/><feMergeNode in="body"/></feMerge>
+      </filter>
+    </defs>
+    <g id="gripDots" style="display:none"><circle class="core"/><path class="neck"/><circle class="dot"/><circle class="dot"/><circle class="dot"/><circle class="dot"/><circle class="dot"/><circle class="dot"/></g>
+  </svg>
+  <div id="orb" class="handle">
+    <svg class="h-rest" viewBox="-36 -36 72 72" aria-hidden="true">
+      <circle class="h-ring" r="28.5" fill="none" stroke-width="8.8" stroke-linecap="round" stroke-dasharray="44.77 179.07"/>
+      <circle class="h-fill" r="28.5" fill="none" stroke-width="6.8" stroke-linecap="round" stroke-dasharray="44.77 179.07"/>
+    </svg>
+    <div class="h-disc"></div>
+    <svg class="h-glyph" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M10.03 4.66L10.14 1.97 A10.20 10.20 0 0 1 13.86 1.97 L13.97 4.66A7.60 7.60 0 0 1 15.80 5.42L17.78 3.59 A10.20 10.20 0 0 1 20.41 6.22 L18.58 8.20A7.60 7.60 0 0 1 19.34 10.03L22.03 10.14 A10.20 10.20 0 0 1 22.03 13.86 L19.34 13.97A7.60 7.60 0 0 1 18.58 15.80L20.41 17.78 A10.20 10.20 0 0 1 17.78 20.41 L15.80 18.58A7.60 7.60 0 0 1 13.97 19.34L13.86 22.03 A10.20 10.20 0 0 1 10.14 22.03 L10.03 19.34A7.60 7.60 0 0 1 8.20 18.58L6.22 20.41 A10.20 10.20 0 0 1 3.59 17.78 L5.42 15.80A7.60 7.60 0 0 1 4.66 13.97L1.97 13.86 A10.20 10.20 0 0 1 1.97 10.14 L4.66 10.03A7.60 7.60 0 0 1 5.42 8.20L3.59 6.22 A10.20 10.20 0 0 1 6.22 3.59 L8.20 5.42A7.60 7.60 0 0 1 10.03 4.66 ZM7.90 12a4.10 4.10 0 1 0 8.20 0a4.10 4.10 0 1 0 -8.20 0Z"/></svg>
   </div>
-  <div class="n-card" id="nCard">
-    <div class="n-settings" id="nPanel"></div>
-    <div class="n-detail" id="nDetail"></div>
-    <div class="n-tasks">
-      <div class="n-sec"><span>AKRA tasks</span><em id="nTaskTotal"></em></div>
-      <div id="nList"></div>
-    </div>
-    <div class="n-foot" id="nFoot"></div>
-  </div>
+  <div id="pill"></div><!-- one .cell per provider, stacked vertically (upstream: data-driven, the same layout for 1–5 cells) -->
+  <div id="rest"></div><!-- after the pill, so its outline is drawn over the clipped pill -->
+  <svg id="orbGoo" viewBox="-65 -65 130 130" aria-hidden="true">
+    <defs>
+      <filter id="orbGooF" x="-65" y="-65" width="130" height="130" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceAlpha" stdDeviation="0" result="blur"/>
+        <feColorMatrix in="blur" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 18 -8.5" result="shape"/>
+        <feMorphology in="shape" operator="erode" radius="1" result="inner"/>
+        <feFlood class="rim" result="rimColour"/>
+        <feComposite in="rimColour" in2="shape" operator="in" result="rim"/>
+        <feFlood class="fill" result="fillColour"/>
+        <feComposite in="fillColour" in2="inner" operator="in" result="body"/>
+        <feMerge><feMergeNode in="rim"/><feMergeNode in="body"/></feMerge>
+      </filter>
+      <clipPath id="orbCut"><circle r="39.2"/></clipPath>
+    </defs>
+    <g id="orbInk" clip-path="url(#orbCut)" style="display:none">
+      <g class="plain"><path class="p-ring"/><path class="p-fill"/><circle class="p-disc"/></g>
+      <g class="liquid" filter="url(#orbGooF)"><path class="l-band"/><path class="l-neck"/><path class="l-arc"/><circle class="l-disc"/></g>
+    </g>
+  </svg>
+  <div id="notice"></div>
 </div>
 <script src="notch.js"></script>
 </body>

@@ -1,0 +1,20 @@
+{
+  "id": "celeste",
+  "name": "Celeste",
+  "version": "1.0.0",
+  "author": "AKRA",
+  "description": "Celeste learning app embedded on the board",
+  "icon": "book",
+  "entry": "index.html",
+  "defaultSize": { "w": 720, "h": 560 },
+  "lodCard": {
+    "title": "Celeste",
+    "description": "Lessons and progress",
+    "icon": "book",
+    "color": "violet"
+  },
+  "permissions": [],
+  "stateSchema": {},
+  "mcpTools": [],
+  "category": "creative"
+}

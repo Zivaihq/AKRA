@@ -871,6 +871,47 @@
   .panel-rakazo .pill.ok { background: rgba(16, 185, 129, 0.12); color: #047857; border-color: rgba(16, 185, 129, 0.3); }
   .panel-rakazo .pill.sky { background: rgba(79, 70, 229, 0.1); color: #4338ca; border-color: rgba(79, 70, 229, 0.28); }
   .panel-rakazo .pill.off { background: rgba(239, 68, 68, 0.1); color: #dc2626; border-color: rgba(239, 68, 68, 0.25); }
+  /* Sidebar for the ARGON panel: the agent app and the FreeLLMAPI dashboard. */
+  .rk-rail {
+    width: 132px; flex: 0 0 132px;
+    background: #fbfbfc; border-right: 1px solid rgba(24, 24, 27, 0.07);
+    padding: 10px 8px; display: flex; flex-direction: column; gap: 3px; overflow-y: auto;
+  }
+  .rk-rail button {
+    text-align: left; border: 0; background: transparent; padding: 7px 9px;
+    border-radius: 8px; color: #3f3f46; font-size: 12px; font-weight: 500;
+    font-family: inherit; cursor: pointer;
+  }
+  .rk-rail button:hover { background: rgba(24, 24, 27, 0.05); }
+  .rk-rail button.on { background: rgba(37, 99, 235, 0.1); color: #2563eb; }
+  .rk-pane { flex: 1; min-width: 0; display: flex; position: relative; }
+  .rk-pane[hidden] { display: none; }
+  .rk-pane > iframe { flex: 1; width: 100%; height: 100%; border: 0; display: block; background: #ffffff; }
+  .rk-pane.rk-llm { flex-direction: column; background: #fafafa; }
+  .rk-llm-bar {
+    display: flex; align-items: center; gap: 6px; padding: 8px 10px;
+    background: #fcfcfb; border-bottom: 1px solid rgba(24, 24, 27, 0.07); flex: 0 0 auto;
+  }
+  .rk-llm-bar input {
+    flex: 1; min-width: 0; border: 1px solid rgba(24, 24, 27, 0.12); border-radius: 8px;
+    padding: 5px 8px; font-size: 12px; font-family: inherit; background: #fff; color: #18181b;
+  }
+  .rk-llm-bar input:focus { outline: none; border-color: #2563eb; }
+  .rk-llm-bar .rk-btn { margin-top: 0; padding: 5px 10px; }
+  .rk-llm-status { font-size: 11px; color: #71717a; white-space: nowrap; }
+  .rk-llm-status.on { color: #15803d; }
+  .rk-llm-status.off { color: #dc2626; }
+  .rk-llm-stage { flex: 1; min-height: 0; position: relative; display: flex; background: #fff; }
+  .rk-llm-stage iframe { flex: 1; width: 100%; height: 100%; border: 0; display: block; background: #fff; }
+  .rk-llm-stage iframe[hidden] { display: none; }
+  .rk-llm-empty {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 5px; padding: 24px;
+    text-align: center; color: #71717a; font-size: 12px;
+  }
+  .rk-llm-empty[hidden] { display: none; }
+  .rk-llm-empty b { color: #3f3f46; font-size: 13px; }
+  .rk-llm-tiny { color: #a1a1aa; font-size: 11px; }
 
 
 
@@ -1017,6 +1058,32 @@
   .cbtn.primary:hover { background: #10b981; }
   .cbtn.danger { flex: 1; background: rgba(244, 63, 94, 0.25); border-color: rgba(244, 63, 94, 0.45); color: #fda4af; font-weight: 650; }
   .cbtn.danger:hover { background: rgba(244, 63, 94, 0.35); }
+
+  /* Live call strip: opened by the call button in the typing bar. */
+  #call.call-strip {
+    position: fixed;
+    z-index: 55;
+    right: 22px;
+    bottom: 132px;
+    width: 268px;
+    border-radius: 16px;
+    background: rgba(13, 16, 23, 0.92);
+    border: 1px solid rgba(255,255,255,0.14);
+    box-shadow: 0 22px 48px -16px rgba(0,0,0,0.65);
+    color: #fff;
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    display: none;
+    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+  #call.call-strip.on { display: block; }
+  #call .call-head { display: flex; align-items: center; gap: 7px; padding: 10px 12px 0; font-size: 9.5px; letter-spacing: 0.09em; text-transform: uppercase; color: rgba(255,255,255,0.5); }
+  #call .call-head .eq { height: 16px; }
+  #call .call-head .eq i { background: rgba(110, 231, 183, 0.85); }
+  #call .call-head b { margin-left: auto; font-size: 10px; letter-spacing: 0.04em; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  #call .call-head b.ok { color: #6ee7b7; }
+  #call .call-head b.sky { color: #7dd3fc; }
+  #call .call-body { padding: 10px 12px 12px; }
   .cbtn.mute { padding: 7px 9px; }
   .cbtn.mute.on { background: rgba(245, 158, 11, 0.2); border-color: rgba(245, 158, 11, 0.4); color: #fcd34d; }
   .cbtn[hidden] { display: none; }
@@ -2052,6 +2119,32 @@
   #layoutBtn.locked:hover { background: #27272a; }
   #layoutBtn.locked .ico-move { display: none; }
   #layoutBtn.locked .ico-lock { display: block; }
+
+  /* Draw toggle floats bottom-right, because #dock is hidden. */
+  #drawRoot { position: fixed; right: 18px; bottom: 18px; z-index: 60; }
+  #drawBtn {
+    height: 40px;
+    padding: 0 14px 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: 12px;
+    border: 1px solid rgba(24, 24, 27, 0.09);
+    background: rgba(255, 255, 255, 0.82);
+    box-shadow: 0 10px 26px -12px rgba(24, 24, 27, 0.32);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    color: #3f3f46;
+    font-size: 12px;
+    font-weight: 650;
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease, transform 140ms ease;
+    white-space: nowrap;
+  }
+  #drawBtn:hover { background: #fff; }
+  #drawBtn:active { transform: scale(0.97); }
+  #drawBtn .icon { width: 16px; height: 16px; }
+  #drawBtn.active { background: #18181b; border-color: rgba(255, 255, 255, 0.14); color: #fff; }
   body.layout-locked .obj { cursor: default; }
   body.layout-locked .panel-head { cursor: default; }
   body.layout-locked .rz { display: none; }
@@ -2737,6 +2830,40 @@
   .layer-toggle label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: rgba(255,255,255,0.8); cursor: pointer; }
   .clear-btn { color: #f43f5e; }
   .clear-btn:hover { background: rgba(244, 63, 94, 0.1); color: #fca5a5; }
+
+  /* The tool SVGs had no size, so every icon rendered at 0x0 and was
+     invisible. Give the buttons a real box and a visible ink colour. */
+  .tool-btn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    display: inline-grid;
+    place-items: center;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: #18181b;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+  }
+  .tool-btn svg {
+    width: 18px;
+    height: 18px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    display: block;
+  }
+  .tool-btn:hover { background: rgba(24, 24, 27, 0.06); }
+  .tool-btn.active,
+  .tool-btn[aria-pressed="true"] { background: rgba(16, 185, 129, 0.16); color: #047857; }
+  /* The toolbar is glass: on the light board it needs light-mode text. */
+  .drawing-toolbar { background: rgba(255, 255, 255, 0.94); border-color: rgba(24, 24, 27, 0.1); color: #18181b; }
+  .toolbar-divider { background: rgba(24, 24, 27, 0.12); }
+  .width-picker #width-value { color: #86868b; }
+  .layer-toggle label { color: #18181b; }
   
   /* ============================================================
      PHASE 2: SHORTCUTS SHEET
@@ -3110,9 +3237,9 @@
 
 <div id="world">
   <!-- Hero welcome banner -->
-  <div class="obj panel" id="hero" data-id="hero" data-kind="panel" data-title="AKRA">
+  <div class="obj panel" id="hero" data-id="hero" data-kind="panel" data-title="ARGON">
     <div class="hero-inner">
-      <div class="title">AKRA</div>
+      <div class="title">ARGON</div>
       <div class="subtitle">Infinite canvas for your agents, tools and notes</div>
     </div>
   </div>
@@ -3256,7 +3383,7 @@
   <!-- Celeste -->
   <div class="obj panel panel-celeste panel-app" id="celeste" data-id="celeste" data-kind="panel" data-title="Celeste">
     <div class="celeste-body">
-      <iframe id="celesteFrame" src="celeste.html" title="Celeste learning app"></iframe>
+      <iframe id="celesteFrame" src="widgets/celeste/index.html" title="Celeste learning app"></iframe>
     </div>
     <div class="app-grab" aria-hidden="true">
       <i class="gt" data-drag></i><i class="gb" data-drag></i><i class="gl" data-drag></i><i class="gr" data-drag></i>
@@ -3267,15 +3394,37 @@
     <div class="rz" data-rz></div>
   </div>
 
-  <!-- AKRA -->
-  <div class="obj panel panel-rakazo panel-app" id="rakazo" data-id="rakazo" data-kind="panel" data-title="AKRA">
+  <!-- ARGON -->
+  <div class="obj panel panel-rakazo panel-app" id="rakazo" data-id="rakazo" data-kind="panel" data-title="ARGON">
     <div class="app-body rk-body">
-      <div class="rk-state" id="rakazoState">
-        <div class="rk-state-title" id="rakazoStateTitle">Connecting to AKRA…</div>
-        <div class="rk-state-sub" id="rakazoStateSub">Looking for the local stack on this Mac</div>
-        <button type="button" class="rk-btn" id="rakazoRetry" data-no-drag>Start AKRA</button>
+      <nav class="rk-rail" id="rakazoSide">
+        <button type="button" data-rk-tab="agent" class="on" data-no-drag>ARGON</button>
+        <button type="button" data-rk-tab="freellmapi" data-no-drag>FreeLLMAPI</button>
+      </nav>
+      <div class="rk-pane" id="rakazoPaneAgent">
+        <div class="rk-state" id="rakazoState">
+          <div class="rk-state-title" id="rakazoStateTitle">Connecting to ARGON…</div>
+          <div class="rk-state-sub" id="rakazoStateSub">Looking for the local stack on this Mac</div>
+          <button type="button" class="rk-btn" id="rakazoRetry" data-no-drag>Start ARGON</button>
+        </div>
+        <iframe id="rakazoFrame" src="about:blank" title="AKRA"></iframe>
       </div>
-      <iframe id="rakazoFrame" src="about:blank" title="AKRA"></iframe>
+      <div class="rk-pane rk-llm" id="rakazoPaneLlm" hidden>
+        <div class="rk-llm-bar">
+          <input id="rkLlmEndpoint" spellcheck="false" autocomplete="off" placeholder="http://127.0.0.1:31415" data-no-drag />
+          <button type="button" class="rk-btn" id="rkLlmConnect" data-no-drag>Connect</button>
+          <button type="button" class="rk-btn" id="rkLlmReload" data-no-drag>Reload</button>
+          <span class="rk-llm-status" id="rkLlmStatus">Checking…</span>
+        </div>
+        <div class="rk-llm-stage">
+          <iframe id="rkLlmFrame" title="FreeLLMAPI dashboard" hidden></iframe>
+          <div class="rk-llm-empty" id="rkLlmEmpty">
+            <b>FreeLLMAPI is not running</b>
+            <span>Start the FreeLLMAPI app on this Mac, then press Connect.</span>
+            <span class="rk-llm-tiny">Desktop app: 127.0.0.1:31415 · Server install: 127.0.0.1:3001</span>
+          </div>
+        </div>
+      </div>
     </div>
     <div class="app-grab" aria-hidden="true">
       <i class="gt" data-drag></i><i class="gb" data-drag></i><i class="gl" data-drag></i><i class="gr" data-drag></i>
@@ -3320,6 +3469,13 @@
 
 </div>
 
+<div id="drawRoot">
+  <button type="button" id="drawBtn" aria-pressed="false" title="Drawing mode (D)">
+    <svg class="icon" viewBox="0 0 24 24"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5"/><path d="M2 22l7-2"/></svg>
+    <span id="drawLabel">Draw</span>
+  </button>
+</div>
+
 <div id="agentConsole" role="status" aria-live="polite">
   <div class="ac-head">
     <div class="ac-orb">✦</div>
@@ -3335,6 +3491,26 @@
   <div id="camFoot">
     <button type="button" id="camFit" title="Fit everything">Fit</button>
     <span id="camZoom">100%</span>
+  </div>
+</div>
+
+<div id="call" class="panel-call call-strip" data-no-drag>
+  <div class="call-head">
+    <span class="eq"><i></i><i></i><i></i><i></i><i></i></span>
+    <span>ARGON live call</span>
+    <b id="callStatus" class="ok">Idle</b>
+  </div>
+  <div class="call-body">
+    <div class="call-main">
+      <div class="call-meta">
+        <div class="call-state" id="callState">Ready to talk</div>
+        <div class="call-sub" id="callSub">Start a live voice session with ARGON</div>
+      </div>
+    </div>
+    <div class="call-actions">
+      <button type="button" class="cbtn" id="callMute" hidden aria-label="Mute microphone"></button>
+      <button type="button" class="cbtn primary" id="callToggle">Start Call</button>
+    </div>
   </div>
 </div>
 
@@ -4664,6 +4840,23 @@
 
   const canvas = document.getElementById('board');
   const ctx = canvas.getContext('2d');
+
+  // The canvas is opaque by default, which would hide a canvas background that
+  // the theme paints in CSS (gradients, glass). Follow the theme: fill with the
+  // theme colour for flat backgrounds, clear to transparent when CSS paints one.
+  let boardFill = CONFIG.background;
+  function refreshBoardFill() {
+    try {
+      const computed = getComputedStyle(canvas);
+      const cssPaints = computed.backgroundImage && computed.backgroundImage !== 'none';
+      const base = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+      boardFill = cssPaints ? 'transparent' : base || CONFIG.background;
+    } catch (_) {
+      boardFill = CONFIG.background;
+    }
+    requestRender();
+  }
+  window.addEventListener('akra:theme-changed', () => setTimeout(refreshBoardFill, 0));
   const world = document.getElementById('world');
   const zoomPct = document.getElementById('zoomPct');
   const tlTip = document.getElementById('tlTip');
@@ -4822,8 +5015,11 @@
     const s = camera.scale;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = CONFIG.background;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (boardFill !== 'transparent') {
+      ctx.fillStyle = boardFill;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
@@ -5405,6 +5601,24 @@
     renderLayoutLock();
   });
 
+  // Draw toggle in the dock. It mirrors the D key through this event.
+  const drawBtn = document.getElementById('drawBtn');
+  const drawLabel = document.getElementById('drawLabel');
+  function renderDrawBtn(enabled) {
+    if (!drawBtn) return;
+    drawBtn.classList.toggle('active', !!enabled);
+    drawBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    if (drawLabel) drawLabel.textContent = enabled ? 'Drawing' : 'Draw';
+  }
+  if (drawBtn) {
+    drawBtn.addEventListener('click', () => {
+      window.drawingModule?.toggleDrawing();
+    });
+  }
+  window.addEventListener('akra:drawing-toggle', (e) => {
+    renderDrawBtn(!!(e.detail && e.detail.enabled));
+  });
+
   function bindObject(el) {
     if (el.dataset.bound === '1') return;
     el.dataset.bound = '1';
@@ -5818,7 +6032,29 @@
     callMute.classList.toggle('on', callMuted);
     callMute.innerHTML = callMuted ? MIC_OFF : MIC_ON;
     callMute.setAttribute('aria-label', callMuted ? 'Unmute microphone' : 'Mute microphone');
+    callPanel.classList.toggle('on', callActive);
     if (ovVoice) ovVoice.textContent = callActive ? 'Live Stream' : 'Voice Standby';
+    // The typing bar's call button follows this state.
+    if (tbFrame && tbFrame.contentWindow) {
+      try { tbFrame.contentWindow.postMessage({ type: 'orbit-call', active: callActive }, '*'); } catch (_) {}
+    }
+  }
+
+  // One entry point for the panel button and the typing bar button.
+  function setLiveCall(active) {
+    if (active === callActive) return;
+    if (active) {
+      callActive = true;
+      callMuted = false;
+      callStartedAt = Date.now();
+      clearInterval(callTimer);
+      callTimer = setInterval(tickCall, 500);
+    } else {
+      callActive = false;
+      clearInterval(callTimer);
+      callTimer = null;
+    }
+    renderCall();
   }
 
   function tickCall() {
@@ -5828,19 +6064,7 @@
 
   if (callToggle) callToggle.addEventListener('click', (e) => {
     e.stopPropagation();
-    if (callActive) {
-      callActive = false;
-      clearInterval(callTimer);
-      callTimer = null;
-      renderCall();
-    } else {
-      callActive = true;
-      callMuted = false;
-      callStartedAt = Date.now();
-      clearInterval(callTimer);
-      callTimer = setInterval(tickCall, 500);
-      renderCall();
-    }
+    setLiveCall(!callActive);
   });
 
   if (callMute) callMute.addEventListener('click', (e) => {
@@ -7541,7 +7765,7 @@
   });
 
   /* ============================================================
-     AKRA APP (OpenMausBot, embedded)
+     ARGON (OpenMausBot, embedded)
      The web app runs on this Mac (checkout: ~/Downloads/OpenMausBot,
      `pnpm dev:server` + `pnpm dev`); the main process keeps it alive and
      reports status. Its bots create canvas widgets through AKRA's MCP.
@@ -7598,14 +7822,14 @@
     if (state === 'starting') {
       rakazoFrameLoaded = false;
       rakazoNavigatingUrl = '';
-      rakazoStateTitle.textContent = 'Starting AKRA…';
+      rakazoStateTitle.textContent = 'Starting ARGON…';
       rakazoStateSub.textContent = 'Booting the agent app and its web interface';
       return;
     }
 
     rakazoFrameLoaded = false;
     rakazoNavigatingUrl = '';
-    rakazoStateTitle.textContent = state === 'failed' ? 'AKRA is not running' : 'Connecting to AKRA…';
+    rakazoStateTitle.textContent = state === 'failed' ? 'ARGON is not running' : 'Connecting to ARGON…';
     rakazoStateSub.textContent = rakazoStatus.error || 'Looking for the local stack on this Mac';
     rakazoRetry.style.display = state === 'failed' ? '' : 'none';
   }
@@ -7646,6 +7870,121 @@
       if (window.electronAPI) window.electronAPI.invoke('restart-rakazo').then(rakazoApply).catch(() => {});
     } catch (_) {}
   });
+
+  /* ARGON sidebar: the agent app, plus the FreeLLMAPI router dashboard as a
+     section of the same card. */
+  const rkRail = document.getElementById('rakazoSide');
+  const rkPanes = {
+    agent: document.getElementById('rakazoPaneAgent'),
+    freellmapi: document.getElementById('rakazoPaneLlm'),
+  };
+  const RK_LLM_KEY = 'akra:freellmapi:v1';
+  const RK_LLM_DEFAULT = 'http://127.0.0.1:31415';
+  const rkLlmFrame = document.getElementById('rkLlmFrame');
+  const rkLlmEmpty = document.getElementById('rkLlmEmpty');
+  const rkLlmInput = document.getElementById('rkLlmEndpoint');
+  const rkLlmStatusEl = document.getElementById('rkLlmStatus');
+  let rkLlmUrl = RK_LLM_DEFAULT;
+
+  function rkLlmNormalize(value) {
+    let raw = String(value || '').trim();
+    if (!raw) return '';
+    if (!/^https?:\/\//i.test(raw)) raw = 'http://' + raw.replace(/^\/+/, '');
+    try {
+      const url = new URL(raw);
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') return '';
+      return url.origin;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function rkLlmPaint() {
+    if (rkLlmInput) rkLlmInput.value = rkLlmUrl;
+    try { localStorage.setItem(RK_LLM_KEY, JSON.stringify({ endpoint: rkLlmUrl })); } catch (_) {}
+  }
+
+  function rkLlmState(kind, text) {
+    if (!rkLlmStatusEl) return;
+    rkLlmStatusEl.textContent = text;
+    rkLlmStatusEl.className = 'rk-llm-status' + (kind ? ' ' + kind : '');
+  }
+
+  function rkLlmShow(on) {
+    if (rkLlmFrame) rkLlmFrame.hidden = !on;
+    if (rkLlmEmpty) rkLlmEmpty.hidden = on;
+  }
+
+  function rkLlmConnect() {
+    if (!rkLlmFrame) return;
+    const base = rkLlmUrl;
+    rkLlmState('', 'Checking…');
+    let settled = false;
+    const done = (ok) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (ok) {
+        rkLlmState('on', 'Connected');
+        rkLlmShow(true);
+        if (rkLlmFrame.getAttribute('src') !== base + '/') rkLlmFrame.src = base + '/';
+      } else {
+        rkLlmState('off', 'Not running');
+        rkLlmShow(false);
+        rkLlmFrame.removeAttribute('src');
+      }
+    };
+    const timer = setTimeout(() => done(false), 4000);
+    // no-cors: any HTTP answer means the server is up, and it needs no CORS
+    // headers from the FreeLLMAPI server.
+    fetch(base + '/api/auth/status', { mode: 'no-cors', cache: 'no-store' })
+      .then(() => done(true))
+      .catch(() => done(false));
+  }
+
+  let rkLlmLoaded = false;
+  function rkLlmLoad() {
+    if (rkLlmLoaded) return;
+    rkLlmLoaded = true;
+    try {
+      const data = JSON.parse(localStorage.getItem(RK_LLM_KEY) || '{}') || {};
+      const saved = rkLlmNormalize(data.endpoint);
+      if (saved) rkLlmUrl = saved;
+    } catch (_) {}
+    rkLlmPaint();
+    rkLlmConnect();
+  }
+
+  function rkShow(tab) {
+    if (rkRail) rkRail.querySelectorAll('button[data-rk-tab]').forEach((b) => b.classList.toggle('on', b.dataset.rkTab === tab));
+    Object.entries(rkPanes).forEach(([key, node]) => { if (node) node.hidden = key !== tab; });
+    if (tab === 'freellmapi') rkLlmLoad();
+  }
+
+  if (rkRail) {
+    rkRail.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-rk-tab]');
+      if (btn) rkShow(btn.dataset.rkTab);
+    });
+  }
+  const rkLlmConnectBtn = document.getElementById('rkLlmConnect');
+  if (rkLlmConnectBtn) {
+    rkLlmConnectBtn.addEventListener('click', () => {
+      const next = rkLlmNormalize(rkLlmInput.value);
+      if (!next) { rkLlmInput.focus(); return; }
+      rkLlmUrl = next;
+      rkLlmPaint();
+      rkLlmFrame.removeAttribute('src');
+      rkLlmConnect();
+    });
+  }
+  const rkLlmReloadBtn = document.getElementById('rkLlmReload');
+  if (rkLlmReloadBtn) {
+    rkLlmReloadBtn.addEventListener('click', () => {
+      rkLlmFrame.removeAttribute('src');
+      rkLlmConnect();
+    });
+  }
 
   /* ============================================================
      ORBIT AGENT: typing bar → board actions
@@ -8019,13 +8358,13 @@
   }
 
   function widgetKindLabel(kind) {
-    return kind === 'page' ? 'AKRA page'
+    return kind === 'page' ? 'ARGON page'
       : kind === 'html' ? 'HTML'
       : kind === 'widget' ? 'Widget'
       : kind === 'computer' ? 'My Computer'
       : kind === 'os' ? 'Virtual devices simulators'
       : kind === 'wallet' ? 'Wallet'
-      : kind === 'openmausbot' ? 'OpenMausBot widget'
+      : kind === 'openmausbot' ? 'ARGON widget'
       : 'Website';
   }
   function widgetKindPill(kind) {
@@ -9253,6 +9592,16 @@
         if (kind === 'os' && /^virtual os$/i.test(String(widgets[id].name).trim())) {
           widgets[id].name = 'Virtual devices simulators';
         }
+        // The AKRA Hub widget became ARGON and moved to its own folder, so a
+        // saved card keeps loading instead of asking for the old path.
+        if (/\/renderer\/widgets\/akra-hub\//.test(widgets[id].url)) {
+          widgets[id].url = widgets[id].url.replace('/renderer/widgets/akra-hub/', '/renderer/widgets/argon/');
+          if (/^akra hub$/i.test(String(widgets[id].name).trim())) widgets[id].name = 'ARGON';
+        }
+        if (String(widgets[id].widgetId).toLowerCase() === 'akra-hub') {
+          widgets[id].widgetId = 'argon';
+          if (/^akra hub$/i.test(String(widgets[id].name).trim())) widgets[id].name = 'ARGON';
+        }
       });
       // The feed and inbox cards were merged into one Unified widget. Point the
       // saved cards at the new widget and keep only the first one, so a board
@@ -9971,6 +10320,24 @@
       return { ok: true, label: 'fit board' };
     }
 
+    if (op === 'live_call' || op === 'call') {
+      const on = action.active === undefined ? !callActive : !!action.active;
+      setLiveCall(on);
+      return { ok: true, label: 'live call ' + (on ? 'on' : 'off') };
+    }
+
+    if (op === 'set_theme' || op === 'theme') {
+      const theme = String(action.theme || action.value || action.mode || '').toLowerCase();
+      const ok = window.themeModule ? window.themeModule.setTheme(theme) : false;
+      return ok ? { ok: true, label: 'theme ' + theme } : { ok: false, label: 'theme — unknown ' + theme };
+    }
+
+    if (op === 'set_canvas_bg' || op === 'canvas_bg' || op === 'background') {
+      const bg = String(action.bg || action.canvasBg || action.value || '').toLowerCase();
+      const ok = window.themeModule ? window.themeModule.setCanvasBg(bg) : false;
+      return ok ? { ok: true, label: 'background ' + bg } : { ok: false, label: 'background — unknown ' + bg };
+    }
+
     if (op === 'lock') {
       layoutLocked = !!action.locked;
       try { localStorage.setItem(LAYOUT_LOCK_KEY, layoutLocked ? '1' : '0'); } catch (_) {}
@@ -10650,6 +11017,7 @@
         tbFrame.contentWindow.postMessage({ type: 'tb-attachment', files: picked.files }, '*');
       })();
     }
+    else if (d.type === 'tb-call') setLiveCall(!!d.active);
     else if (d.type === 'tb-state-request') postOrbitState();
     else if (d.type === 'tb-palette-search') postPaletteResults(d.query);
     else if (d.type === 'tb-palette-run') runPaletteItem(String(d.id || ''));

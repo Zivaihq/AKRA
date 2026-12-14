@@ -1,5 +1,5 @@
 // renderer/hub-ui.js
-// One implementation of the AKRA Hub interface. The standalone window
+// One implementation of the ARGON interface. The standalone window
 // (hub.html) passes electronAPI.invoke; the board widget passes a postMessage
 // bridge to the board, which forwards only allowlisted channels.
 
@@ -8,13 +8,14 @@
 
   const MARKUP = [
     '<nav>',
-    '  <h1>AKRA Hub</h1>',
+    '  <h1>ARGON</h1>',
     '  <button data-tab="cleaner" class="on">Mac Cleaner</button>',
     '  <button data-tab="vault">Vault</button>',
     '  <button data-tab="ai">ARGON AI</button>',
     '  <button data-tab="feed">Unified Feed</button>',
     '  <button data-tab="inbox">Unified Inbox</button>',
     '  <button data-tab="cloudpool">Cloud Pool</button>',
+    '  <button data-tab="freellmapi">FreeLLMAPI</button>',
     '  <div class="spacer"></div>',
     '  <div class="hint">Drag this widget anywhere on the board.</div>',
     '</nav>',
@@ -130,6 +131,30 @@
     '    <div class="list" id="poolProviders"><div class="empty">Checking linked clouds…</div></div>',
     '    <div class="status" id="poolStatus"></div>',
     '  </section>',
+
+    '  <section id="tab-freellmapi">',
+    '    <div class="row" style="justify-content:space-between; margin-bottom:10px">',
+    '      <h2>FreeLLMAPI</h2>',
+    '      <span class="badge" id="llmStatus">Checking…</span>',
+    '    </div>',
+    '    <p class="sub">The FreeLLMAPI router dashboard. Start the FreeLLMAPI app on this Mac, then press Connect.</p>',
+    '    <div class="card">',
+    '      <div class="row">',
+    '        <input class="grow" id="llmEndpoint" spellcheck="false" autocomplete="off" placeholder="http://127.0.0.1:31415" />',
+    '        <button class="btn primary" id="llmConnect">Connect</button>',
+    '        <button class="btn" id="llmReload">Reload</button>',
+    '        <button class="btn" id="llmOpen">Open ↗</button>',
+    '      </div>',
+    '    </div>',
+    '    <div class="llm-stage">',
+    '      <iframe id="llmFrame" title="FreeLLMAPI dashboard" hidden></iframe>',
+    '      <div class="empty" id="llmEmpty">',
+    '        <b>FreeLLMAPI is not running</b>',
+    '        <p>Start the FreeLLMAPI app on this Mac, then press Connect.</p>',
+    '        <p>Desktop app: 127.0.0.1:31415 · Server install: 127.0.0.1:3001</p>',
+    '      </div>',
+    '    </div>',
+    '  </section>',
     '</main>',
   ].join('\n');
 
@@ -198,6 +223,7 @@
         if (tab === 'feed') loadFeeds();
         if (tab === 'inbox') loadAccounts();
         if (tab === 'cloudpool') loadCloudPool();
+        if (tab === 'freellmapi') loadLlm();
       });
     });
 
@@ -841,6 +867,93 @@
       }
     });
 
+    // ---- FreeLLMAPI dashboard ----
+    const LLM_KEY = 'akra:freellmapi:v1';
+    const LLM_DEFAULT = 'http://127.0.0.1:31415';
+    let llmEndpoint = LLM_DEFAULT;
+
+    function llmNormalize(value) {
+      let raw = String(value || '').trim();
+      if (!raw) return '';
+      if (!/^https?:\/\//i.test(raw)) raw = 'http://' + raw.replace(/^\/+/, '');
+      try {
+        const url = new URL(raw);
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') return '';
+        return url.origin;
+      } catch (_) {
+        return '';
+      }
+    }
+
+    function llmPaint() {
+      $('llmEndpoint').value = llmEndpoint;
+      try { localStorage.setItem(LLM_KEY, JSON.stringify({ endpoint: llmEndpoint })); } catch (_) {}
+    }
+
+    function llmStatus(kind, text) {
+      const node = $('llmStatus');
+      node.textContent = text;
+      node.className = 'badge' + (kind ? ' ' + kind : '');
+    }
+
+    function llmShowFrame(on) {
+      $('llmFrame').hidden = !on;
+      $('llmEmpty').hidden = on;
+    }
+
+    function connectLlm() {
+      const base = llmEndpoint;
+      const frame = $('llmFrame');
+      llmStatus('', 'Checking…');
+      let settled = false;
+      const done = (ok) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (ok) {
+          llmStatus('on', 'Connected');
+          llmShowFrame(true);
+          if (frame.getAttribute('src') !== base + '/') frame.src = base + '/';
+        } else {
+          llmStatus('off', 'Not running');
+          llmShowFrame(false);
+          frame.removeAttribute('src');
+        }
+      };
+      const timer = setTimeout(() => done(false), 4000);
+      // no-cors: any HTTP answer means the server is up, and it needs no CORS
+      // headers from the FreeLLMAPI server.
+      fetch(base + '/api/auth/status', { mode: 'no-cors', cache: 'no-store' })
+        .then(() => done(true))
+        .catch(() => done(false));
+    }
+
+    function loadLlm() {
+      try {
+        const data = JSON.parse(localStorage.getItem(LLM_KEY) || '{}') || {};
+        const saved = llmNormalize(data.endpoint);
+        if (saved) llmEndpoint = saved;
+      } catch (_) {}
+      llmPaint();
+      connectLlm();
+    }
+
+    $('llmConnect').addEventListener('click', () => {
+      const next = llmNormalize($('llmEndpoint').value);
+      if (!next) { $('llmEndpoint').focus(); return; }
+      llmEndpoint = next;
+      llmPaint();
+      $('llmFrame').removeAttribute('src');
+      connectLlm();
+    });
+    $('llmReload').addEventListener('click', () => {
+      $('llmFrame').removeAttribute('src');
+      connectLlm();
+    });
+    $('llmOpen').addEventListener('click', () => {
+      api('orbit:open-external', llmEndpoint + '/').catch(() => {});
+    });
+
     const loaders = {
       cleaner: loadTargets,
       vault: loadVault,
@@ -848,6 +961,7 @@
       feed: loadFeeds,
       inbox: loadAccounts,
       cloudpool: loadCloudPool,
+      freellmapi: loadLlm,
     };
     (loaders[onlySection] || loadTargets)();
   }

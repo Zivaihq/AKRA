@@ -28,17 +28,24 @@ export const WIDGET_CHANNELS = Object.freeze([
   'inbox:messages',
   'inbox:mark-read',
   'inbox:send',
-  // Clove card
-  'clove:overview',
-  'clove:activate',
-  'clove:open',
+  // Unified inbox database (email + social)
+  'unified:list',
+  'unified:stats',
+  'unified:get',
+  'unified:mark-read',
+  'unified:mark-all-read',
+  // Social DMs, comments and mentions
+  'social:platforms',
+  'social:accounts',
+  'social:add-account',
+  'social:remove-account',
+  'social:sync',
+  'social:sync-all',
+  'social:reply',
   // PureMac card
   'puremac:overview',
   'puremac:scan',
   'puremac:open',
-  // Rowel card
-  'rowel:status',
-  'rowel:open',
   // Cloud Pool card
   'cloudpool:overview',
   'cloudpool:add-files',
@@ -65,9 +72,13 @@ export const WIDGET_CHANNELS = Object.freeze([
   'access:remove',
   'access:policy',
   'access:status',
-  // Codenotch notch readings (read-only)
+  // Codenotch notch readings and settings
   'notch:providers',
   'notch:settings',
+  'notch:settings-set',
+  'notch:refresh',
+  'notch:recenter',
+  'notch:hide',
   // Vault + Orbit clipboard and links
   'vault:list',
   'vault:get',

@@ -69,20 +69,20 @@
       ],
       "category": "ai"
     },
-    "akra-hub": {
-      "id": "akra-hub",
-      "name": "AKRA Hub",
+    "argon": {
+      "id": "argon",
+      "name": "ARGON",
       "version": "1.0.0",
       "author": "AKRA",
       "description": "Mac cleaner, vault, ARGON AI chat, unified feed and unified inbox in one board widget",
       "icon": "layout",
-      "entry": "/renderer/widgets/akra-hub/index.html",
+      "entry": "/renderer/widgets/argon/index.html",
       "defaultSize": {
         "w": 900,
         "h": 620
       },
       "lodCard": {
-        "title": "AKRA Hub",
+        "title": "ARGON",
         "description": "Cleaner, vault, AI, feed and inbox",
         "icon": "layout",
         "color": "blue"
@@ -251,31 +251,6 @@
       "mcpTools": [],
       "category": "productivity"
     },
-    "clove": {
-      "id": "clove",
-      "name": "Clove",
-      "version": "1.0.0",
-      "author": "AKRA",
-      "description": "Clove's Home and Skills screens, with the skills on this Mac",
-      "icon": "leaf",
-      "entry": "/renderer/widgets/clove/index.html",
-      "defaultSize": {
-        "w": 980,
-        "h": 700
-      },
-      "lodCard": {
-        "title": "Clove",
-        "description": "Agent skills on this Mac",
-        "icon": "leaf",
-        "color": "violet"
-      },
-      "permissions": [
-        "storage"
-      ],
-      "stateSchema": {},
-      "mcpTools": [],
-      "category": "developer"
-    },
     "email-preview": {
       "id": "email-preview",
       "name": "Email Preview",
@@ -312,34 +287,6 @@
         "email_mark_read"
       ],
       "category": "communication"
-    },
-    "freellmapi": {
-      "id": "freellmapi",
-      "name": "FreeLLMAPI",
-      "version": "1.0.0",
-      "author": "AKRA",
-      "description": "The FreeLLMAPI router dashboard, embedded as a board card",
-      "icon": "zap",
-      "entry": "/renderer/widgets/freellmapi/index.html",
-      "defaultSize": {
-        "w": 980,
-        "h": 700
-      },
-      "lodCard": {
-        "title": "FreeLLMAPI",
-        "description": "Free models behind one endpoint",
-        "icon": "zap",
-        "color": "emerald"
-      },
-      "permissions": [
-        "network:127.0.0.1:31415",
-        "storage"
-      ],
-      "stateSchema": {
-        "endpoint": "string"
-      },
-      "mcpTools": [],
-      "category": "developer"
     },
     "kanban": {
       "id": "kanban",
@@ -544,31 +491,6 @@
       "mcpTools": [],
       "category": "developer"
     },
-    "rowel": {
-      "id": "rowel",
-      "name": "Rowel",
-      "version": "1.0.0",
-      "author": "AKRA",
-      "description": "Rowel's lock screen, with the vault on this Mac",
-      "icon": "key",
-      "entry": "/renderer/widgets/rowel/index.html",
-      "defaultSize": {
-        "w": 760,
-        "h": 560
-      },
-      "lodCard": {
-        "title": "Rowel",
-        "description": "Locked vault on this Mac",
-        "icon": "key",
-        "color": "rose"
-      },
-      "permissions": [
-        "storage"
-      ],
-      "stateSchema": {},
-      "mcpTools": [],
-      "category": "developer"
-    },
     "terminal-editor": {
       "id": "terminal-editor",
       "name": "Terminal + Editor",
@@ -748,6 +670,35 @@
       "stateSchema": {
         "edge": "string",
         "size": "string",
+        "resetFormat": "string",
+        "accent": "string"
+      },
+      "mcpTools": [],
+      "category": "system"
+    },
+    "codenotch-settings": {
+      "id": "codenotch-settings",
+      "name": "Codenotch Settings",
+      "version": "1.0.0",
+      "author": "AKRA",
+      "description": "Codenotch controls as a board card: screen edge, size, at rest, reset time, accent, providers, refresh and recentre",
+      "icon": "settings",
+      "entry": "/renderer/widgets/codenotch-settings/index.html",
+      "defaultSize": {
+        "w": 580,
+        "h": 660
+      },
+      "lodCard": {
+        "title": "Codenotch Settings",
+        "description": "Notch edge, size and providers",
+        "icon": "settings",
+        "color": "emerald"
+      },
+      "permissions": [],
+      "stateSchema": {
+        "edge": "string",
+        "size": "string",
+        "visibility": "string",
         "resetFormat": "string",
         "accent": "string"
       },

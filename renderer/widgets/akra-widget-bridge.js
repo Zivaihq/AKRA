@@ -69,12 +69,12 @@
     window.__bootArgs = { section: opts.section || '', title: opts.title || '' };
     const root = document.getElementById('hub-root');
     if (!window.AKRAHubUI) {
-      if (root) root.textContent = 'AKRA Hub failed to load.';
+      if (root) root.textContent = 'ARGON failed to load.';
       return;
     }
     window.AKRAHubUI.mount(invoke, { section: opts.section || '' });
     try {
-      parent.postMessage({ type: 'argon-widget:ready', title: opts.title || 'AKRA Hub' }, '*');
+      parent.postMessage({ type: 'argon-widget:ready', title: opts.title || 'ARGON' }, '*');
     } catch (_) {}
   }
 

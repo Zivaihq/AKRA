@@ -4,8 +4,16 @@
 const THEME_KEY = 'wb:v1:theme';
 const CANVAS_BG_KEY = 'wb:v1:canvas-bg';
 
-let currentTheme = 'system'; // 'light', 'dark', 'system'
-let currentCanvasBg = 'dots'; // 'dots', 'lines', 'plain', 'gradient-1', 'gradient-2', 'gradient-3'
+const THEMES = ['light', 'dark', 'system', 'glass'];
+const CANVAS_BACKGROUNDS = ['dots', 'lines', 'plain', 'gradient-1', 'gradient-2', 'gradient-3', 'glass'];
+
+// The studio backdrop of the glass tabs reference: teal-grey, lit from the bottom.
+const GLASS_BACKDROP =
+  'linear-gradient(30deg, rgba(180,200,200,0.54) 0%, rgba(180,200,200,0.457) 8.3%, rgba(180,200,200,0.37) 16.7%, rgba(180,200,200,0.272) 25%, rgba(180,200,200,0.188) 33.3%, rgba(180,200,200,0.117) 41.7%, rgba(180,200,200,0.069) 50%, rgba(180,200,200,0.044) 58.3%, rgba(180,200,200,0.023) 66.7%, rgba(180,200,200,0.003) 75%, rgba(180,200,200,0) 83.3%), ' +
+  'linear-gradient(0deg, rgb(78,101,109) 0%, rgb(80,104,111) 8.3%, rgb(79,104,110) 16.7%, rgb(73,98,105) 25%, rgb(64,88,96) 33.3%, rgb(55,79,87) 41.7%, rgb(48,70,79) 50%, rgb(41,61,72) 58.3%, rgb(34,53,63) 66.7%, rgb(28,47,57) 75%, rgb(23,40,50) 83.3%, rgb(19,35,44) 91.7%, rgb(16,30,39) 100%)';
+
+let currentTheme = 'system'; // 'light', 'dark', 'system', 'glass'
+let currentCanvasBg = 'dots'; // 'dots', 'lines', 'plain', 'gradient-1', 'gradient-2', 'gradient-3', 'glass'
 let resolvedTheme = 'light';
 
 // Theme tokens for light and dark modes
@@ -74,6 +82,7 @@ export const ThemeTokens = {
     '--canvas-gradient-1': 'linear-gradient(135deg, #f2f2f4 0%, #e8e8ec 100%)',
     '--canvas-gradient-2': 'linear-gradient(135deg, #fafafa 0%, #f0f0f4 100%)',
     '--canvas-gradient-3': 'linear-gradient(180deg, #f5f5f7 0%, #ececef 100%)',
+    '--canvas-glass': GLASS_BACKDROP,
   },
   
   dark: {
@@ -140,6 +149,65 @@ export const ThemeTokens = {
     '--canvas-gradient-1': 'linear-gradient(135deg, #18181b 0%, #1f1f23 100%)',
     '--canvas-gradient-2': 'linear-gradient(135deg, #111113 0%, #1a1a1d 100%)',
     '--canvas-gradient-3': 'linear-gradient(180deg, #0f0f11 0%, #18181b 100%)',
+    '--canvas-glass': GLASS_BACKDROP,
+  },
+
+  // Glass studio: the teal-grey reference surface, with frosted panels on it.
+  glass: {
+    '--bg': '#39555f',
+    '--bg-secondary': '#2f4954',
+    '--bg-tertiary': '#274049',
+    '--ink': '#f2f8fa',
+    '--ink-secondary': '#e1f0f5',
+    '--ink-muted': 'rgba(225, 240, 245, 0.62)',
+    '--line': 'rgba(190, 220, 225, 0.12)',
+    '--line-strong': 'rgba(190, 220, 225, 0.22)',
+
+    '--surface': 'rgba(255, 255, 255, 0.06)',
+    '--surface-solid': 'rgba(23, 40, 50, 0.94)',
+    '--surface-hover': 'rgba(255, 255, 255, 0.12)',
+    '--surface-pressed': 'rgba(255, 255, 255, 0.04)',
+
+    '--glass': 'rgba(255, 255, 255, 0.08)',
+    '--glass-border': 'rgba(190, 220, 225, 0.18)',
+    '--glass-hover': 'rgba(255, 255, 255, 0.14)',
+
+    '--accent': '#8fd8e8',
+    '--accent-hover': '#b6e7f2',
+    '--accent-muted': 'rgba(143, 216, 232, 0.18)',
+    '--accent-border': 'rgba(143, 216, 232, 0.35)',
+
+    '--success': '#6ee7b7',
+    '--success-hover': '#a7f3d0',
+    '--success-muted': 'rgba(110, 231, 183, 0.16)',
+    '--success-border': 'rgba(110, 231, 183, 0.32)',
+
+    '--warning': '#fcd34d',
+    '--warning-hover': '#fde68a',
+    '--warning-muted': 'rgba(252, 211, 77, 0.16)',
+    '--warning-border': 'rgba(252, 211, 77, 0.32)',
+
+    '--error': '#fca5a5',
+    '--error-hover': '#fecaca',
+    '--error-muted': 'rgba(252, 165, 165, 0.16)',
+    '--error-border': 'rgba(252, 165, 165, 0.32)',
+
+    '--shadow-sm': '0 1px 2px rgba(5, 20, 28, 0.3)',
+    '--shadow': '0 4px 12px -4px rgba(5, 20, 28, 0.45), 0 2px 4px -2px rgba(5, 20, 28, 0.35)',
+    '--shadow-lg': '0 12px 28px -8px rgba(5, 20, 28, 0.55), 0 4px 8px -4px rgba(5, 20, 28, 0.4)',
+    '--shadow-xl': '0 20px 40px -12px rgba(5, 20, 28, 0.65), 0 8px 16px -8px rgba(5, 20, 28, 0.5)',
+
+    '--elev-1': '0 1px 3px rgba(5, 20, 28, 0.35), 0 1px 2px rgba(5, 20, 28, 0.25)',
+    '--elev-2': '0 4px 12px rgba(5, 20, 28, 0.4), 0 2px 4px rgba(5, 20, 28, 0.3)',
+    '--elev-3': '0 12px 28px rgba(5, 20, 28, 0.45), 0 4px 8px rgba(5, 20, 28, 0.35)',
+    '--elev-4': '0 20px 40px rgba(5, 20, 28, 0.5), 0 8px 16px rgba(5, 20, 28, 0.4)',
+
+    '--canvas-dots': 'rgba(225, 240, 245, 0.16)',
+    '--canvas-lines': 'rgba(225, 240, 245, 0.1)',
+    '--canvas-gradient-1': GLASS_BACKDROP,
+    '--canvas-gradient-2': GLASS_BACKDROP,
+    '--canvas-gradient-3': GLASS_BACKDROP,
+    '--canvas-glass': GLASS_BACKDROP,
   },
 };
 
@@ -226,6 +294,9 @@ function applyCanvasBackground() {
     case 'gradient-3':
       board.style.background = 'var(--canvas-gradient-3)';
       break;
+    case 'glass':
+      board.style.background = 'var(--canvas-glass)';
+      break;
   }
 }
 
@@ -247,13 +318,13 @@ export function initTheme() {
     setTheme: setTheme,
     getCanvasBg: () => currentCanvasBg,
     setCanvasBg: setCanvasBg,
-    getAvailableThemes: () => ['light', 'dark', 'system'],
-    getAvailableCanvasBgs: () => ['dots', 'lines', 'plain', 'gradient-1', 'gradient-2', 'gradient-3'],
+    getAvailableThemes: () => THEMES.slice(),
+    getAvailableCanvasBgs: () => CANVAS_BACKGROUNDS.slice(),
   };
 }
 
 export function setTheme(theme) {
-  if (!['light', 'dark', 'system'].includes(theme)) return false;
+  if (!THEMES.includes(theme)) return false;
   currentTheme = theme;
   saveTheme();
   resolveTheme();
@@ -261,8 +332,7 @@ export function setTheme(theme) {
 }
 
 export function setCanvasBg(bg) {
-  const valid = ['dots', 'lines', 'plain', 'gradient-1', 'gradient-2', 'gradient-3'];
-  if (!valid.includes(bg)) return false;
+  if (!CANVAS_BACKGROUNDS.includes(bg)) return false;
   currentCanvasBg = bg;
   saveTheme();
   applyCanvasBackground();

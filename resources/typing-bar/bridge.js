@@ -1152,6 +1152,16 @@
     }
     .tb-send:hover { background: #fff; }
     .tb-attach { position: relative; }
+    /* The avatar is mirrored to the page bubble, so its empty slot goes away. */
+    #root div[title="AI Robot Assistant"] {
+      width: 0 !important;
+      min-width: 0 !important;
+      margin-right: 0 !important;
+      overflow: hidden !important;
+    }
+    .tb-call { margin-right: 8px; }
+    .tb-call.on { background: rgba(16, 185, 129, 0.92); color: #04140d; }
+    .tb-call.on:hover { background: #10b981; }
     .tb-count {
       position: absolute;
       top: -3px;
@@ -1216,6 +1226,7 @@
   }
 
   const ATTACH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+  const CALL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.3 1.8.7 2.7a2 2 0 0 1-.5 2.1L8.1 9.7a16 16 0 0 0 6 6l1.2-1.2a2 2 0 0 1 2.1-.5c.9.4 1.8.6 2.7.7a2 2 0 0 1 1.9 2.2z"/></svg>';
   const SEND_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="6 11 12 5 18 11"/></svg>';
   const STOP_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>';
 
@@ -1245,6 +1256,27 @@
         post({ type: 'tb-attach-request' });
       });
       pill.insertBefore(attach, input.parentElement);
+    }
+
+    // Live call: sits left of the plus button and opens the call strip on the
+    // board. The board answers with orbit-call so the button stays in step.
+    let call = document.getElementById('tbCallBtn');
+    if (!call || !call.isConnected) {
+      call = document.createElement('button');
+      call.type = 'button';
+      call.id = 'tbCallBtn';
+      call.className = 'tb-action tb-call';
+      call.title = 'Live call';
+      call.setAttribute('aria-label', 'Live call');
+      call.innerHTML = CALL_ICON;
+      call.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const next = !call.classList.contains('on');
+        call.classList.toggle('on', next);
+        post({ type: 'tb-call', active: next });
+      });
+      pill.insertBefore(call, attach);
     }
 
     let stop = document.getElementById('tbStopBtn');
@@ -1726,6 +1758,7 @@
                 <button type="button" data-pref="theme" data-value="light">Light</button>
                 <button type="button" data-pref="theme" data-value="dark">Dark</button>
                 <button type="button" data-pref="theme" data-value="system">Auto</button>
+                <button type="button" data-pref="theme" data-value="glass">Glass</button>
               </div>
             </div>
             <div class="orbit-set-row">
@@ -1737,6 +1770,7 @@
                 <option value="gradient-1">Gradient 1</option>
                 <option value="gradient-2">Gradient 2</option>
                 <option value="gradient-3">Gradient 3</option>
+                <option value="glass">Glass studio</option>
               </select>
             </div>
             <div class="orbit-set-group">Prompt bar</div>
@@ -2724,6 +2758,11 @@
 
   window.addEventListener('message', (event) => {
     const d = event.data;
+    if (d && d.type === 'orbit-call') {
+      const btn = document.getElementById('tbCallBtn');
+      if (btn) btn.classList.toggle('on', !!d.active);
+      return;
+    }
     if (d && d.type === 'tb-limit') {
       STATE.limit = Number(d.max) || 0;
       normalizeDrawer();

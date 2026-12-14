@@ -78,8 +78,8 @@ const validators = {
   'plan:check': [z.string()],
   'sounds:play': [z.string(), opt(z.object({ signature: z.boolean().optional() }))],
   'sounds:set-volumes': [z.number().min(0).max(1), z.number().min(0).max(1)],
-  'theme:set': [z.enum(['light', 'dark', 'system'])],
-  'theme:set-canvas-bg': [z.enum(['dots', 'lines', 'plain', 'gradient-1', 'gradient-2', 'gradient-3'])],
+  'theme:set': [z.enum(['light', 'dark', 'system', 'glass'])],
+  'theme:set-canvas-bg': [z.enum(['dots', 'lines', 'plain', 'gradient-1', 'gradient-2', 'gradient-3', 'glass'])],
 };
 
 function invoke(channel, ...args) {

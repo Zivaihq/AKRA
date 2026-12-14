@@ -3,7 +3,7 @@
   "name": "Unified",
   "version": "1.0.0",
   "author": "AKRA",
-  "description": "Messages and feeds in one place, in the Relay style",
+  "description": "Email, social DMs, comments and feeds in one place",
   "icon": "inbox",
   "entry": "index.html",
   "defaultSize": { "w": 900, "h": 640 },

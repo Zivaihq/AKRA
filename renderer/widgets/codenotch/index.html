@@ -261,6 +261,9 @@
   var providers = [];
   var updatedAt = 0;
   var hoverId = null;
+  var lastGeomKey = '';
+  var lastCellsKey = '';
+  var cardRaf = 0;
 
   var DEMO = [
     {
@@ -445,32 +448,53 @@
     var depth = horizontal ? BODY_TOP : BODY_SIDE;
 
     document.documentElement.style.setProperty('--u', u);
-    notch.style.width = (horizontal ? len : depth) + 'px';
-    notch.style.height = (horizontal ? depth : len) + 'px';
 
-    // The canonical path is drawn once, then turned onto the edge the way
-    // SideNotchShape.transform does it.
     var vertical = !horizontal;
     var w = vertical ? depth : len;
     var h = vertical ? len : depth;
-    shape.setAttribute('width', w);
-    shape.setAttribute('height', h);
-    shape.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
-    var path = pointsToPath(canonicalPoints(depth, len));
-    var matrix = 'matrix(1 0 0 1 0 0)';
-    if (edge === 'left') matrix = 'matrix(-1 0 0 1 ' + depth + ' 0)';
-    else if (edge === 'top') matrix = 'matrix(0 -1 1 0 0 ' + depth + ')';
-    else if (edge === 'bottom') matrix = 'matrix(0 1 1 0 0 0)';
-    shape.innerHTML = '<g transform="' + matrix + '"><path d="' + path + '"/></g>';
-    // Scaled from the bezel, so the edge it is welded to never moves.
-    notch.style.transformOrigin = edge === 'top' ? 'top center'
-      : edge === 'bottom' ? 'bottom center'
-      : edge === 'left' ? 'left center' : 'right center';
-    notch.style.transform = 'scale(' + u + ')';
 
-    cells.innerHTML = providers.map(cellHtml).join('');
+    // Rebuilding the ~190-point SVG path on every poll caused a visible hitch.
+    // Only redraw the outline when the geometry really changes.
+    var geomKey = [edge, depth, len, w, h, u].join(':');
+    if (geomKey !== lastGeomKey) {
+      lastGeomKey = geomKey;
+      notch.style.width = (horizontal ? len : depth) + 'px';
+      notch.style.height = (horizontal ? depth : len) + 'px';
+      shape.setAttribute('width', w);
+      shape.setAttribute('height', h);
+      shape.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+      var path = pointsToPath(canonicalPoints(depth, len));
+      var matrix = 'matrix(1 0 0 1 0 0)';
+      if (edge === 'left') matrix = 'matrix(-1 0 0 1 ' + depth + ' 0)';
+      else if (edge === 'top') matrix = 'matrix(0 -1 1 0 0 ' + depth + ')';
+      else if (edge === 'bottom') matrix = 'matrix(0 1 1 0 0 0)';
+      shape.innerHTML = '<g transform="' + matrix + '"><path d="' + path + '"/></g>';
+      // Scaled from the bezel, so the edge it is welded to never moves.
+      notch.style.transformOrigin = edge === 'top' ? 'top center'
+        : edge === 'bottom' ? 'bottom center'
+        : edge === 'left' ? 'left center' : 'right center';
+      notch.style.transform = 'scale(' + u + ')';
+    }
+
+    // Replacing the cells every poll threw away the hovered element and made
+    // the card flicker. Only rebuild when the readings change.
+    var cellsKey = providers.map(function (p) {
+      return [p.id, p.state, p.plan || '', p.glyph || '', (p.windows || []).map(function (win) {
+        return win.label + ':' + Math.round(win.used) + ':' + (win.resetsAt || 0);
+      }).join(',')].join(':');
+    }).join('|');
+    if (cellsKey !== lastCellsKey) {
+      lastCellsKey = cellsKey;
+      cells.innerHTML = providers.map(cellHtml).join('');
+    }
     live.textContent = updatedAt ? 'Read ' + new Date(updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'Demo data';
-    paintCard();
+    if (hoverId) schedulePaintCard();
+  }
+
+  // Coalesce hover repaints into one frame; mouseover fired for every child.
+  function schedulePaintCard() {
+    if (cardRaf) return;
+    cardRaf = requestAnimationFrame(function () { cardRaf = 0; paintCard(); });
   }
 
   function placeCard(cell, p) {
@@ -533,13 +557,15 @@
 
   cells.addEventListener('mouseover', function (event) {
     var cell = event.target.closest('.cell');
-    if (!cell) return;
-    hoverId = cell.dataset.id;
-    paintCard();
+    var id = cell ? cell.dataset.id : null;
+    if (id === hoverId) return;
+    hoverId = id;
+    if (id) schedulePaintCard();
+    else card.classList.remove('on');
   });
   cells.addEventListener('mouseleave', function () {
     hoverId = null;
-    paintCard();
+    card.classList.remove('on');
   });
   cells.addEventListener('click', function (event) {
     var cell = event.target.closest('.cell');
@@ -645,7 +671,7 @@
     if (stored && typeof stored === 'object') prefs = Object.assign(prefs, stored);
   } catch (_) {}
 
-  window.addEventListener('resize', function () { paintCard(); });
+  window.addEventListener('resize', function () { if (hoverId) schedulePaintCard(); });
 
   applyEdgeClass();
   paintSegs();
