@@ -24,10 +24,12 @@
   },
   "license": "MIT",
   "devDependencies": {
+    "@electron/fuses": "^1.8.0",
     "@playwright/test": "^1.42.0",
     "@vitest/coverage-v8": "^1.3.0",
     "electron": "^45.0.0",
     "electron-builder": "^26.0.0",
+    "esbuild": "^0.21.5",
     "eslint": "^8.56.0",
     "jsdom": "^24.0.0",
     "prettier": "^3.2.5",
@@ -101,8 +103,6 @@
     "files": [
       "main.js",
       "mcp-server.js",
-      "component-widget.js",
-      "services.js",
       "preload.js",
       "preload.bundle.js",
       "build-info.json",
