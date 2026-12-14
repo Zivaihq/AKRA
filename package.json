@@ -48,6 +48,9 @@
     "preact": "^11.2.0",
     "zod": "^4.6.7"
   },
+  "optionalDependencies": {
+    "@infisical/sdk": "^5.3.1"
+  },
   "build": {
     "appId": "com.argon.app",
     "publish": [

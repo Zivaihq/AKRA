@@ -6398,10 +6398,64 @@
     }
   }
 
+  // The drawer hosts the notch settings now. It reads and writes through these
+  // relays so the renderer never needs its own copy of the preferences.
+  function postToTypingBar(message) {
+    if (!tbFrame || !tbFrame.contentWindow) return;
+    try { tbFrame.contentWindow.postMessage(message, '*'); } catch (_) {}
+  }
+
+  async function replyNotchState(extra) {
+    if (!window.electronAPI || !window.electronAPI.invoke) return;
+    try {
+      const state = await window.electronAPI.invoke('notch:settings');
+      if (!state || !state.ok) return;
+      postToTypingBar({
+        type: 'tb-notch-state',
+        settings: extra && extra.settings ? extra.settings : state.settings,
+        providers: state.providers || [],
+        updatedAt: state.updatedAt || 0,
+      });
+    } catch (_) {
+      /* the notch is optional; the drawer shows "Loading…" instead */
+    }
+  }
+
+  async function handleNotchMessage(d) {
+    if (!window.electronAPI || !window.electronAPI.invoke) return;
+    if (d.type === 'tb-notch-get') {
+      await replyNotchState();
+      return;
+    }
+    if (d.type === 'tb-notch-refresh') {
+      try { await window.electronAPI.invoke('notch:refresh'); } catch (_) {}
+      await replyNotchState();
+      return;
+    }
+    if (d.type === 'tb-notch-set') {
+      try {
+        const result = await window.electronAPI.invoke('notch:settings-set', d.patch || {});
+        await replyNotchState(result && result.settings ? { settings: result.settings } : null);
+      } catch (_) {}
+      return;
+    }
+    if (d.type === 'tb-notch-action') {
+      const channel = d.action === 'hide' ? 'notch:hide' : d.action === 'recenter' ? 'notch:recenter' : '';
+      if (channel) {
+        try { await window.electronAPI.invoke(channel); } catch (_) {}
+        await replyNotchState();
+      }
+    }
+  }
+
   window.addEventListener('message', (e) => {
     if (!tbFrame || e.source !== tbFrame.contentWindow) return;
     const d = e.data;
     if (!d) return;
+    if (d.type === 'tb-notch-get' || d.type === 'tb-notch-refresh' || d.type === 'tb-notch-set' || d.type === 'tb-notch-action') {
+      handleNotchMessage(d);
+      return;
+    }
     if (d.type === 'tb-robot-frame') {
       const bitmap = d.bitmap;
       if (!bitmap) return;

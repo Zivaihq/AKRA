@@ -137,9 +137,8 @@
       color: rgba(255, 255, 255, 0.9);
       text-align: left;
     }
-    /* The prebuilt drawer ships its own header (Settings / voice / upload) and a
-       Settings panel. Hide both: the drawer only carries Board controls. */
-    .orbit-drawer-host > *:not(.orbit-drawer) { display: none !important; }
+    /* The drawer now keeps its own React contents (attachments, settings,
+       notch) and the board controls are appended after them. */
     .orbit-account[hidden],
     .orbit-auth[hidden],
     .orbit-signout[hidden],
@@ -1612,7 +1611,7 @@
     if (injecting) return;
     const drawer = findDrawer();
     if (!drawer) return;
-    const mount = drawer.firstElementChild || drawer;
+    const mount = drawer;
     mount.classList.add('orbit-drawer-host');
     const existing = document.getElementById('orbitDrawer');
     if (existing) {

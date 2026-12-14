@@ -11,9 +11,10 @@ import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from
 import { motion, AnimatePresence } from 'motion/react';
 import { MicIcon } from './Icons';
 import { playSound } from '../utils/audio';
-import { X, Paperclip, Image as ImageIcon, FileText, Settings } from 'lucide-react';
+import { X, Paperclip, Image as ImageIcon, FileText, Settings, ChevronDown } from 'lucide-react';
 import { RobotHead } from 'robot-heads';
 import { useMicrophone } from 'voice-glow';
+import { NotchSettingsPanel, type NotchSettings, type NotchState } from './NotchSettingsPanel';
 
 interface SpotlightBarProps {
   onNotify?: (message: string) => void;
@@ -68,6 +69,11 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
   const [model, setModel] = useState<ModelId>('flash');
   const [settingsOpen, setSettingsOpen] = useState(false);
 
+  // Notch (Codenotch) settings live in this drawer too. The host window owns
+  // the real values, so every read and write goes through postMessage.
+  const [notchOpen, setNotchOpen] = useState(false);
+  const [notchState, setNotchState] = useState<NotchState | null>(null);
+
   const updateSetting = useCallback(
     (patch: { sound?: boolean; amberCaret?: boolean; model?: ModelId }) => {
       if (typeof patch.sound === 'boolean') setSoundOn(patch.sound);
@@ -82,6 +88,33 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
     },
     []
   );
+
+  const postToHost = useCallback((message: unknown) => {
+    try {
+      window.parent?.postMessage(message, '*');
+    } catch {
+      /* standalone */
+    }
+  }, []);
+
+  const requestNotch = useCallback(() => {
+    postToHost({ type: 'tb-notch-get' });
+  }, [postToHost]);
+
+  const setNotch = useCallback(
+    (patch: Partial<NotchSettings>) => {
+      setNotchState((prev) => (prev ? { ...prev, settings: { ...prev.settings, ...patch } } : prev));
+      postToHost({ type: 'tb-notch-set', patch });
+    },
+    [postToHost]
+  );
+
+  useEffect(() => {
+    if (!isOpen || !notchOpen) return;
+    requestNotch();
+    const timer = setInterval(requestNotch, 20000);
+    return () => clearInterval(timer);
+  }, [isOpen, notchOpen, requestNotch]);
 
   useEffect(() => {
     const onHostMessage = (event: MessageEvent) => {
@@ -101,6 +134,12 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
         setQuery(data.prompt);
         setCaretPosition(data.prompt.length);
         inputRef.current?.focus();
+      } else if (data.type === 'tb-notch-state') {
+        setNotchState({
+          settings: data.settings,
+          providers: Array.isArray(data.providers) ? data.providers : [],
+          updatedAt: Number(data.updatedAt) || 0,
+        });
       }
     };
     window.addEventListener('message', onHostMessage);
@@ -495,6 +534,27 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
                 backgroundClip: 'padding-box',
               }}
             >
+              {/* Drawer header: the drawer's own 88 button closes it, so the
+                  bar only needs a quiet trigger. */}
+              <div className="flex w-full items-center justify-between px-5 pt-3">
+                <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-white/45">
+                  AKRA
+                </span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsOpen(false);
+                    if (soundOn) playSound('close');
+                  }}
+                  title="Close drawer"
+                  aria-label="Close drawer"
+                  className="flex size-8 items-center justify-center rounded-full transition-all duration-200 hover:bg-white/10 active:scale-95 cursor-pointer"
+                >
+                  <img src="/88.png" alt="" className="size-5 object-contain" />
+                </button>
+              </div>
+
               {/* 1. Attachment Chips Tray */}
             {attachments.length > 0 && (
               <div className="flex flex-row gap-2 overflow-x-auto w-full px-5 pt-4 pb-2 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden snap-x scroll-smooth">
@@ -595,6 +655,23 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
                 </button>
               </div>
             )}
+
+            {/* Notch (Codenotch) settings — placements, readings, providers */}
+            <NotchSettingsPanel
+              open={notchOpen}
+              state={notchState}
+              onToggle={() => {
+                setNotchOpen((open) => !open);
+                if (soundOn) playSound('select');
+              }}
+              onSet={setNotch}
+              onRefresh={() => {
+                postToHost({ type: 'tb-notch-refresh' });
+                requestNotch();
+              }}
+              onRecenter={() => postToHost({ type: 'tb-notch-action', action: 'recenter' })}
+              onHide={() => postToHost({ type: 'tb-notch-action', action: 'hide' })}
+            />
 
             {/* Action Buttons — no separators */}
             <div className="flex items-center justify-end gap-2 w-full px-4 pt-1 pb-3 flex-wrap">
@@ -788,7 +865,8 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
             </button>
           )}
 
-          {/* Open/Close Drawer Button on the Right */}
+          {/* Quiet drawer trigger. The drawer keeps the big 88 button in its
+              own header; the bar only needs a small affordance. */}
           <button
             type="button"
             onClick={(e) => {
@@ -796,13 +874,14 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
               setIsOpen(!isOpen);
               if (soundOn) playSound(isOpen ? 'close' : 'open');
             }}
-            className={`w-10 h-10 flex items-center justify-center transition-all duration-300 flex-shrink-0 rounded-full cursor-pointer ${
-              isOpen ? 'brightness-90 scale-95 bg-white/20 ring-1 ring-white/30' : 'active:scale-95 hover:bg-white/10'
+            className={`flex size-7 flex-shrink-0 items-center justify-center rounded-full text-white/40 transition-all duration-300 hover:bg-white/10 hover:text-white/80 active:scale-95 cursor-pointer ${
+              isOpen ? 'bg-white/10 text-white/70' : ''
             }`}
             title={isOpen ? 'Close drawer' : 'Open drawer'}
             aria-label={isOpen ? 'Close drawer' : 'Open drawer'}
+            aria-expanded={isOpen}
           >
-            <img src="/88.png" alt="88" className="w-6 h-6 object-contain transition-transform hover:scale-105" />
+            <ChevronDown size={14} className={`transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`} />
           </button>
         </div>
       </div>

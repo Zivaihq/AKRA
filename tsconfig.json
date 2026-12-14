@@ -9,5 +9,5 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["ui/src/**/*.ts"]
+  "include": ["ui/src/**/*.ts", "ui/src/**/*.tsx"]
 }
