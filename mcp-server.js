@@ -355,4 +355,101 @@ async function startMcpServer(rpc, window) {
   });
 }
 
-module.exports = { startMcpServer, server, tools, setRpc };
+// ============================================================
+// HTTP MCP endpoint (Streamable HTTP, JSON responses)
+// The ARGON app connects to AKRA as an MCP server over http on this port.
+// ============================================================
+const http = require('http');
+
+const MCP_HTTP_PORT = Number(process.env.AKRA_MCP_HTTP_PORT) || 54322;
+
+function mcpResult(id, result) {
+  return { jsonrpc: '2.0', id, result };
+}
+
+function mcpError(id, code, message) {
+  return { jsonrpc: '2.0', id: id === undefined ? null : id, error: { code, message } };
+}
+
+// One JSON-RPC message in, one reply out (or null for notifications).
+async function mcpHandleMessage(message, rpc) {
+  if (!message || typeof message !== 'object' || typeof message.method !== 'string') {
+    return mcpError(message && message.id, -32600, 'Invalid Request');
+  }
+  const { id, method, params } = message;
+  const isNotification = id === undefined || id === null;
+
+  if (method === 'initialize') {
+    const asked = params && params.protocolVersion;
+    return mcpResult(id, {
+      protocolVersion: typeof asked === 'string' && asked ? asked : '2024-11-05',
+      capabilities: { tools: { listChanged: false } },
+      serverInfo: { name: 'argon-mcp', version: '1.0.0' },
+    });
+  }
+  if (method === 'ping') return mcpResult(id, {});
+  if (method === 'tools/list') return mcpResult(id, { tools });
+  if (method === 'resources/list') return mcpResult(id, { resources: [] });
+  if (method === 'resources/templates/list') return mcpResult(id, { resourceTemplates: [] });
+  if (method === 'prompts/list') return mcpResult(id, { prompts: [] });
+  if (method === 'tools/call') {
+    const name = params && params.name;
+    const args = (params && params.arguments) || {};
+    if (!rpc) return mcpResult(id, { content: [{ type: 'text', text: 'Board RPC not initialized' }], isError: true });
+    try {
+      const result = await rpc(name, args);
+      return mcpResult(id, { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] });
+    } catch (error) {
+      return mcpResult(id, { content: [{ type: 'text', text: error.message }], isError: true });
+    }
+  }
+  if (isNotification || method.startsWith('notifications/')) return null;
+  return mcpError(id, -32601, 'Method not found: ' + method);
+}
+
+function startMcpHttpServer(rpc, port = MCP_HTTP_PORT) {
+  setRpc(rpc, null);
+  const httpServer = http.createServer((req, res) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');
+    if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
+    const url = String(req.url || '');
+    if (!url.startsWith('/mcp')) { res.writeHead(404, { 'Content-Type': 'text/plain' }); res.end('Not found'); return; }
+    if (req.method === 'GET' || req.method === 'DELETE') {
+      // Stateless server: no SSE stream and no session to delete.
+      res.writeHead(405, { Allow: 'POST', 'Content-Type': 'text/plain' });
+      res.end('Use POST');
+      return;
+    }
+    if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return; }
+    let body = '';
+    req.on('data', (chunk) => { body += chunk; if (body.length > 4 * 1024 * 1024) req.destroy(); });
+    req.on('end', async () => {
+      let payload;
+      try {
+        payload = JSON.parse(body || '{}');
+      } catch (_) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(mcpError(null, -32700, 'Parse error')));
+        return;
+      }
+      const batch = Array.isArray(payload) ? payload : [payload];
+      const replies = [];
+      for (const message of batch) {
+        const reply = await mcpHandleMessage(message, rpc);
+        if (reply) replies.push(reply);
+      }
+      if (!replies.length) { res.writeHead(202); res.end(); return; }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(Array.isArray(payload) ? replies : replies[0]));
+    });
+  });
+  httpServer.on('error', (error) => console.warn('MCP HTTP server not started:', error.message));
+  httpServer.listen(port, '127.0.0.1', () => {
+    console.log('MCP HTTP server listening on http://127.0.0.1:' + port + '/mcp');
+  });
+  return httpServer;
+}
+
+module.exports = { startMcpServer, startMcpHttpServer, server, tools, setRpc };

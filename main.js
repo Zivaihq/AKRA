@@ -76,7 +76,7 @@ const { supabaseService, syncEngine } = require('./services/supabase');
 const { vaultService } = require('./services/vault');
 const { processManager } = require('./services/process-manager');
 const notchProviders = require('./services/notch-providers');
-const { startMcpServer } = require('./mcp-server');
+const { startMcpServer, startMcpHttpServer } = require('./mcp-server');
 
 const isDev = process.env.NODE_ENV === 'development';
 
@@ -425,7 +425,9 @@ function createMainWindow() {
   mainWindow.loadURL(loadUrl);
 
   mainWindow.once('ready-to-show', () => {
-    mainWindow.show();
+    // The launch intro covers the whole screen; the board appears when it ends,
+    // so the intro blurs the desktop instead of the dark board behind it.
+    if (!introRequested()) mainWindow.show();
     
     // Check for updates
     if (supabaseService.isAuthenticated()) {
@@ -527,8 +529,12 @@ function startCallbackServer() {
 // ============================================================
 let introWindows = [];
 
+function introRequested() {
+  return !(process.env.AKRA_NO_INTRO === '1' || process.argv.includes('--nointro'));
+}
+
 function createIntroWindows() {
-  if (process.env.AKRA_NO_INTRO === '1' || process.argv.includes('--nointro')) return;
+  if (!introRequested()) return;
   const introUrl = `http://127.0.0.1:${tbPort}/renderer/intro/screen.html`;
 
   for (const display of screen.getAllDisplays()) {
@@ -539,11 +545,11 @@ function createIntroWindows() {
       width,
       height,
       frame: false,
-      // Transparent window with the lightest macOS blur ('titlebar'), so the
-      // intro animation sits over a very slightly softened desktop.
+      // Transparent window over a real macOS blur ('under-window'), so the
+      // intro animation sits on a blurred copy of the desktop, not on black.
       transparent: true,
       backgroundColor: '#00000000',
-      vibrancy: 'titlebar',
+      vibrancy: 'under-window',
       visualEffectState: 'active',
       hasShadow: false,
       resizable: false,
@@ -567,8 +573,17 @@ function createIntroWindows() {
     // the intro off the active Space, so it was never actually seen.
     win.setAlwaysOnTop(true, 'screen-saver', 1);
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    // A window that never draws would keep the board hidden forever, so the
+    // intro gives way after a bounded wait or on a failed load.
+    const reveal = setTimeout(() => {
+      if (!win.isDestroyed()) win.close();
+    }, 15_000);
+    win.webContents.once('did-fail-load', () => {
+      if (!win.isDestroyed()) win.close();
+    });
     win.loadURL(introUrl);
     win.once('ready-to-show', () => {
+      clearTimeout(reveal);
       // macOS can re-place a frameless window on show, which left part of the
       // screen uncovered. Pin the exact display bounds before and after showing.
       win.setBounds({ x, y, width, height });
@@ -3445,6 +3460,14 @@ app.whenReady().then(async () => {
     await startMcpServer(boardRequest, mainWindow);
   } catch (error) {
     console.warn('MCP server not started:', error.message);
+  }
+
+  // HTTP MCP endpoint (127.0.0.1:54322/mcp) — the ARGON app's "argon"
+  // integration connects here. Failures must not block startup.
+  try {
+    startMcpHttpServer(boardRequest, Number(process.env.AKRA_MCP_HTTP_PORT) || 54322);
+  } catch (error) {
+    console.warn('MCP HTTP server not started:', error.message);
   }
 
   // Initialize sync engine
