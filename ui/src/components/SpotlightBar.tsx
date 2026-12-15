@@ -1045,7 +1045,7 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
             setIsOpen(!isOpen);
             if (soundOn) playSound(isOpen ? 'close' : 'open');
           }}
-          className={`absolute bottom-0 right-8 z-10 flex size-8 items-end justify-center rounded-full transition-all duration-300 hover:bg-white/10 active:scale-95 cursor-pointer ${
+          className={`absolute bottom-0 right-0 z-10 flex size-7 items-end justify-center rounded-full transition-all duration-300 hover:bg-white/10 active:scale-95 cursor-pointer ${
             isOpen ? 'bg-white/10' : ''
           }`}
           title={isOpen ? 'Close drawer' : 'Open drawer'}
