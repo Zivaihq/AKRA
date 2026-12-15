@@ -1037,7 +1037,7 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
         </div>
 
         {/* Drawer trigger: the white top-left quadrant of the AKRA mark,
-            tucked on the bottom-right edge of the pill. */}
+            sitting flush on the bottom-right edge of the pill. */}
         <button
           type="button"
           onClick={(e) => {
@@ -1045,7 +1045,7 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
             setIsOpen(!isOpen);
             if (soundOn) playSound(isOpen ? 'close' : 'open');
           }}
-          className={`absolute bottom-1 right-4 z-10 flex size-6 items-center justify-center rounded-full transition-all duration-300 hover:bg-white/10 active:scale-95 cursor-pointer ${
+          className={`absolute bottom-0 right-8 z-10 flex size-8 items-end justify-center rounded-full transition-all duration-300 hover:bg-white/10 active:scale-95 cursor-pointer ${
             isOpen ? 'bg-white/10' : ''
           }`}
           title={isOpen ? 'Close drawer' : 'Open drawer'}
@@ -1055,7 +1055,7 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
           <img
             src="/drawer-icon-crop.png"
             alt=""
-            className="h-4 w-auto object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]"
+            className="block h-7 w-auto object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]"
           />
         </button>
       </div>
