@@ -1045,9 +1045,7 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
             setIsOpen(!isOpen);
             if (soundOn) playSound(isOpen ? 'close' : 'open');
           }}
-          className={`absolute bottom-0 right-0 z-10 flex size-12 items-end justify-center rounded-full transition-all duration-300 hover:bg-white/10 active:scale-95 cursor-pointer ${
-            isOpen ? 'bg-white/10' : ''
-          }`}
+          className="absolute bottom-0 right-0 z-10 flex size-12 items-end justify-center rounded-full active:scale-95 cursor-pointer"
           title={isOpen ? 'Close drawer' : 'Open drawer'}
           aria-label={isOpen ? 'Close drawer' : 'Open drawer'}
           aria-expanded={isOpen}
