@@ -3560,9 +3560,6 @@ app.whenReady().then(async () => {
   await clipboardHistory.start();
   await startCallbackServer();
   
-  // Voice, camera, screen and accessibility permissions, all at launch.
-  await requestSystemPermissions();
-  
   // Start servers
   await startTypingBarServer();
   
@@ -3614,6 +3611,14 @@ app.whenReady().then(async () => {
   } catch (error) {
     console.warn('MCP HTTP server not started:', error.message);
   }
+
+  // Voice, camera, screen and accessibility permissions, all at launch. This
+  // runs after the servers and windows are up and is never awaited: a dialog
+  // waiting for a click must not hold the board, typing bar or MCP endpoint
+  // hostage, or ARGON's "argon" integration fails its initialize handshake.
+  setTimeout(() => {
+    requestSystemPermissions().catch((error) => console.warn('Permission prompt failed:', error.message));
+  }, 1200);
 
   // Initialize sync engine
   try {
