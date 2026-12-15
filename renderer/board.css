@@ -2092,31 +2092,6 @@
   #layoutBtn.locked .ico-move { display: none; }
   #layoutBtn.locked .ico-lock { display: block; }
 
-  /* Draw toggle floats bottom-right, because #dock is hidden. */
-  #drawRoot { position: fixed; right: 18px; bottom: 18px; z-index: 60; }
-  #drawBtn {
-    height: 40px;
-    padding: 0 14px 0 12px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    border-radius: 12px;
-    border: 1px solid rgba(24, 24, 27, 0.09);
-    background: rgba(255, 255, 255, 0.82);
-    box-shadow: 0 10px 26px -12px rgba(24, 24, 27, 0.32);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    color: #3f3f46;
-    font-size: 12px;
-    font-weight: 650;
-    cursor: pointer;
-    transition: background 140ms ease, color 140ms ease, transform 140ms ease;
-    white-space: nowrap;
-  }
-  #drawBtn:hover { background: #fff; }
-  #drawBtn:active { transform: scale(0.97); }
-  #drawBtn .icon { width: 16px; height: 16px; }
-  #drawBtn.active { background: #18181b; border-color: rgba(255, 255, 255, 0.14); color: #fff; }
   body.layout-locked .obj { cursor: default; }
   body.layout-locked .panel-head { cursor: default; }
   body.layout-locked .rz { display: none; }

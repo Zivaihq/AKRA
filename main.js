@@ -485,15 +485,27 @@ function startTypingBarServer() {
       res.sendFile(path.join(typingBarDir, 'index.html'));
     });
     
-    const listen = (port) => {
-      tbServer = server.listen(port, '127.0.0.1', () => {
-        tbPort = tbServer.address().port;
+    const listen = (port, allowFallback) => {
+      const onError = (error) => {
+        if (error && error.code === 'EADDRINUSE' && allowFallback) {
+          // Another AKRA instance holds the fixed port; take a free one so
+          // the board and typing bar still load.
+          listen(0, false);
+          return;
+        }
+        reject(error);
+      };
+      const listener = server.listen(port, '127.0.0.1', () => {
+        listener.removeListener('error', onError);
+        tbServer = listener;
+        tbPort = listener.address().port;
         console.log(`Typing bar + board served at http://127.0.0.1:${tbPort}`);
         resolve(tbPort);
       });
+      listener.once('error', onError);
     };
-    
-    listen(TB_FIXED_PORT);
+
+    listen(TB_FIXED_PORT, true);
   });
 }
 
@@ -515,8 +527,14 @@ function startCallbackServer() {
       `);
     });
     
-    callbackServer = server.listen(CALLBACK_PORT, '127.0.0.1', () => {
+    const listener = server.listen(CALLBACK_PORT, '127.0.0.1', () => {
       console.log(`OAuth callback server on http://127.0.0.1:${CALLBACK_PORT}`);
+      resolve();
+    });
+    // An occupied callback port must never take the whole app down.
+    listener.once('error', (error) => {
+      console.warn('OAuth callback server unavailable:', error && error.message);
+      callbackServer = null;
       resolve();
     });
   });
@@ -2765,20 +2783,38 @@ ipcMain.handle('rowel:open', safeHandler(async () => {
   return { installed: true };
 }));
 
+const ATTACHMENT_MIME = {
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
+  '.webp': 'image/webp', '.svg': 'image/svg+xml', '.bmp': 'image/bmp',
+  '.pdf': 'application/pdf', '.txt': 'text/plain', '.md': 'text/markdown',
+  '.json': 'application/json', '.csv': 'text/csv', '.html': 'text/html',
+  '.js': 'text/javascript', '.ts': 'text/typescript', '.tsx': 'text/typescript',
+  '.css': 'text/css', '.xml': 'application/xml', '.zip': 'application/zip',
+};
+const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+
 ipcMain.handle('pick-attachments', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
     properties: ['openFile', 'multiSelections'],
     title: 'Attach files',
   });
   if (result.canceled || !result.filePaths.length) return { ok: false, files: [] };
-  return {
-    ok: true,
-    files: result.filePaths.map((filePath) => {
-      let size = 0;
-      try { size = fs.statSync(filePath).size; } catch (_) {}
-      return { name: path.basename(filePath), path: filePath, size };
-    }),
-  };
+  const files = result.filePaths.map((filePath) => {
+    let size = 0;
+    let dataUrl = '';
+    const ext = path.extname(filePath).toLowerCase();
+    const type = ATTACHMENT_MIME[ext] || 'application/octet-stream';
+    try {
+      size = fs.statSync(filePath).size;
+      // The agent composer ingests attachments as data URLs. Skip files above
+      // the cap so one huge pick cannot freeze the renderer or the model turn.
+      if (size > 0 && size <= MAX_ATTACHMENT_BYTES) {
+        dataUrl = `data:${type};base64,${fs.readFileSync(filePath).toString('base64')}`;
+      }
+    } catch (_) {}
+    return { name: path.basename(filePath), path: filePath, type, size, dataUrl };
+  });
+  return { ok: true, files };
 });
 
 // ============================================================

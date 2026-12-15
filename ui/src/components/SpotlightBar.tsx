@@ -11,7 +11,7 @@ import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from
 import { motion, AnimatePresence } from 'motion/react';
 import { MicIcon } from './Icons';
 import { playSound } from '../utils/audio';
-import { X, Paperclip, Image as ImageIcon, FileText, Settings, ShieldCheck } from 'lucide-react';
+import { X, Paperclip, Image as ImageIcon, FileText, Settings, ShieldCheck, Pencil, LayoutGrid } from 'lucide-react';
 import { RobotHead } from 'robot-heads';
 import { useMicrophone } from 'voice-glow';
 import { NotchSettingsPanel, type NotchSettings, type NotchState } from './NotchSettingsPanel';
@@ -30,6 +30,23 @@ const MODELS = [
 type ModelId = (typeof MODELS)[number]['id'];
 
 type PermissionItem = { key: string; label: string; status: string };
+
+// One attachment pill. The host picker returns name + path + byte size; the
+// typing bar's bridge owns the submitted list, React only renders it.
+type Attachment = { name: string; type?: string; size?: number | string; path?: string };
+
+function isImageAttachment(file: Attachment): boolean {
+  if (file.type && file.type.startsWith('image/')) return true;
+  return /\.(png|jpe?g|gif|webp|svg|bmp|heic)$/i.test(file.name || '');
+}
+
+function formatSize(size: Attachment['size']): string {
+  if (typeof size === 'string') return size;
+  if (!size || !Number.isFinite(size)) return '';
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 // Shown until the host answers, so the drawer always lists what AKRA needs.
 const PERMISSIONS_FALLBACK: PermissionItem[] = [
@@ -69,8 +86,8 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
 
   // Main top drawer
   const [isOpen, setIsOpen] = useState(false);
-  const [attachments, setAttachments] = useState<Array<{ name: string; type: string; size: string }>>([]);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [drawing, setDrawing] = useState(false);
   const fallbackSpeechTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // Preferences bridged from the host (persisted by the whiteboard window)
@@ -162,8 +179,12 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
         setSettingsOpen(false);
         setQuery('');
         setCaretPosition(0);
-        setAttachments([]);
+        window.dispatchEvent(new CustomEvent('tb-attach-clear'));
         inputRef.current?.focus();
+      } else if (data.type === 'tb-attach-clear') {
+        setAttachments([]);
+      } else if (data.type === 'tb-draw-state') {
+        setDrawing(!!data.enabled);
       } else if (data.type === 'tb-open-drawer') {
         // The board asks for the drawer (command palette, sign-in cover), so
         // the bar has to obey its host.
@@ -188,22 +209,38 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
     return () => window.removeEventListener('message', onHostMessage);
   }, []);
 
-  const handleFiles = (files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    const newFiles = Array.from(files).map((f) => ({
-      name: f.name,
-      type: f.type,
-      size: (f.size / 1024).toFixed(1) + ' KB',
-    }));
-    setAttachments((prev) => [...prev, ...newFiles]);
+  // The bridge owns the picked files (they are submitted with the prompt), so
+  // React mirrors its list instead of holding a second, divergent copy.
+  useEffect(() => {
+    const onAttachments = (event: Event) => {
+      const files = (event as CustomEvent).detail;
+      setAttachments(Array.isArray(files) ? (files as Attachment[]) : []);
+    };
+    window.addEventListener('tb-attachments', onAttachments);
+    window.dispatchEvent(new CustomEvent('tb-attachments-request'));
+    return () => window.removeEventListener('tb-attachments', onAttachments);
+  }, []);
+
+  const requestAttachment = useCallback(() => {
     if (soundOn) playSound('select');
-    onNotify?.(`Attached ${newFiles.length} file${newFiles.length > 1 ? 's' : ''}`);
-  };
+    postToHost({ type: 'tb-attach-request' });
+  }, [postToHost, soundOn]);
+
+  const attachBoard = useCallback(() => {
+    if (soundOn) playSound('select');
+    postToHost({ type: 'tb-attach-board' });
+    onNotify?.('Attaching board contents');
+  }, [postToHost, soundOn, onNotify]);
 
   const removeAttachment = (index: number) => {
-    setAttachments((prev) => prev.filter((_, i) => i !== index));
+    window.dispatchEvent(new CustomEvent('tb-attach-remove', { detail: { index } }));
     if (soundOn) playSound('close');
   };
+
+  const toggleDrawing = useCallback(() => {
+    if (soundOn) playSound('select');
+    postToHost({ type: 'tb-draw-toggle' });
+  }, [postToHost, soundOn]);
 
   // Initialize microphone access for VoiceBeam
   const mic = useMicrophone({ constraints: {} });
@@ -466,8 +503,8 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
         return;
       }
 
-      // Enter sends. Cmd+Enter and Ctrl+Enter send too, so the bar needs no
-      // send button at all.
+      // Enter sends. The bridge's capture handler is the one submit path; this
+      // handler mirrors the bar's clear/sound so the pill empties immediately.
       if (e.key === 'Enter' && !e.shiftKey) {
         if (isListening) {
           stopListening();
@@ -479,7 +516,6 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
           onNotify?.(query.trim() ? `Submitted: "${query}"${attachSuffix}` : `Submitted ${attachments.length} attached file(s)`);
           setQuery('');
           setCaretPosition(0);
-          setAttachments([]);
         }
       }
     };
@@ -526,18 +562,6 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
 
   return (
     <div className="w-[578px] max-w-[94vw] flex flex-col items-center select-none font-sans">
-      {/* Hidden file input */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        multiple
-        className="hidden"
-        onChange={(e) => {
-          handleFiles(e.target.files);
-          e.target.value = '';
-        }}
-      />
-
       {/* 4. MAIN TOP DRAWER */}
       <AnimatePresence>
         {isOpen && (
@@ -613,12 +637,15 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
                     key={index}
                     className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white/90 text-xs shadow-sm backdrop-blur-md shrink-0 snap-start max-w-[200px]"
                   >
-                    {file.type.startsWith('image/') ? (
+                    {isImageAttachment(file) ? (
                       <ImageIcon size={13} className="text-white/70 shrink-0" />
                     ) : (
                       <FileText size={13} className="text-white/70 shrink-0" />
                     )}
                     <span className="truncate max-w-[110px] font-medium">{file.name}</span>
+                    {file.size ? (
+                      <span className="shrink-0 text-[10px] text-white/40">{formatSize(file.size)}</span>
+                    ) : null}
                     <button
                       type="button"
                       onClick={() => removeAttachment(index)}
@@ -694,7 +721,7 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
                   onClick={() => {
                     setQuery('');
                     setCaretPosition(0);
-                    setAttachments([]);
+                    window.dispatchEvent(new CustomEvent('tb-attach-clear'));
                     if (soundOn) playSound('close');
                   }}
                   className="mt-1.5 w-full rounded-xl border border-white/10 bg-white/5 py-1.5 text-[11px] text-white/70 transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
@@ -772,6 +799,11 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
               </p>
             </div>
 
+            {/* Board controls (palette, view/move lock, map, account, update)
+                are mounted here by bridge.js so the whole drawer is one glass
+                panel instead of a second panel stacked under this one. */}
+            <div id="orbitDrawerMount" className="w-full" />
+
             {/* Action Buttons — no separators */}
             <div className="flex items-center justify-end gap-2 w-full px-4 pt-1 pb-3 flex-wrap">
               {/* Settings toggle */}
@@ -793,6 +825,27 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
               >
                 <Settings size={13} />
                 Settings
+              </button>
+
+              {/* Draw mode toggle — moved here from the board's floating dock
+                  so the drawer is the one place for board controls. */}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleDrawing();
+                }}
+                aria-pressed={drawing}
+                title={drawing ? 'Stop drawing (D)' : 'Draw on the board (D)'}
+                aria-label={drawing ? 'Stop drawing' : 'Draw on the board'}
+                className={`flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition-colors cursor-pointer ${
+                  drawing
+                    ? 'border-white/20 bg-white text-zinc-900'
+                    : 'border-white/15 bg-white/10 text-white/80 hover:bg-white/15 hover:text-white'
+                }`}
+              >
+                <Pencil size={13} />
+                {drawing ? 'Drawing' : 'Draw'}
               </button>
 
               {/* Voice Input (Speech-to-Text) Button */}
@@ -821,13 +874,30 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
                 )}
               </button>
 
-              {/* Upload Files Button */}
+              {/* Attach what's on the board (notes + widgets) as a text file */}
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
-                title="Upload files"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  attachBoard();
+                }}
+                title="Attach board contents (notes & widgets)"
                 className="p-2 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white/90 hover:text-white transition-all shadow-xs active:scale-95 cursor-pointer"
-                aria-label="Upload files"
+                aria-label="Attach board contents"
+              >
+                <LayoutGrid className="w-3.5 h-3.5 text-white/70" />
+              </button>
+
+              {/* Attach Files Button — same picker as the pill's plus button */}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  requestAttachment();
+                }}
+                title="Attach files"
+                className="p-2 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white/90 hover:text-white transition-all shadow-xs active:scale-95 cursor-pointer"
+                aria-label="Attach files"
               >
                 <Paperclip className="w-3.5 h-3.5 text-white/70" />
               </button>

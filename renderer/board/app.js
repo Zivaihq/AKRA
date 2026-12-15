@@ -1029,19 +1029,13 @@
     renderLayoutLock();
   });
 
-  // Draw toggle in the dock. It mirrors the D key through this event.
-  const drawBtn = document.getElementById('drawBtn');
-  const drawLabel = document.getElementById('drawLabel');
+  // Draw lives in the typing-bar drawer now. The board only mirrors the
+  // drawing state to the bar and toggles drawing when the bar asks.
   function renderDrawBtn(enabled) {
-    if (!drawBtn) return;
-    drawBtn.classList.toggle('active', !!enabled);
-    drawBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
-    if (drawLabel) drawLabel.textContent = enabled ? 'Drawing' : 'Draw';
-  }
-  if (drawBtn) {
-    drawBtn.addEventListener('click', () => {
-      window.drawingModule?.toggleDrawing();
-    });
+    if (!tbFrame || !tbFrame.contentWindow) return;
+    try {
+      tbFrame.contentWindow.postMessage({ type: 'tb-draw-state', enabled: !!enabled }, '*');
+    } catch (_) {}
   }
   window.addEventListener('akra:drawing-toggle', (e) => {
     renderDrawBtn(!!(e.detail && e.detail.enabled));
@@ -6018,6 +6012,9 @@
         })(),
       }, '*');
     } catch (_) {}
+    if (window.drawingModule?.isDrawingEnabled) {
+      renderDrawBtn(!!window.drawingModule.isDrawingEnabled());
+    }
   }
 
   /* ---------- update status ---------- */
@@ -6527,6 +6524,60 @@
         if (!tbFrame || !tbFrame.contentWindow) return;
         tbFrame.contentWindow.postMessage({ type: 'tb-attachment', files: picked.files }, '*');
       })();
+    } else if (d.type === 'tb-attach-board') {
+      // Attach what is on this board (notes and widgets) as a small text file
+      // the composer can read, so the prompt carries the workspace itself.
+      const lines = [];
+      try {
+        const noteEntries = Object.values(notes || {});
+        lines.push('# Board contents');
+        lines.push('');
+        lines.push('## Notes (' + noteEntries.length + ')');
+        if (!noteEntries.length) lines.push('(no notes)');
+        noteEntries.forEach((note) => {
+          lines.push('');
+          lines.push('### ' + (note.title || 'Note'));
+          lines.push(String(note.text || '').trim());
+        });
+        const widgetEntries = Object.values(widgets || {});
+        lines.push('');
+        lines.push('## Widgets (' + widgetEntries.length + ')');
+        if (!widgetEntries.length) lines.push('(no widgets)');
+        widgetEntries.forEach((w) => {
+          lines.push('- ' + objectTitle(w.id) + (w.kind ? ' (' + w.kind + ')' : '') + (w.url ? ' — ' + w.url : ''));
+        });
+        // Any other object on the canvas (files, embeds, native panels).
+        const other = [];
+        document.querySelectorAll('.obj').forEach((el) => {
+          const id = el.dataset && el.dataset.id;
+          if (!id || notes[id] || widgets[id]) return;
+          other.push('- ' + objectTitle(id));
+        });
+        if (other.length) {
+          lines.push('');
+          lines.push('## Other objects (' + other.length + ')');
+          lines.push(...other);
+        }
+      } catch (_) {}
+      const text = lines.join('\n').trim() || '# Board contents\n\n(empty board)';
+      let dataUrl = '';
+      try {
+        dataUrl = 'data:text/plain;base64,' + btoa(unescape(encodeURIComponent(text)));
+      } catch (_) {}
+      if (tbFrame && tbFrame.contentWindow) {
+        tbFrame.contentWindow.postMessage({
+          type: 'tb-attachment',
+          files: [{
+            name: 'board-contents.txt',
+            type: 'text/plain',
+            size: text.length,
+            dataUrl,
+          }],
+        }, '*');
+      }
+    }
+    else if (d.type === 'tb-draw-toggle') {
+      window.drawingModule?.toggleDrawing();
     }
     else if (d.type === 'tb-call') setLiveCall(!!d.active);
     else if (d.type === 'tb-state-request') postOrbitState();

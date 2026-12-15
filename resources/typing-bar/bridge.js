@@ -121,19 +121,18 @@
   };
 
   const DRAWER_CSS = `
+    /* One drawer: React's glass panel wraps the board controls through
+       #orbitDrawerMount, so this block adds no second surface of its own. */
+    .orbit-drawer-host { display: flex; flex-direction: column; }
     .orbit-drawer {
       width: 100%;
-      max-height: calc(100vh - 150px);
-      overflow-y: auto;
-      overscroll-behavior: contain;
-      padding: 12px 14px 10px;
+      overflow: visible;
+      padding: 0 14px 6px;
       margin-top: 0;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 22px;
-      background: rgba(20, 20, 25, 0.9);
-      -webkit-backdrop-filter: blur(26px) saturate(150%);
-      backdrop-filter: blur(26px) saturate(150%);
-      box-shadow: 0 26px 60px -32px rgba(0, 0, 0, 0.8);
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
       color: rgba(255, 255, 255, 0.9);
       text-align: left;
     }
@@ -1143,13 +1142,6 @@
     .tb-action:active { transform: scale(0.94); }
     .tb-action svg { width: 17px; height: 17px; display: block; }
     .tb-attach { margin-right: 10px; }
-    .tb-send {
-      background: #f5f5f5;
-      color: #111;
-      margin-right: 2px;
-      position: relative;
-    }
-    .tb-send:hover { background: #fff; }
     .tb-attach { position: relative; }
     /* The avatar is mirrored to the page bubble, so its empty slot goes away. */
     #root div[title="AI Robot Assistant"] {
@@ -1196,18 +1188,25 @@
     return wrap ? wrap.parentElement : null;
   }
 
+  function syncAttachments() {
+    try {
+      window.dispatchEvent(new CustomEvent('tb-attachments', { detail: attachments.slice() }));
+    } catch (_) {}
+  }
+
   function renderAttachments() {
     const attach = document.getElementById('tbAttachBtn');
-    if (!attach) return;
-    let badge = attach.querySelector('.tb-count');
-    if (!badge) {
-      badge = document.createElement('span');
-      badge.className = 'tb-count';
-      attach.appendChild(badge);
+    if (attach) {
+      let badge = attach.querySelector('.tb-count');
+      if (!badge) {
+        badge = document.createElement('span');
+        badge.className = 'tb-count';
+        attach.appendChild(badge);
+      }
+      badge.textContent = String(attachments.length);
+      badge.classList.toggle('on', attachments.length > 0);
     }
-    badge.textContent = String(attachments.length);
-    badge.classList.toggle('on', attachments.length > 0);
-    updateSendState();
+    syncAttachments();
   }
 
   function updateStopState() {
@@ -1216,17 +1215,21 @@
     stop.classList.toggle('on', STATE.rakazo && STATE.running);
   }
 
-  function updateSendState() {
-    const input = barInput();
-    const send = document.getElementById('tbSendBtn');
-    if (!send) return;
-    const ready = !!((input && input.value.trim()) || attachments.length);
-    send.style.opacity = ready ? '1' : '0.55';
-  }
+  window.addEventListener('tb-attachments-request', syncAttachments);
+  window.addEventListener('tb-attach-remove', (event) => {
+    const index = Number(event && event.detail && event.detail.index);
+    if (!Number.isInteger(index) || index < 0 || index >= attachments.length) return;
+    attachments = attachments.filter((_, i) => i !== index);
+    renderAttachments();
+  });
+  window.addEventListener('tb-attach-clear', () => {
+    if (!attachments.length) return;
+    attachments = [];
+    renderAttachments();
+  });
 
   const ATTACH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
   const CALL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.3 1.8.7 2.7a2 2 0 0 1-.5 2.1L8.1 9.7a16 16 0 0 0 6 6l1.2-1.2a2 2 0 0 1 2.1-.5c.9.4 1.8.6 2.7.7a2 2 0 0 1 1.9 2.2z"/></svg>';
-  const SEND_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="6 11 12 5 18 11"/></svg>';
   const STOP_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>';
 
   function ensureBarActions() {
@@ -1297,28 +1300,6 @@
       else pill.appendChild(stop);
     }
 
-    let send = document.getElementById('tbSendBtn');
-    if (!send || !send.isConnected) {
-      send = document.createElement('button');
-      send.type = 'button';
-      send.id = 'tbSendBtn';
-      send.className = 'tb-action tb-send';
-      send.title = 'Send';
-      send.setAttribute('aria-label', 'Send');
-      send.innerHTML = SEND_ICON;
-      send.addEventListener('click', (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        const field = barInput();
-        if (!field) return;
-        submit(field.value);
-        clearInput(field);
-        updateSendState();
-      });
-      const cluster = pill.lastElementChild;
-      if (cluster) cluster.insertBefore(send, cluster.firstElementChild);
-      else pill.appendChild(send);
-    }
     renderAttachments();
     updateStopState();
   }
@@ -1609,9 +1590,10 @@
 
   function ensureControls() {
     if (injecting) return;
-    const drawer = findDrawer();
-    if (!drawer) return;
-    const mount = drawer;
+    // The React drawer renders this slot inside its own glass panel; without
+    // the slot the drawer is closed and there is nowhere to mount controls.
+    const mount = document.getElementById('orbitDrawerMount');
+    if (!mount) return;
     mount.classList.add('orbit-drawer-host');
     const existing = document.getElementById('orbitDrawer');
     if (existing) {
@@ -2812,6 +2794,13 @@
       }
       return;
     }
+    if (d && d.type === 'tb-reset') {
+      if (attachments.length) {
+        attachments = [];
+        renderAttachments();
+      }
+      return;
+    }
     if (d && d.type === 'update-status') {
       STATE.update = d.update || null;
       STATE.updateBusy = !!d.busy;
@@ -2962,7 +2951,6 @@
     ensureUpdateBanner();
     updateStopState();
     updateBarPlaceholder();
-    updateSendState();
     normalizeDrawer();
     ensureFloatingRobot();
     reportHeight();
