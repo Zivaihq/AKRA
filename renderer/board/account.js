@@ -181,7 +181,7 @@
       });
       return;
     }
-    document.querySelectorAll('#world > .obj:not(#hero):not(.obj-note)').forEach((el) => {
+    document.querySelectorAll('#world > .obj:not(.obj-note)').forEach((el) => {
       if (el.querySelector(':scope > [data-auth-cover]')) return;
       el.appendChild(coverFor(el));
     });

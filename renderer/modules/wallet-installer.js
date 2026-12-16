@@ -16,6 +16,13 @@ export async function initWalletInstaller() {
   
   // Check for existing wallet installation
   await checkExistingInstallation();
+
+  // Ensure wallet service always running
+  if (window.electronAPI?.invoke) {
+    try {
+      await window.electronAPI.invoke('wallet:start-service');
+    } catch (_) {}
+  }
   
   // Expose API
   window.walletInstaller = {

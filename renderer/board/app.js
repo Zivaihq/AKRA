@@ -517,7 +517,7 @@
   ];
 
   const DEFAULTS = [
-    { id: 'hero', x: -420, y: -140, w: 840, h: 300, minW: 240, minH: 112 },
+    
     { id: 'orbit', x: -640, y: 800, w: 1216, h: 640, minW: 640, minH: 380 },
     { id: 'celeste', x: 640, y: 800, w: 900, h: 700, minW: 460, minH: 420 },
     { id: 'rakazo', x: 1600, y: 800, w: 1000, h: 760, minW: 600, minH: 460 },
@@ -5514,7 +5514,7 @@
     if (!q) return null;
     if (state[q]) return q;
     const aliases = {
-      hero: 'hero', logo: 'hero', welcome: 'hero',
+      
       overview: 'overview', command: 'overview', commands: 'overview',
       timeline: 'timeline', time: 'timeline',
       call: 'call', voice: 'call',
