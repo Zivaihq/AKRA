@@ -4536,8 +4536,8 @@
       loop.extra = null;
     };
 
-    const simLabels = { duorex: 'iPhone Duo', 'terminal-phone': 'iPhone', 'terminal-mac': 'macOS VM' };
-    const setupButtons = () => [ 'duorex', 'terminal-phone', 'terminal-mac' ]
+    const simLabels = { duorex: 'iPhone Duo', 'terminal-phone': 'iPhone', 'terminal-mac': 'macOS VM', atlas: 'Atlas' };
+    const setupButtons = () => [ 'duorex', 'terminal-phone', 'terminal-mac', 'atlas' ]
       .map((provider) => '<button type="button" data-n-setup="' + provider + '">Start ' + simLabels[provider] + '</button>')
       .join('');
 
@@ -4562,9 +4562,11 @@
         (busySetup
           ? '<span class="app-spin"></span>'
           : guest
-            ? '<span class="native-note">Open the virtual Mac window, finish macOS setup, then open TerminalMacGuest.app inside the guest.</span>'
+            ? (setup && setup.provider === 'atlas'
+              ? '<span class="native-note">Finish the one-time Atlas helper setup in its window, then press Start again.</span>'
+              : '<span class="native-note">Open the virtual Mac window, finish macOS setup, then open TerminalMacGuest.app inside the guest.</span>')
             : setupButtons()) +
-        '<span class="native-note">duorex · terminal-mac · terminal-phone · iOS runtime installs on first start</span></div>');
+        '<span class="native-note">duorex · terminal-mac · terminal-phone · atlas · installs on first start</span></div>');
     };
 
     const refresh = async (force) => {
@@ -4659,7 +4661,7 @@
 
     const runSetup = async (provider) => {
       const which = simLabels[provider] ? provider : 'duorex';
-      showSetup({ busy: true, provider: which, label: simLabels[which], message: 'Preparing the ' + simLabels[which] + ' simulator…' });
+      showSetup({ busy: true, provider: which, label: simLabels[which], message: 'Preparing ' + simLabels[which] + '…' });
       const started = await nativeInvoke('os:setup', { provider: which });
       if (!started || !started.ok) {
         showSetup({ error: (started && started.error) || 'The simulator could not be set up.', provider: which, label: simLabels[which] });
@@ -6377,7 +6379,7 @@
   // The typing bar's simulator buttons land here. They reuse the widget's own
   // one-press setup, so nothing can drift between the two entry points.
   function startSimulatorFromBar(provider) {
-    const which = ['duorex', 'terminal-phone', 'terminal-mac'].includes(provider) ? provider : 'duorex';
+    const which = ['duorex', 'terminal-phone', 'terminal-mac', 'atlas'].includes(provider) ? provider : 'duorex';
     let id = Object.keys(widgets).find((key) => widgets[key] && widgets[key].kind === 'os');
     if (!id) id = createWidget({ kind: 'os' });
     if (!id) return;
@@ -6432,6 +6434,15 @@
 
   async function handlePermissionMessage(d) {
     if (!window.electronAPI || !window.electronAPI.invoke) return;
+    if (d.type === 'tb-permissions-request') {
+      try {
+        const result = await window.electronAPI.invoke('permissions:request');
+        postToTypingBar({ type: 'tb-permissions-state', items: (result && result.items) || [] });
+      } catch (_) {
+        await replyPermissions();
+      }
+      return;
+    }
     if (d.type === 'tb-open-permission') {
       try {
         await window.electronAPI.invoke('permissions:open-settings', String(d.key || ''));
@@ -6478,7 +6489,7 @@
       handleNotchMessage(d);
       return;
     }
-    if (d.type === 'tb-permissions-get' || d.type === 'tb-open-permission') {
+    if (d.type === 'tb-permissions-get' || d.type === 'tb-permissions-request' || d.type === 'tb-open-permission') {
       handlePermissionMessage(d);
       return;
     }

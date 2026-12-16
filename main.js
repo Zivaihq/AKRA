@@ -1260,6 +1260,10 @@ function systemPermissionItems() {
 }
 
 ipcMain.handle('permissions:status', () => ({ ok: true, items: systemPermissionItems() }));
+ipcMain.handle('permissions:request', async () => {
+  try { await requestSystemPermissions(); } catch (error) { console.warn('Permission request failed:', error.message); }
+  return { ok: true, items: systemPermissionItems() };
+});
 
 ipcMain.handle('permissions:open-settings', async (_event, key) => {
   const pane = SYSTEM_PERMISSION_PANES[String(key || '')];
@@ -1972,6 +1976,10 @@ const mailBridge = createMailBridge({
 // One local database for every message. SQLite is built into Electron's Node.
 const unifiedDb = createUnifiedDb({ filePath: path.join(app.getPath('userData'), 'unified-inbox.sqlite') });
 const socialBridge = createSocialBridge({ vault: vaultService });
+
+// Virtual devices and host computer use (os:* IPC for the simulator widget).
+const initVirtualDevices = require('./services/virtual-devices');
+initVirtualDevices();
 
 // Email entries keep their IMAP uid in `raw` so Mark read and Reply can reach
 // the server through the mail bridge.
@@ -3612,13 +3620,8 @@ app.whenReady().then(async () => {
     console.warn('MCP HTTP server not started:', error.message);
   }
 
-  // Voice, camera, screen and accessibility permissions, all at launch. This
-  // runs after the servers and windows are up and is never awaited: a dialog
-  // waiting for a click must not hold the board, typing bar or MCP endpoint
-  // hostage, or ARGON's "argon" integration fails its initialize handshake.
-  setTimeout(() => {
-    requestSystemPermissions().catch((error) => console.warn('Permission prompt failed:', error.message));
-  }, 1200);
+  // Permissions are opt-in: the drawer's Permissions button asks for them
+  // through the permissions:request IPC, so launch never shows a prompt.
 
   // Initialize sync engine
   try {

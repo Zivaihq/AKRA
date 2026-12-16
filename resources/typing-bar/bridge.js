@@ -1309,6 +1309,7 @@
     { provider: 'duorex', label: 'Virtual devices simulators', icon: '📱' },
     { provider: 'terminal-phone', label: 'iPhone', icon: '📲' },
     { provider: 'terminal-mac', label: 'macOS VM', icon: '🖥' },
+    { provider: 'atlas', label: 'Atlas', icon: '🌐' },
     { provider: 'openmausbot', label: 'OpenMausBot widget', icon: '🤖' },
   ];
 
@@ -1714,6 +1715,7 @@
                 <button type="button" role="menuitem" data-sim="duorex" title="Start the iPhone Duo simulator">${ICONS.phone}<span>iPhone Duo</span></button>
                 <button type="button" role="menuitem" data-sim="terminal-phone" title="Start the iPhone simulator">${ICONS.phone}<span>iPhone</span></button>
                 <button type="button" role="menuitem" data-sim="terminal-mac" title="Start the macOS VM">${ICONS.screen}<span>macOS VM</span></button>
+                <button type="button" role="menuitem" data-sim="atlas" title="Install and open Atlas, the hidden desktop for agents">${ICONS.screen}<span>Atlas</span></button>
               </div>
             </div>
           </div>

@@ -101,8 +101,14 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
   const [notchOpen, setNotchOpen] = useState(false);
   const [notchState, setNotchState] = useState<NotchState | null>(null);
 
-  // macOS permissions the app needs, with a one-click trip to System Settings.
+  // macOS permissions the app needs. Hidden until the user asks for them from
+  // the drawer — nothing prompts or lists them automatically.
+  const [permissionsOpen, setPermissionsOpen] = useState(false);
   const [permissions, setPermissions] = useState<PermissionItem[] | null>(null);
+
+  // Height limit from host (board window). The drawer must not exceed this
+  // or it will be clipped at the top of the iframe.
+  const [maxDrawerHeight, setMaxDrawerHeight] = useState<number>(0);
 
   const updateSetting = useCallback(
     (patch: { sound?: boolean; amberCaret?: boolean; model?: ModelId }) => {
@@ -150,14 +156,26 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
     postToHost({ type: 'tb-permissions-get' });
   }, [postToHost]);
 
-  // Poll while the drawer is open: the user flips a switch in System Settings
-  // and the drawer picks the new state up without a reload.
+  // Only while the permissions panel is open: the user flips a switch in
+  // System Settings and the drawer picks the new state up without a reload.
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !permissionsOpen) return;
     requestPermissions();
     const timer = setInterval(requestPermissions, 2500);
     return () => clearInterval(timer);
-  }, [isOpen, requestPermissions]);
+  }, [isOpen, permissionsOpen, requestPermissions]);
+
+  // Explicit opt-in: ask macOS for the permissions only when the user presses
+  // the button, then show the live status.
+  const askForPermissions = useCallback(() => {
+    setPermissionsOpen(true);
+    postToHost({ type: 'tb-permissions-request' });
+    if (soundOn) playSound('select');
+  }, [postToHost, soundOn]);
+
+  useEffect(() => {
+    if (!isOpen) setPermissionsOpen(false);
+  }, [isOpen]);
 
   const openPermissionSettings = useCallback(
     (key: string) => {
@@ -203,6 +221,10 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
           providers: Array.isArray(data.providers) ? data.providers : [],
           updatedAt: Number(data.updatedAt) || 0,
         });
+      } else if (data.type === 'tb-limit' && typeof data.max === 'number') {
+        // Constrain drawer height so it doesn't extend beyond available space
+        // and get clipped at the top of the iframe.
+        setMaxDrawerHeight(data.max);
       }
     };
     window.addEventListener('message', onHostMessage);
@@ -591,7 +613,8 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
                 duration: 0.22,
               },
             }}
-            className="w-full overflow-hidden origin-bottom"
+            className={`w-full overflow-hidden origin-bottom ${maxDrawerHeight > 0 ? 'overflow-y-auto' : ''}`}
+            style={maxDrawerHeight > 0 ? { maxHeight: maxDrawerHeight + 'px' } : undefined}
           >
             <div
               className="w-full flex flex-col items-center justify-center text-white/90 rounded-t-[32px] rounded-b-[22px] spotlight-drawer-glass border border-white/15 shadow-none"
@@ -748,56 +771,67 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
               onHide={() => postToHost({ type: 'tb-notch-action', action: 'hide' })}
             />
 
-            {/* Permissions — every switch AKRA needs, each one opens its own
-                part of macOS System Settings. */}
-            <div className="mx-4 mb-2 w-[calc(100%-2rem)] rounded-2xl border border-white/12 bg-black/30 px-3 py-2.5 text-white/80">
-              <div className="mb-1 flex items-center justify-between gap-2 border-b border-white/10 pb-2">
-                <div className="flex items-center gap-1.5 text-[12px] font-medium text-white/90">
-                  <ShieldCheck size={13} className="text-amber-400" />
-                  <span>Permissions</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={requestPermissions}
-                  className="text-[10px] text-white/45 transition-colors hover:text-white cursor-pointer"
-                >
-                  Refresh
-                </button>
-              </div>
-
-              {(permissions && permissions.length > 0 ? permissions : PERMISSIONS_FALLBACK).map((item) => {
-                const on = item.status === 'granted';
-                const stateLabel = on ? 'On' : item.status === 'unknown' ? 'Check' : 'Needed';
-                return (
-                  <div key={item.key} className="flex items-center justify-between gap-2 py-1">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <span
-                        className={`size-1.5 shrink-0 rounded-full ${on ? 'bg-emerald-400' : 'bg-amber-400'}`}
-                      />
-                      <span className="truncate text-[12px]">{item.label}</span>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <span className={`text-[10px] ${on ? 'text-emerald-300' : 'text-amber-300'}`}>
-                        {stateLabel}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => openPermissionSettings(item.key)}
-                        title={`Open ${item.label} in System Settings`}
-                        aria-label={`Open ${item.label} in System Settings`}
-                        className="rounded-full border border-white/15 bg-white/10 px-2.5 py-[3px] text-[10px] font-medium text-white/80 transition-colors hover:bg-white/20 hover:text-white cursor-pointer"
-                      >
-                        Open
-                      </button>
-                    </div>
+            {/* Permissions — opt-in only. Opens when the user presses the
+                Permissions button and asks macOS to prompt for what is missing. */}
+            {permissionsOpen && (
+              <div className="mx-4 mb-2 w-[calc(100%-2rem)] rounded-2xl border border-white/12 bg-black/30 px-3 py-2.5 text-white/80">
+                <div className="mb-1 flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+                  <div className="flex items-center gap-1.5 text-[12px] font-medium text-white/90">
+                    <ShieldCheck size={13} className="text-amber-400" />
+                    <span>Permissions</span>
                   </div>
-                );
-              })}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={askForPermissions}
+                      className="rounded-full border border-amber-300/40 bg-amber-400/15 px-2.5 py-[3px] text-[10px] font-medium text-amber-200 transition-colors hover:bg-amber-400/25 hover:text-white cursor-pointer"
+                    >
+                      Request
+                    </button>
+                    <button
+                      type="button"
+                      onClick={requestPermissions}
+                      className="text-[10px] text-white/45 transition-colors hover:text-white cursor-pointer"
+                    >
+                      Refresh
+                    </button>
+                  </div>
+                </div>
 
-              <p className="mt-1.5 text-[10px] leading-snug text-white/40">
-                Open shows this permission in System Settings. Switch AKRA on there.
-              </p>
-            </div>
+                {(permissions && permissions.length > 0 ? permissions : PERMISSIONS_FALLBACK).map((item) => {
+                  const on = item.status === 'granted';
+                  const stateLabel = on ? 'On' : item.status === 'unknown' ? 'Check' : 'Needed';
+                  return (
+                    <div key={item.key} className="flex items-center justify-between gap-2 py-1">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <span
+                          className={`size-1.5 shrink-0 rounded-full ${on ? 'bg-emerald-400' : 'bg-amber-400'}`}
+                        />
+                        <span className="truncate text-[12px]">{item.label}</span>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className={`text-[10px] ${on ? 'text-emerald-300' : 'text-amber-300'}`}>
+                          {stateLabel}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => openPermissionSettings(item.key)}
+                          title={`Open ${item.label} in System Settings`}
+                          aria-label={`Open ${item.label} in System Settings`}
+                          className="rounded-full border border-white/15 bg-white/10 px-2.5 py-[3px] text-[10px] font-medium text-white/80 transition-colors hover:bg-white/20 hover:text-white cursor-pointer"
+                        >
+                          Open
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                <p className="mt-1.5 text-[10px] leading-snug text-white/40">
+                  Request asks macOS for Microphone, Camera, Screen Recording and Accessibility. Open shows any switch in System Settings.
+                </p>
+              </div>
+            )}
 
             {/* Board controls (palette, view/move lock, map, account, update)
                 are mounted here by bridge.js so the whole drawer is one glass
@@ -806,6 +840,31 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
 
             {/* Action Buttons — no separators */}
             <div className="flex items-center justify-end gap-2 w-full px-4 pt-1 pb-3 flex-wrap">
+              {/* Permissions — opt-in; only asks macOS when clicked. */}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (permissionsOpen) {
+                    setPermissionsOpen(false);
+                    if (soundOn) playSound('select');
+                  } else {
+                    askForPermissions();
+                  }
+                }}
+                aria-expanded={permissionsOpen}
+                aria-label={permissionsOpen ? 'Close permissions' : 'Request permissions'}
+                title="Permissions"
+                className={`flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition-colors cursor-pointer ${
+                  permissionsOpen
+                    ? 'border-white/20 bg-white/20 text-white'
+                    : 'border-white/15 bg-white/10 text-white/80 hover:bg-white/15 hover:text-white'
+                }`}
+              >
+                <ShieldCheck size={13} />
+                Permissions
+              </button>
+
               {/* Settings toggle */}
               <button
                 type="button"
