@@ -78,6 +78,7 @@ try {
     appPath: app.getAppPath(),
     isPackaged: app.isPackaged,
     resourcesPath: process.resourcesPath,
+    appDataDir: app.getPath('appData'),
     userDataDir: app.getPath('userData'),
     preferredPort: 31415,
   });

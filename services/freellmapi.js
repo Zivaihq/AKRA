@@ -6,6 +6,7 @@
 // desktop-session endpoint (FREEAPI_DESKTOP=1 is set by the upstream host).
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { pathToFileURL } = require('url');
 
@@ -23,18 +24,55 @@ let state = {
   error: '',
 };
 
+// The standalone FreeLLMAPI desktop app keeps its database and encryption key
+// under <appData>/FreeLLMAPI. When that install exists, AKRA's embedded engine
+// uses the same files in place so every provider key, routing profile, setting
+// and usage history is shared live between both apps (and survives AKRA
+// reinstalls). A fresh AKRA-only directory is used when there is no desktop app.
+function legacyDataDir(options) {
+  if (options.databaseDir) return options.databaseDir;
+  const appData = options.appDataDir || path.join(os.homedir(), 'Library', 'Application Support');
+  const legacy = path.join(appData, 'FreeLLMAPI');
+  return fs.existsSync(path.join(legacy, 'freeapi.db')) ? legacy : '';
+}
+
 function resolvePaths(options) {
   const appPath = options.appPath;
   const isPackaged = Boolean(options.isPackaged);
   const unpackedApp = isPackaged && /app\.asar$/.test(appPath) ? appPath + '.unpacked' : appPath;
+  const ownDataDir = path.join(options.userDataDir, 'freellmapi');
+  const legacy = legacyDataDir(options);
   return {
     serverPath: path.join(unpackedApp, 'vendor', 'freellmapi', 'server.mjs'),
     clientDist: isPackaged
       ? path.join(options.resourcesPath, 'freellmapi-client')
       : path.join(appPath, 'vendor', 'freellmapi', 'client'),
-    dataDir: path.join(options.userDataDir, 'freellmapi'),
+    dataDir: legacy || ownDataDir,
+    ownDataDir,
+    legacy: Boolean(legacy),
     preferredPort: options.preferredPort || DEFAULT_PORT,
   };
+}
+
+// One-time safety copy of the desktop app's database before the embedded
+// (newer) server runs its migrations against the shared files.
+function backupLegacyData() {
+  if (!config || !config.legacy) return;
+  const backupDir = path.join(config.ownDataDir, 'legacy-backup');
+  if (fs.existsSync(path.join(backupDir, 'freeapi.db'))) return;
+  try {
+    fs.mkdirSync(backupDir, { recursive: true });
+    for (const name of ['freeapi.db', 'freeapi.db-wal', 'freeapi.db-shm', '.encryption-key']) {
+      const from = path.join(config.dataDir, name);
+      if (!fs.existsSync(from)) continue;
+      const to = path.join(backupDir, name);
+      fs.copyFileSync(from, to);
+      try { fs.chmodSync(to, 0o600); } catch (_) {}
+    }
+    console.log('[freellmapi] backed up existing FreeLLMAPI data to ' + backupDir);
+  } catch (error) {
+    console.warn('[freellmapi] could not back up existing FreeLLMAPI data: ' + (error && error.message));
+  }
 }
 
 function init(options) {
@@ -49,6 +87,8 @@ function snapshot() {
     port: state.port,
     endpoint: state.endpoint,
     error: state.error,
+    dataDir: config ? config.dataDir : '',
+    syncedWithDesktopApp: Boolean(config && config.legacy),
   };
 }
 
@@ -70,6 +110,8 @@ async function start() {
         throw new Error('Embedded dashboard is missing: ' + config.clientDist);
       }
       fs.mkdirSync(config.dataDir, { recursive: true });
+      fs.mkdirSync(config.ownDataDir, { recursive: true });
+      backupLegacyData();
 
       // The dashboard shows this as the running version; keep it on the
       // vendored upstream version rather than AKRA's own version.
