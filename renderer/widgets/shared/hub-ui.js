@@ -135,23 +135,20 @@
     '  <section id="tab-freellmapi">',
     '    <div class="row" style="justify-content:space-between; margin-bottom:10px">',
     '      <h2>FreeLLMAPI</h2>',
-    '      <span class="badge" id="llmStatus">Checking…</span>',
+    '      <span class="badge" id="llmStatus">Starting…</span>',
     '    </div>',
-    '    <p class="sub">The FreeLLMAPI router dashboard. Start the FreeLLMAPI app on this Mac, then press Connect.</p>',
+    '    <p class="sub">The router is built into AKRA and starts with the app. No separate app or setup is needed.</p>',
     '    <div class="card">',
     '      <div class="row">',
-    '        <input class="grow" id="llmEndpoint" spellcheck="false" autocomplete="off" placeholder="http://127.0.0.1:31415" />',
-    '        <button class="btn primary" id="llmConnect">Connect</button>',
     '        <button class="btn" id="llmReload">Reload</button>',
-    '        <button class="btn" id="llmOpen">Open ↗</button>',
     '      </div>',
     '    </div>',
     '    <div class="llm-stage">',
     '      <iframe id="llmFrame" title="FreeLLMAPI dashboard" hidden></iframe>',
     '      <div class="empty" id="llmEmpty">',
-    '        <b>FreeLLMAPI is not running</b>',
-    '        <p>Start the FreeLLMAPI app on this Mac, then press Connect.</p>',
-    '        <p>Desktop app: 127.0.0.1:31415 · Server install: 127.0.0.1:3001</p>',
+    '        <b id="llmEmptyTitle">Starting FreeLLMAPI…</b>',
+    '        <p id="llmEmptyText">The embedded router starts with AKRA.</p>',
+    '        <button class="btn" id="llmRetry">Retry</button>',
     '      </div>',
     '    </div>',
     '  </section>',
@@ -868,28 +865,9 @@
     });
 
     // ---- FreeLLMAPI dashboard ----
-    const LLM_KEY = 'akra:freellmapi:v1';
-    const LLM_DEFAULT = 'http://127.0.0.1:31415';
-    let llmEndpoint = LLM_DEFAULT;
-
-    function llmNormalize(value) {
-      let raw = String(value || '').trim();
-      if (!raw) return '';
-      if (!/^https?:\/\//i.test(raw)) raw = 'http://' + raw.replace(/^\/+/, '');
-      try {
-        const url = new URL(raw);
-        if (url.protocol !== 'http:' && url.protocol !== 'https:') return '';
-        return url.origin;
-      } catch (_) {
-        return '';
-      }
-    }
-
-    function llmPaint() {
-      $('llmEndpoint').value = llmEndpoint;
-      try { localStorage.setItem(LLM_KEY, JSON.stringify({ endpoint: llmEndpoint })); } catch (_) {}
-    }
-
+    // The engine is embedded in AKRA and starts with the app. The widget asks
+    // the board (over the postMessage bridge) for its real endpoint and loads
+    // the dashboard; there is no separate app to open or endpoint to type.
     function llmStatus(kind, text) {
       const node = $('llmStatus');
       node.textContent = text;
@@ -901,57 +879,45 @@
       $('llmEmpty').hidden = on;
     }
 
-    function connectLlm() {
-      const base = llmEndpoint;
+    function llmSetEmpty(title, text) {
+      $('llmEmptyTitle').textContent = title;
+      $('llmEmptyText').textContent = text;
+    }
+
+    async function connectLlm(restart) {
       const frame = $('llmFrame');
-      llmStatus('', 'Checking…');
-      let settled = false;
-      const done = (ok) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        if (ok) {
-          llmStatus('on', 'Connected');
-          llmShowFrame(true);
-          if (frame.getAttribute('src') !== base + '/') frame.src = base + '/';
-        } else {
-          llmStatus('off', 'Not running');
-          llmShowFrame(false);
-          frame.removeAttribute('src');
-        }
-      };
-      const timer = setTimeout(() => done(false), 4000);
-      // no-cors: any HTTP answer means the server is up, and it needs no CORS
-      // headers from the FreeLLMAPI server.
-      fetch(base + '/api/auth/status', { mode: 'no-cors', cache: 'no-store' })
-        .then(() => done(true))
-        .catch(() => done(false));
+      llmStatus('', restart ? 'Restarting…' : 'Starting…');
+      llmShowFrame(false);
+      llmSetEmpty(restart ? 'Restarting FreeLLMAPI…' : 'Starting FreeLLMAPI…', 'The embedded router starts with AKRA.');
+      let result = null;
+      try {
+        result = await api(restart ? 'freellmapi:restart' : 'freellmapi:status');
+      } catch (error) {
+        result = { running: false, error: String((error && error.message) || error || 'Could not reach the embedded engine') };
+      }
+      if (result && result.running && result.endpoint) {
+        llmStatus('on', 'Running');
+        llmShowFrame(true);
+        if (frame.getAttribute('src') !== result.endpoint + '/') frame.src = result.endpoint + '/';
+      } else {
+        llmStatus('off', 'Unavailable');
+        llmShowFrame(false);
+        frame.removeAttribute('src');
+        llmSetEmpty('FreeLLMAPI could not start', (result && result.error) || 'The embedded engine did not respond.');
+      }
     }
 
     function loadLlm() {
-      try {
-        const data = JSON.parse(localStorage.getItem(LLM_KEY) || '{}') || {};
-        const saved = llmNormalize(data.endpoint);
-        if (saved) llmEndpoint = saved;
-      } catch (_) {}
-      llmPaint();
-      connectLlm();
+      connectLlm(false);
     }
 
-    $('llmConnect').addEventListener('click', () => {
-      const next = llmNormalize($('llmEndpoint').value);
-      if (!next) { $('llmEndpoint').focus(); return; }
-      llmEndpoint = next;
-      llmPaint();
-      $('llmFrame').removeAttribute('src');
-      connectLlm();
-    });
     $('llmReload').addEventListener('click', () => {
       $('llmFrame').removeAttribute('src');
-      connectLlm();
+      connectLlm(false);
     });
-    $('llmOpen').addEventListener('click', () => {
-      api('orbit:open-external', llmEndpoint + '/').catch(() => {});
+    $('llmRetry').addEventListener('click', () => {
+      $('llmFrame').removeAttribute('src');
+      connectLlm(true);
     });
 
     const loaders = {

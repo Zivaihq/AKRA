@@ -14,6 +14,9 @@ export const WIDGET_CHANNELS = Object.freeze([
   'ai:configure',
   'ai:chat',
   'ai:test',
+  // Embedded FreeLLMAPI engine status / retry
+  'freellmapi:status',
+  'freellmapi:restart',
   // Unified feed
   'feed:list',
   'feed:add',

@@ -40,6 +40,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@supabase/supabase-js": "^2.120.0",
+    "better-sqlite3": "^13.2.0",
     "electron-updater": "^6.8.11",
     "express": "^4.21.2",
     "imapflow": "^2.12.2",
@@ -114,10 +115,21 @@
       "registry/**",
       "renderer/**",
       "assets/**",
+      "vendor/freellmapi/server.mjs",
+      "vendor/freellmapi/LICENSE",
+      "vendor/freellmapi/README.md",
       "node_modules/**"
     ],
     "extraResources": [
-      "resources/typing-bar/**"
+      "resources/typing-bar/**",
+      {
+        "from": "vendor/freellmapi/client",
+        "to": "freellmapi-client"
+      }
+    ],
+    "asarUnpack": [
+      "vendor/freellmapi/**",
+      "node_modules/better-sqlite3/**"
     ]
   }
 }

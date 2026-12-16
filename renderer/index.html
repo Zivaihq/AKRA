@@ -208,17 +208,15 @@
       </div>
       <div class="rk-pane rk-llm" id="rakazoPaneLlm" hidden>
         <div class="rk-llm-bar">
-          <input id="rkLlmEndpoint" spellcheck="false" autocomplete="off" placeholder="http://127.0.0.1:31415" data-no-drag />
-          <button type="button" class="rk-btn" id="rkLlmConnect" data-no-drag>Connect</button>
+          <span class="rk-llm-status" id="rkLlmStatus">Starting…</span>
           <button type="button" class="rk-btn" id="rkLlmReload" data-no-drag>Reload</button>
-          <span class="rk-llm-status" id="rkLlmStatus">Checking…</span>
         </div>
         <div class="rk-llm-stage">
           <iframe id="rkLlmFrame" title="FreeLLMAPI dashboard" hidden></iframe>
           <div class="rk-llm-empty" id="rkLlmEmpty">
-            <b>FreeLLMAPI is not running</b>
-            <span>Start the FreeLLMAPI app on this Mac, then press Connect.</span>
-            <span class="rk-llm-tiny">Desktop app: 127.0.0.1:31415 · Server install: 127.0.0.1:3001</span>
+            <b id="rkLlmEmptyTitle">Starting FreeLLMAPI…</b>
+            <span id="rkLlmEmptyText">The embedded router starts with AKRA.</span>
+            <button type="button" class="rk-btn" id="rkLlmRetry" data-no-drag>Retry</button>
           </div>
         </div>
       </div>

@@ -3300,31 +3300,11 @@
     agent: document.getElementById('rakazoPaneAgent'),
     freellmapi: document.getElementById('rakazoPaneLlm'),
   };
-  const RK_LLM_KEY = 'akra:freellmapi:v1';
-  const RK_LLM_DEFAULT = 'http://127.0.0.1:31415';
   const rkLlmFrame = document.getElementById('rkLlmFrame');
   const rkLlmEmpty = document.getElementById('rkLlmEmpty');
-  const rkLlmInput = document.getElementById('rkLlmEndpoint');
+  const rkLlmEmptyTitle = document.getElementById('rkLlmEmptyTitle');
+  const rkLlmEmptyText = document.getElementById('rkLlmEmptyText');
   const rkLlmStatusEl = document.getElementById('rkLlmStatus');
-  let rkLlmUrl = RK_LLM_DEFAULT;
-
-  function rkLlmNormalize(value) {
-    let raw = String(value || '').trim();
-    if (!raw) return '';
-    if (!/^https?:\/\//i.test(raw)) raw = 'http://' + raw.replace(/^\/+/, '');
-    try {
-      const url = new URL(raw);
-      if (url.protocol !== 'http:' && url.protocol !== 'https:') return '';
-      return url.origin;
-    } catch (_) {
-      return '';
-    }
-  }
-
-  function rkLlmPaint() {
-    if (rkLlmInput) rkLlmInput.value = rkLlmUrl;
-    try { localStorage.setItem(RK_LLM_KEY, JSON.stringify({ endpoint: rkLlmUrl })); } catch (_) {}
-  }
 
   function rkLlmState(kind, text) {
     if (!rkLlmStatusEl) return;
@@ -3337,44 +3317,44 @@
     if (rkLlmEmpty) rkLlmEmpty.hidden = on;
   }
 
-  function rkLlmConnect() {
+  function rkLlmSetEmpty(title, text) {
+    if (rkLlmEmptyTitle) rkLlmEmptyTitle.textContent = title;
+    if (rkLlmEmptyText) rkLlmEmptyText.textContent = text;
+  }
+
+  // The router is embedded in AKRA and starts with the app; the board asks the
+  // main process for its actual endpoint and loads the dashboard from there.
+  // No separate app, no manual endpoint, no Connect step.
+  async function rkLlmConnect(restart) {
     if (!rkLlmFrame) return;
-    const base = rkLlmUrl;
-    rkLlmState('', 'Checking…');
-    let settled = false;
-    const done = (ok) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      if (ok) {
-        rkLlmState('on', 'Connected');
-        rkLlmShow(true);
-        if (rkLlmFrame.getAttribute('src') !== base + '/') rkLlmFrame.src = base + '/';
-      } else {
-        rkLlmState('off', 'Not running');
-        rkLlmShow(false);
-        rkLlmFrame.removeAttribute('src');
-      }
-    };
-    const timer = setTimeout(() => done(false), 4000);
-    // no-cors: any HTTP answer means the server is up, and it needs no CORS
-    // headers from the FreeLLMAPI server.
-    fetch(base + '/api/auth/status', { mode: 'no-cors', cache: 'no-store' })
-      .then(() => done(true))
-      .catch(() => done(false));
+    rkLlmState('', restart ? 'Restarting…' : 'Starting…');
+    rkLlmShow(false);
+    rkLlmSetEmpty(restart ? 'Restarting FreeLLMAPI…' : 'Starting FreeLLMAPI…', 'The embedded router starts with AKRA.');
+    let result = null;
+    try {
+      const invoke = window.electronAPI && window.electronAPI.invoke;
+      if (!invoke) throw new Error('The embedded engine is only available inside AKRA.');
+      result = await invoke(restart ? 'freellmapi:restart' : 'freellmapi:status');
+    } catch (error) {
+      result = { running: false, error: String((error && error.message) || error || 'Could not reach the embedded engine') };
+    }
+    if (result && result.running && result.endpoint) {
+      rkLlmState('on', 'Running');
+      rkLlmShow(true);
+      if (rkLlmFrame.getAttribute('src') !== result.endpoint + '/') rkLlmFrame.src = result.endpoint + '/';
+    } else {
+      rkLlmState('off', 'Unavailable');
+      rkLlmShow(false);
+      rkLlmFrame.removeAttribute('src');
+      rkLlmSetEmpty('FreeLLMAPI could not start', (result && result.error) || 'The embedded engine did not respond.');
+    }
   }
 
   let rkLlmLoaded = false;
   function rkLlmLoad() {
     if (rkLlmLoaded) return;
     rkLlmLoaded = true;
-    try {
-      const data = JSON.parse(localStorage.getItem(RK_LLM_KEY) || '{}') || {};
-      const saved = rkLlmNormalize(data.endpoint);
-      if (saved) rkLlmUrl = saved;
-    } catch (_) {}
-    rkLlmPaint();
-    rkLlmConnect();
+    rkLlmConnect(false);
   }
 
   function rkShow(tab) {
@@ -3389,22 +3369,18 @@
       if (btn) rkShow(btn.dataset.rkTab);
     });
   }
-  const rkLlmConnectBtn = document.getElementById('rkLlmConnect');
-  if (rkLlmConnectBtn) {
-    rkLlmConnectBtn.addEventListener('click', () => {
-      const next = rkLlmNormalize(rkLlmInput.value);
-      if (!next) { rkLlmInput.focus(); return; }
-      rkLlmUrl = next;
-      rkLlmPaint();
-      rkLlmFrame.removeAttribute('src');
-      rkLlmConnect();
-    });
-  }
   const rkLlmReloadBtn = document.getElementById('rkLlmReload');
   if (rkLlmReloadBtn) {
     rkLlmReloadBtn.addEventListener('click', () => {
       rkLlmFrame.removeAttribute('src');
-      rkLlmConnect();
+      rkLlmConnect(false);
+    });
+  }
+  const rkLlmRetryBtn = document.getElementById('rkLlmRetry');
+  if (rkLlmRetryBtn) {
+    rkLlmRetryBtn.addEventListener('click', () => {
+      rkLlmFrame.removeAttribute('src');
+      rkLlmConnect(true);
     });
   }
 

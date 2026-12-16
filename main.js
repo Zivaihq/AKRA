@@ -72,6 +72,19 @@ try {
 
 loadEnvFile();
 
+const freeLlmApi = require('./services/freellmapi');
+try {
+  freeLlmApi.init({
+    appPath: app.getAppPath(),
+    isPackaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    userDataDir: app.getPath('userData'),
+    preferredPort: 31415,
+  });
+} catch (error) {
+  console.warn('FreeLLMAPI init failed:', error.message);
+}
+
 const { supabaseService, syncEngine } = require('./services/supabase');
 const { vaultService } = require('./services/vault');
 const { processManager } = require('./services/process-manager');
@@ -1264,6 +1277,12 @@ ipcMain.handle('permissions:request', async () => {
   try { await requestSystemPermissions(); } catch (error) { console.warn('Permission request failed:', error.message); }
   return { ok: true, items: systemPermissionItems() };
 });
+
+// Embedded FreeLLMAPI engine: status waits for an in-flight launch, restart
+// retries a failed boot. Both return the same { running, starting, port,
+// endpoint, error } shape to the board and the ARGON widget.
+ipcMain.handle('freellmapi:status', async () => freeLlmApi.status());
+ipcMain.handle('freellmapi:restart', async () => freeLlmApi.restart());
 
 ipcMain.handle('permissions:open-settings', async (_event, key) => {
   const pane = SYSTEM_PERMISSION_PANES[String(key || '')];
@@ -3408,6 +3427,15 @@ ipcMain.handle('safe-storage:decrypt', async (_event, encoded) => {
 // ============================================================
 // Per-widget network permissions (mirrors each manifest's `permissions`).
 // Widgets run same-origin; only explicitly declared hosts are reachable.
+function freeLlmApiOrigins() {
+  const origins = [];
+  for (let port = 31415; port < 31465; port += 1) {
+    origins.push('http://127.0.0.1:' + port, 'http://localhost:' + port);
+  }
+  origins.push('http://127.0.0.1:3001', 'http://localhost:3001');
+  return origins;
+}
+
 const WIDGET_NETWORK = {
   'live-data': ['https://finnhub.io', 'https://api.coingecko.com', 'https://api.open-meteo.com', 'https://news.google.com'],
   'chat-embed': ['https://slack.com', 'https://*.slack.com', 'https://discord.com', 'https://*.discord.com'],
@@ -3416,15 +3444,17 @@ const WIDGET_NETWORK = {
   'calendar-tasks': ['https://calendar.google.com', 'https://oauth2.googleapis.com'],
   'web-clipper': ['https:'],
   'media-player': [],
-  // ARGON embeds the FreeLLMAPI dashboard in its own sidebar section.
-  'argon': ['http://127.0.0.1:31415', 'http://localhost:31415', 'http://127.0.0.1:3001', 'http://localhost:3001'],
+  // ARGON embeds the FreeLLMAPI dashboard in its own sidebar section. The
+  // embedded engine binds 31415, scanning the next 49 ports if it is busy.
+  'argon': freeLlmApiOrigins(),
   'access-control': ['https://js.whop.com', 'https://whop.com', 'https://*.whop.com'],
 };
 
-// FreeLLMAPI (desktop app on 31415, server install on 3001) sends
-// X-Frame-Options: SAMEORIGIN, so the board cannot show its dashboard in a
-// card. Drop only that refusal for the local router; nothing else changes.
-const FREELLMAPI_FRAME_PORT = /^http:\/\/(127\.0\.0\.1|localhost):(31415|3001)\//i;
+// FreeLLMAPI sends X-Frame-Options: SAMEORIGIN, so the board cannot show its
+// dashboard in a card. Drop only that refusal for the local router; nothing
+// else changes. The embedded engine takes 31415, or the next free port up to
+// 31464; 3001 stays allowed for an existing standalone server install.
+const FREELLMAPI_FRAME_PORT = /^http:\/\/(127\.0\.0\.1|localhost):(3141[5-9]|314[2-5][0-9]|3001)\//i;
 
 function allowFreeLlmApiEmbed(headers) {
   for (const key of Object.keys(headers)) {
@@ -3620,6 +3650,13 @@ app.whenReady().then(async () => {
     console.warn('MCP HTTP server not started:', error.message);
   }
 
+  // Embedded FreeLLMAPI engine: starts hidden on loopback, in-process. The
+  // ARGON sidebar and widget ask for its status over IPC, which waits for
+  // this in-flight start. Never block the rest of launch on it.
+  freeLlmApi.start().catch((error) => {
+    console.warn('FreeLLMAPI not started:', error.message);
+  });
+
   // Permissions are opt-in: the drawer's Permissions button asks for them
   // through the permissions:request IPC, so launch never shows a prompt.
 
@@ -3676,6 +3713,7 @@ app.on('before-quit', () => {
 
 app.on('will-quit', () => {
   try { stopRakazo(); } catch (_) {}
+  try { freeLlmApi.stop(); } catch (_) {}
   try { notchProviders.stop(); } catch (_) {}
   clearTimeout(notchHideTimer);
   if (notchSettingsWindow && !notchSettingsWindow.isDestroyed()) {

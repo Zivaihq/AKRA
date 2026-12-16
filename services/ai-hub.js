@@ -13,11 +13,11 @@ const PROVIDER_DEFS = {
     id: 'freellmapi',
     label: 'FreeLLM API',
     kind: 'openai',
-    baseUrl: 'http://127.0.0.1:3001/v1',
+    baseUrl: 'http://127.0.0.1:31415/v1',
     defaultModel: 'gpt-4o-mini',
     requiresKey: false,
     local: true,
-    hint: 'The local FreeLLMAPI proxy. Start it, then chat through one key for every provider.',
+    hint: 'The FreeLLMAPI router built into AKRA: one key for every provider.',
   },
   openmaus: {
     id: 'openmaus',
@@ -145,6 +145,15 @@ function extractText(provider, payload) {
   return '';
 }
 
+function defaultBaseUrl(id, def) {
+  if (id !== 'freellmapi') return def.baseUrl;
+  try {
+    const embedded = require('./freellmapi').snapshot();
+    if (embedded && embedded.running && embedded.endpoint) return embedded.endpoint + '/v1';
+  } catch (_) {}
+  return def.baseUrl;
+}
+
 function createAiHub({ vault, fetchImpl = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
   async function storedConfig() {
     if (!vault) return {};
@@ -174,7 +183,7 @@ function createAiHub({ vault, fetchImpl = globalThis.fetch, timeoutMs = DEFAULT_
     if (!def) throw new Error('Unknown provider: ' + id);
     const config = await storedConfig();
     const override = (config && config[id]) || {};
-    const baseUrl = normalizeBaseUrl(override.baseUrl || def.baseUrl);
+    const baseUrl = normalizeBaseUrl(override.baseUrl || defaultBaseUrl(id, def));
     if (!baseUrl) throw new Error(def.label + ' needs a base URL');
     return {
       ...def,
@@ -197,10 +206,10 @@ function createAiHub({ vault, fetchImpl = globalThis.fetch, timeoutMs = DEFAULT_
         local: !!def.local,
         requiresKey: !!def.requiresKey,
         hint: def.hint || '',
-        baseUrl: override.baseUrl || def.baseUrl,
+        baseUrl: override.baseUrl || defaultBaseUrl(def.id, def),
         model: override.model || def.defaultModel,
         hasKey: !!key,
-        configured: !!normalizeBaseUrlSafe(override.baseUrl || def.baseUrl),
+        configured: !!normalizeBaseUrlSafe(override.baseUrl || defaultBaseUrl(def.id, def)),
       });
     }
     return list;
