@@ -634,11 +634,11 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
                 duration: 0.22,
               },
             }}
-            className={`w-fit max-w-full self-center overflow-hidden origin-bottom ${maxDrawerHeight > 0 ? 'overflow-y-auto' : ''}`}
+            className={`w-full overflow-hidden origin-bottom ${maxDrawerHeight > 0 ? 'overflow-y-auto' : ''}`}
             style={maxDrawerHeight > 0 ? { maxHeight: maxDrawerHeight + 'px' } : undefined}
           >
             <div
-              className="w-fit max-w-full flex flex-col items-center justify-center text-white/90 rounded-t-[24px] rounded-b-[18px] spotlight-drawer-glass border border-white/15 shadow-none text-[11px]"
+              className="w-full flex flex-col items-center justify-center text-white/90 rounded-t-[24px] rounded-b-[18px] spotlight-drawer-glass border border-white/15 shadow-none text-[11px]"
               style={{
                 transform: 'translateZ(0)',
                 WebkitMaskImage: '-webkit-radial-gradient(white, black)',

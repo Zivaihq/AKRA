@@ -118,6 +118,7 @@
     screen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
     eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>',
     phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>',
   };
 
   const DRAWER_CSS = `
@@ -1712,6 +1713,7 @@
               </button>
               <div class="orbit-devices-menu" id="orbitDevicesMenu" hidden role="menu">
                 <button type="button" role="menuitem" data-o="virtual-devices" title="Open Virtual devices simulators">${ICONS.screen}<span>Virtual devices</span></button>
+                <button type="button" role="menuitem" data-o="remove-virtual-devices" title="Remove the Virtual devices simulator widget from the board">${ICONS.trash}<span>Remove Virtual devices</span></button>
                 <button type="button" role="menuitem" data-o="live-screen" title="Start the live screen and grant screen access">${ICONS.eye}<span>Live screen</span></button>
                 <button type="button" role="menuitem" data-sim="duorex" title="Start the iPhone Duo simulator">${ICONS.phone}<span>iPhone Duo</span></button>
                 <button type="button" role="menuitem" data-sim="terminal-phone" title="Start the iPhone simulator">${ICONS.phone}<span>iPhone</span></button>

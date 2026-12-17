@@ -3863,7 +3863,8 @@
         ? '<select data-n-device aria-label="Virtual device"><option value="">Loading…</option></select>' +
           '<button type="button" data-n-start class="n-dark">Start</button>' +
           '<button type="button" data-n-stop>Stop</button>' +
-          '<button type="button" data-n-refresh aria-label="Refresh">↻</button>'
+          '<button type="button" data-n-refresh aria-label="Refresh">↻</button>' +
+          '<button type="button" data-n-remove title="Remove widget" aria-label="Remove Virtual devices simulator widget">✕</button>'
         : kind === 'openmausbot'
           ? '<span class="n-dot" data-n-dot></span>' +
             '<span class="n-status" data-n-status>Idle</span>' +
@@ -4714,6 +4715,12 @@
       const setupButton = target.closest('[data-n-setup]');
       if (setupButton) {
         runSetup(setupButton.getAttribute('data-n-setup') || undefined);
+        return;
+      }
+      if (target.closest('[data-n-remove]')) {
+        const removeDevice = widget.native.device;
+        if (removeDevice) nativeInvoke('os:lifecycle', { device: removeDevice, action: 'stop' }).catch(() => {});
+        deleteWidget(id);
         return;
       }
       const device = widget.native.device;
@@ -6302,6 +6309,12 @@
     else if (action === 'move-lock') click('layoutBtn');
     else if (action === 'new-widget') openWidgetStudio();
     else if (action === 'virtual-devices') focusVirtualDevices();
+    else if (action === 'remove-virtual-devices') {
+      Object.keys(widgets).forEach((key) => {
+        if (widgets[key] && widgets[key].kind === 'os') deleteWidget(key);
+      });
+      try { tbFrame.contentWindow.postMessage({ type: 'tb-close-drawer' }, '*'); } catch (_) {}
+    }
     else if (action === 'live-screen') startLiveScreenFromBar();
     else if (action === 'switch-account' || action === 'sign-in') {
       if (window.__argonAuth) window.__argonAuth.open();
