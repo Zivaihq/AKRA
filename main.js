@@ -487,6 +487,15 @@ function getLocalIP() {
 function startTypingBarServer() {
   return new Promise((resolve, reject) => {
     const server = express();
+    // Cross-origin isolation for the board, typing bar and widgets. Embedded
+    // apps such as UXDuck need SharedArrayBuffer for their WASM simulator, and
+    // that only works when the host page is cross-origin isolated.
+    server.use((_req, res, next) => {
+      res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+      res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      next();
+    });
     server.use(express.static(typingBarDir, { index: 'index.html', extensions: ['html'] }));
     // The AKRA Hub widget became ARGON and moved into its own folder. Boards
     // saved before the rename still ask for the old path, so send it to ARGON.
@@ -3541,6 +3550,15 @@ function installCspFilter() {
     if (FREELLMAPI_FRAME_PORT.test(details.url)) {
       allowFreeLlmApiEmbed(responseHeaders);
     }
+    // The board runs cross-origin isolated so embedded apps like UXDuck get
+    // SharedArrayBuffer. Under require-corp every external frame and asset must
+    // allow being embedded, so mark remote responses as usable everywhere.
+    if (/^https?:\/\//i.test(details.url)) {
+      for (const key of Object.keys(responseHeaders)) {
+        if (key.toLowerCase() === 'cross-origin-resource-policy') delete responseHeaders[key];
+      }
+      responseHeaders['Cross-Origin-Resource-Policy'] = ['cross-origin'];
+    }
     if (details.url.includes('/renderer/widgets/')) {
       callback({
         responseHeaders: {
@@ -3551,6 +3569,31 @@ function installCspFilter() {
     } else {
       callback({ responseHeaders });
     }
+  });
+}
+
+/* Embedded hardware apps (UXDuck connects to flight controllers over USB
+   serial and USB) need a device picker and a standing permission. Pick the
+   first available device so one click in the widget connects. */
+function installDeviceAccess() {
+  const ses = session.defaultSession;
+  ses.on('select-serial-port', (event, portList, _webContents, callback) => {
+    event.preventDefault();
+    const port = (portList || []).find((entry) => entry && entry.portId);
+    try { callback(port ? port.portId : ''); } catch (_) {}
+  });
+  ses.on('select-usb-device', (event, details, callback) => {
+    event.preventDefault();
+    const device = details && details.deviceList && details.deviceList[0];
+    try { callback(device ? device.deviceId : ''); } catch (_) {}
+  });
+  ses.on('select-hid-device', (event, details, callback) => {
+    event.preventDefault();
+    const device = details && details.deviceList && details.deviceList[0];
+    try { callback(device ? device.deviceId : ''); } catch (_) {}
+  });
+  ses.setDevicePermissionHandler((details) => {
+    return ['serial', 'usb', 'hid'].includes(String(details && details.deviceType || ''));
   });
 }
 
@@ -3631,6 +3674,7 @@ app.whenReady().then(async () => {
   }
 
   installCspFilter();
+  installDeviceAccess();
 
   // Initialize services
   await vaultService.initialize();

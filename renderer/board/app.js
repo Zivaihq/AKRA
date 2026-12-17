@@ -3915,8 +3915,11 @@
       return el;
     }
     const sandbox = (widget.kind === 'url' || widget.kind === 'widget')
-      ? 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals'
-      : 'allow-scripts allow-forms allow-popups allow-modals';
+      ? 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-pointer-lock allow-presentation allow-storage-access-by-user-activation'
+      : 'allow-scripts allow-forms allow-popups allow-modals allow-downloads';
+    // Let embedded apps (UXDuck, video, hardware tools) use fullscreen, sound,
+    // clipboard, gamepad, serial/USB and similar browser features.
+    const allowFeatures = 'fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-read; clipboard-write; gamepad; microphone; camera; serial; usb; hid; midi; xr-spatial-tracking; screen-wake-lock; geolocation; accelerometer; gyroscope; magnetometer';
     el.innerHTML =
       '<div class="app-body">' +
         // Skeleton shimmer loading state
@@ -3939,7 +3942,7 @@
           '<div class="error-message" data-error-message></div>' +
           '<button type="button" class="app-retry" data-w-retry>Retry</button>' +
         '</div>' +
-        '<iframe data-w-frame sandbox="' + sandbox + '" title="' + escapeHtml(widget.name || 'Widget') + '"></iframe>' +
+        '<iframe data-w-frame sandbox="' + sandbox + '" allow="' + allowFeatures + '" allowfullscreen title="' + escapeHtml(widget.name || 'Widget') + '"></iframe>' +
       '</div>' +
       '<div class="app-grab" aria-hidden="true">' +
         '<i class="gt" data-drag></i><i class="gb" data-drag></i><i class="gl" data-drag></i><i class="gr" data-drag></i>' +

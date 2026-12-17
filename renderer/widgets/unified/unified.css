@@ -238,6 +238,46 @@ main { flex: 1; min-height: 0; padding: 10px; display: flex; }
 .feed-add input { flex: 1; border: 1px solid var(--line); border-radius: 10px; padding: 5px 9px; outline: none; font-size: 12px; }
 .feed-add input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12); }
 
+/* ---- setup guide ---- */
+#setup { padding: 16px 18px 24px; display: flex; flex-direction: column; gap: 12px; }
+.guide-head h2 { margin: 0 0 4px; font-size: 15px; letter-spacing: -0.01em; }
+.guide-head .hint { margin: 0; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+.guide-step {
+  border: 1px solid var(--line); border-radius: 16px; padding: 12px;
+  background: #fff; display: flex; flex-direction: column; gap: 8px;
+}
+.guide-step.done { border-color: rgba(22, 163, 74, 0.35); background: #f0fdf4; }
+.step-head { display: flex; gap: 10px; align-items: flex-start; }
+.step-head strong { font-size: 13px; }
+.step-head .hint { margin: 2px 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+.guide-num {
+  width: 24px; height: 24px; flex: 0 0 24px; border-radius: 999px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--accent); color: #fff; font-size: 12px; font-weight: 700;
+}
+.guide-step.done .guide-num { background: #16a34a; }
+.guide-form { display: flex; flex-direction: column; gap: 2px; }
+.guide-form .hint { margin: 0 0 6px; font-size: 11px; color: var(--muted); line-height: 1.45; }
+.mail-fields { display: grid; grid-template-columns: 1fr 92px; gap: 0 8px; }
+.link-btn { align-self: flex-start; color: var(--accent); border-color: var(--line); }
+.link-btn:hover { background: var(--accent-soft); }
+.guide-link-row { display: flex; }
+.preset-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.preset {
+  border: 1px solid var(--line); background: #fff; border-radius: 999px;
+  padding: 4px 10px; font-size: 11.5px; color: #3f3f46;
+}
+.preset:hover { border-color: var(--accent); color: var(--accent); }
+.preset.on { border-color: rgba(22, 163, 74, 0.4); color: #15803d; background: #f0fdf4; cursor: default; }
+.guide-inline { display: flex; gap: 6px; }
+.guide-inline input {
+  flex: 1; border: 1px solid var(--line); border-radius: 10px; padding: 6px 9px;
+  outline: none; font-size: 12px;
+}
+.guide-inline input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12); }
+.guide-step > .hint { margin: 0; font-size: 11px; color: var(--muted); }
+.guide-foot { display: flex; justify-content: flex-end; }
+
 @media (max-width: 620px) {
   .pane.list-pane { flex-basis: 210px; }
   .search { width: 100px; }

@@ -28,6 +28,71 @@
 
   const $ = (id) => document.getElementById(id);
 
+  // Mail server settings and where to get the app password for each provider.
+  const MAIL_PRESETS = {
+    gmail: {
+      label: 'Gmail / Google Workspace',
+      host: 'imap.gmail.com', port: 993, secure: true,
+      smtpHost: 'smtp.gmail.com', smtpPort: 465, smtpSecure: true,
+      helpUrl: 'https://myaccount.google.com/apppasswords',
+      helpText: 'Turn on 2-Step Verification, then create an App password. Use the 16-letter app password here.',
+    },
+    icloud: {
+      label: 'iCloud Mail',
+      host: 'imap.mail.me.com', port: 993, secure: true,
+      smtpHost: 'smtp.mail.me.com', smtpPort: 587, smtpSecure: false,
+      helpUrl: 'https://account.apple.com/account/manage',
+      helpText: 'Create an app-specific password in Apple Account → Sign-In & Security → App-Specific Passwords.',
+    },
+    outlook: {
+      label: 'Outlook / Microsoft 365',
+      host: 'outlook.office365.com', port: 993, secure: true,
+      smtpHost: 'smtp.office365.com', smtpPort: 587, smtpSecure: false,
+      helpUrl: 'https://account.live.com/proofs/AppPassword',
+      helpText: 'Microsoft 365 needs OAuth. Outlook.com accounts can use an app password.',
+    },
+    yahoo: {
+      label: 'Yahoo Mail',
+      host: 'imap.mail.yahoo.com', port: 993, secure: true,
+      smtpHost: 'smtp.mail.yahoo.com', smtpPort: 465, smtpSecure: true,
+      helpUrl: 'https://login.yahoo.com/account/security',
+      helpText: 'Generate an app password in Yahoo Account Security.',
+    },
+    custom: {
+      label: 'Other (IMAP / SMTP)',
+      host: '', port: 993, secure: true,
+      smtpHost: '', smtpPort: 465, smtpSecure: true,
+      helpUrl: '',
+      helpText: 'Ask your mail host for its IMAP and SMTP server names.',
+    },
+  };
+
+  // Help pages for the keys each social platform needs.
+  const SOCIAL_HELP = {
+    bluesky: { url: 'https://bsky.app/settings/app-passwords', text: 'Create a Bluesky app password' },
+    facebook: { url: 'https://developers.facebook.com/docs/pages-api/getting-started', text: 'Get a Facebook Page access token' },
+    instagram: { url: 'https://developers.facebook.com/docs/instagram-api/getting-started', text: 'Get an Instagram access token' },
+    threads: { url: 'https://developers.facebook.com/docs/threads/get-started', text: 'Get a Threads access token' },
+    linkedin: { url: 'https://learn.microsoft.com/en-us/linkedin/marketing/', text: 'Get a LinkedIn access token' },
+    youtube: { url: 'https://developers.google.com/youtube/v3/getting-started', text: 'Get a YouTube API key' },
+  };
+
+  // Ready-to-add feeds so a new user can test the Feed tab in one click.
+  const FEED_PRESETS = [
+    { title: 'Hacker News', url: 'https://hnrss.org/frontpage' },
+    { title: 'TechCrunch', url: 'https://techcrunch.com/feed/' },
+    { title: 'The Verge', url: 'https://www.theverge.com/rss/index.xml' },
+    { title: 'BBC World', url: 'https://feeds.bbci.co.uk/news/world/rss.xml' },
+    { title: 'Ars Technica', url: 'https://feeds.arstechnica.com/arstechnica/index' },
+    { title: 'The Guardian', url: 'https://www.theguardian.com/world/rss' },
+    { title: 'NASA', url: 'https://www.nasa.gov/feed/' },
+  ];
+
+  function openLink(url) {
+    if (!url) return;
+    api('orbit:open-external', url).catch(() => {});
+  }
+
   function el(tag, props, children) {
     const node = document.createElement(tag);
     if (props) {
@@ -211,10 +276,16 @@
     $('unreadCount').textContent = unread ? String(unread) : '';
     if (!state.messages.length) {
       const hasAccounts = state.accounts.length || state.social.length;
+      const guideBtn = el('button', { class: 'btn primary', text: hasAccounts ? 'Sync now' : 'Open setup guide' });
+      guideBtn.addEventListener('click', () => {
+        if (hasAccounts) syncInbox();
+        else setView('setup');
+      });
       box.append(
         el('div', { class: 'empty' }, [
           el('strong', { text: hasAccounts ? 'No messages here' : 'No inbox yet' }),
-          hasAccounts ? 'Press Sync to fetch mail and social messages.' : 'Add a mail account in the Hub, or a social account here.',
+          hasAccounts ? 'Press Sync to fetch mail and social messages.' : 'Follow the 3 steps in the setup guide. It takes about two minutes.',
+          guideBtn,
         ]),
       );
       return;
@@ -456,6 +527,16 @@
       );
     });
 
+    const help = SOCIAL_HELP[picker.value] || null;
+    const helpBtn = el('button', {
+      class: 'btn link-btn',
+      text: help ? help.text + ' ↗' : 'Platform docs ↗',
+    });
+    helpBtn.addEventListener('click', () => {
+      const current = SOCIAL_HELP[picker.value];
+      if (current) openLink(current.url);
+    });
+
     pane.append(
       el('div', { class: 'scroll add-panel' }, [
         el('h2', { text: 'Connect a social account' }),
@@ -464,6 +545,7 @@
           text: 'The app reads DMs, comments and mentions through the platform’s official API. Keys stay in the vault.',
         }),
         el('label', { class: 'field' }, [el('span', { text: 'Platform' }), picker]),
+        helpBtn,
         el('label', { class: 'field' }, [el('span', { text: 'Label' }), label]),
         handleRow,
         el('label', { class: 'field' }, [targetFieldLabel, target]),
@@ -629,6 +711,238 @@
     await loadFeeds();
   }
 
+  // ---------------- setup guide ----------------
+
+  // Step 1 form: connect a mail account with server settings filled in.
+  function buildMailForm(onDone) {
+    const box = el('div', { class: 'guide-form' });
+    const provider = el('select', { id: 'mailProvider' });
+    Object.keys(MAIL_PRESETS).forEach((key) => {
+      provider.append(el('option', { value: key, text: MAIL_PRESETS[key].label }));
+    });
+    const email = el('input', { id: 'mailEmail', type: 'email', placeholder: 'you@example.com' });
+    const password = el('input', { id: 'mailPassword', type: 'password', placeholder: 'App password' });
+    const host = el('input', { id: 'mailHost', placeholder: 'imap.example.com' });
+    const port = el('input', { id: 'mailPort', type: 'number', placeholder: '993' });
+    const smtpHost = el('input', { id: 'mailSmtpHost', placeholder: 'smtp.example.com' });
+    const smtpPort = el('input', { id: 'mailSmtpPort', type: 'number', placeholder: '465' });
+    const label = el('input', { id: 'mailLabel', placeholder: 'Work (optional)' });
+    const helpText = el('p', { class: 'hint' });
+    const helpBtn = el('button', { class: 'btn link-btn', text: '' });
+    const serverFields = el('div', { class: 'mail-fields' }, [
+      el('label', { class: 'field' }, [el('span', { text: 'IMAP server' }), host]),
+      el('label', { class: 'field' }, [el('span', { text: 'IMAP port' }), port]),
+      el('label', { class: 'field' }, [el('span', { text: 'SMTP server' }), smtpHost]),
+      el('label', { class: 'field' }, [el('span', { text: 'SMTP port' }), smtpPort]),
+    ]);
+
+    function applyPreset() {
+      const preset = MAIL_PRESETS[provider.value] || MAIL_PRESETS.custom;
+      host.value = preset.host;
+      port.value = preset.port;
+      smtpHost.value = preset.smtpHost;
+      smtpPort.value = preset.smtpPort;
+      helpText.textContent = preset.helpText;
+      helpBtn.style.display = preset.helpUrl ? '' : 'none';
+      helpBtn.textContent = 'Open help page ↗';
+      serverFields.style.display = provider.value === 'custom' ? '' : 'none';
+    }
+    provider.addEventListener('change', applyPreset);
+    applyPreset();
+    helpBtn.addEventListener('click', () => {
+      const preset = MAIL_PRESETS[provider.value];
+      if (preset && preset.helpUrl) openLink(preset.helpUrl);
+    });
+
+    const save = el('button', { class: 'btn primary', text: 'Connect mail' });
+    save.addEventListener('click', async () => {
+      const address = email.value.trim();
+      const secret = password.value;
+      if (!address || !address.includes('@')) { setStatus('Enter your email address', true); return; }
+      if (!secret) { setStatus('Enter the app password', true); return; }
+      const preset = MAIL_PRESETS[provider.value] || MAIL_PRESETS.custom;
+      const imapHost = (provider.value === 'custom' ? host.value : preset.host) || preset.host;
+      const smtp = (provider.value === 'custom' ? smtpHost.value : preset.smtpHost) || preset.smtpHost || imapHost;
+      if (!imapHost) { setStatus('Enter the IMAP server', true); return; }
+      save.disabled = true;
+      setStatus('Connecting mail…');
+      let result;
+      try {
+        result = await api('inbox:add-account', {
+          email: address,
+          label: label.value.trim() || address,
+          password: secret,
+          host: imapHost,
+          port: Number(provider.value === 'custom' ? port.value : preset.port) || 993,
+          secure: provider.value === 'custom' ? true : preset.secure,
+          smtpHost: smtp,
+          smtpPort: Number(provider.value === 'custom' ? smtpPort.value : preset.smtpPort) || 465,
+          smtpSecure: provider.value === 'custom' ? true : preset.smtpSecure,
+        });
+      } catch (error) {
+        result = { ok: false, error: error.message };
+      }
+      save.disabled = false;
+      if (!result || !result.ok) {
+        setStatus((result && result.error) || 'Could not add that mail account', true);
+        return;
+      }
+      setStatus('Mail account added. Syncing the inbox…');
+      state.accountFilter = '';
+      if (onDone) onDone();
+    });
+
+    box.append(
+      el('label', { class: 'field' }, [el('span', { text: 'Mail provider' }), provider]),
+      el('label', { class: 'field' }, [el('span', { text: 'Email address' }), email]),
+      el('label', { class: 'field' }, [el('span', { text: 'App password' }), password]),
+      el('label', { class: 'field' }, [el('span', { text: 'Account name' }), label]),
+      helpText,
+      helpBtn,
+      serverFields,
+      el('div', { class: 'row-actions' }, [save]),
+    );
+    return box;
+  }
+
+  async function renderSetup() {
+    const pane = $('setup');
+    pane.textContent = '';
+    const goInbox = () => { setView('inbox'); syncInbox(); };
+    pane.append(
+      el('div', { class: 'guide-head' }, [
+        el('h2', { text: 'Set up Unified in 3 steps' }),
+        el('p', {
+          class: 'hint',
+          text: 'Connect one or more sources. Everything lands in one inbox. Keys stay in the vault on this Mac.',
+        }),
+      ]),
+    );
+
+    // Step 1: mail
+    const mailDone = state.accounts.length > 0;
+    const step1 = el('section', { class: 'guide-step' + (mailDone ? ' done' : '') }, [
+      el('div', { class: 'step-head' }, [
+        el('span', { class: 'guide-num', text: mailDone ? '✓' : '1' }),
+        el('div', {}, [
+          el('strong', { text: 'Connect your email' }),
+          el('p', { class: 'hint', text: 'Read mail over IMAP and send replies over SMTP. Use an app password, not your main password.' }),
+        ]),
+      ]),
+    ]);
+    state.accounts.forEach((account) => {
+      const remove = el('button', { class: 'btn ghost', text: 'Remove' });
+      remove.addEventListener('click', async () => {
+        await api('inbox:remove-account', account.id).catch(() => {});
+        await loadInbox();
+        renderSetup();
+      });
+      step1.append(el('div', { class: 'connected-row' }, [
+        el('div', { class: 'avatar badge-email', text: '@' }),
+        el('div', { class: 'body' }, [
+          el('div', { class: 'name', text: account.label || account.email }),
+          el('div', { class: 'snippet', text: account.email + ' · ' + account.host }),
+        ]),
+        remove,
+      ]));
+    });
+    step1.append(buildMailForm(async () => {
+      await loadInbox();
+      renderSetup();
+      await syncInbox();
+    }));
+    pane.append(step1);
+
+    // Step 2: social
+    const socialDone = state.social.length > 0;
+    const step2 = el('section', { class: 'guide-step' + (socialDone ? ' done' : '') }, [
+      el('div', { class: 'step-head' }, [
+        el('span', { class: 'guide-num', text: socialDone ? '✓' : '2' }),
+        el('div', {}, [
+          el('strong', { text: 'Connect a social account' }),
+          el('p', { class: 'hint', text: 'Bluesky DMs, comments and mentions work right away. Other platforms need a developer key.' }),
+        ]),
+      ]),
+    ]);
+    const socialBtn = el('button', { class: 'btn primary', text: socialDone ? 'Manage social accounts' : 'Connect a social account' });
+    socialBtn.addEventListener('click', () => {
+      setView('inbox');
+      openAddAccount();
+    });
+    step2.append(el('div', { class: 'row-actions' }, [socialBtn]));
+    Object.keys(SOCIAL_HELP).forEach((key) => {
+      const link = el('button', { class: 'btn link-btn', text: SOCIAL_HELP[key].text + ' ↗' });
+      link.addEventListener('click', () => openLink(SOCIAL_HELP[key].url));
+      step2.append(el('div', { class: 'guide-link-row' }, [link]));
+    });
+    pane.append(step2);
+
+    // Step 3: feeds
+    const feedDone = state.feeds.length > 0;
+    const step3 = el('section', { class: 'guide-step' + (feedDone ? ' done' : '') }, [
+      el('div', { class: 'step-head' }, [
+        el('span', { class: 'guide-num', text: feedDone ? '✓' : '3' }),
+        el('div', {}, [
+          el('strong', { text: 'Add a feed' }),
+          el('p', { class: 'hint', text: 'Paste any RSS, Atom or JSON feed link. Pick one below to start in one click.' }),
+        ]),
+      ]),
+    ]);
+    const presets = el('div', { class: 'preset-grid' });
+    FEED_PRESETS.forEach((preset) => {
+      const added = state.feeds.some((feed) => feed.url === preset.url);
+      const chip = el('button', { class: 'preset' + (added ? ' on' : ''), text: added ? preset.title + ' ✓' : '+ ' + preset.title });
+      chip.addEventListener('click', async () => {
+        if (added) return;
+        setStatus('Adding ' + preset.title + '…');
+        try {
+          const res = await api('feed:add', { url: preset.url, title: preset.title });
+          if (!res || !res.ok) { setStatus((res && res.error) || 'Could not add that feed', true); return; }
+          await api('feed:refresh', res.feed.id).catch(() => {});
+          setStatus(preset.title + ' added');
+        } catch (error) {
+          setStatus(error.message || 'Could not add that feed', true);
+          return;
+        }
+        await loadFeeds();
+        renderSetup();
+      });
+      presets.append(chip);
+    });
+    const customUrl = el('input', { id: 'guideFeedUrl', type: 'url', placeholder: 'https://example.com/feed.xml' });
+    const addCustom = el('button', { class: 'btn', text: 'Add feed' });
+    addCustom.addEventListener('click', async () => {
+      const url = customUrl.value.trim();
+      if (!url) return;
+      setStatus('Adding feed…');
+      try {
+        const res = await api('feed:add', { url });
+        if (!res || !res.ok) { setStatus((res && res.error) || 'Could not add that feed', true); return; }
+        await api('feed:refresh', res.feed.id).catch(() => {});
+      } catch (error) {
+        setStatus(error.message || 'Could not add that feed', true);
+        return;
+      }
+      setStatus('Feed added');
+      await loadFeeds();
+      renderSetup();
+    });
+    step3.append(
+      presets,
+      el('div', { class: 'guide-inline' }, [customUrl, addCustom]),
+      el('p', { class: 'hint', text: 'YouTube: use the channel feed link https://www.youtube.com/feeds/videos.xml?channel_id=CHANNEL_ID' }),
+    );
+    pane.append(step3);
+
+    const finish = el('button', { class: 'btn primary', text: 'Sync everything now' });
+    finish.addEventListener('click', async () => {
+      await syncInbox();
+      await refreshFeeds();
+      setView('inbox');
+    });
+    pane.append(el('div', { class: 'guide-foot' }, [finish]));
+  }
+
   // ---------------- shell ----------------
 
   function setView(view) {
@@ -638,8 +952,10 @@
     });
     $('view-inbox').classList.toggle('on', view === 'inbox');
     $('view-feed').classList.toggle('on', view === 'feed');
+    $('view-setup').classList.toggle('on', view === 'setup');
     setStatus('');
     if (view === 'inbox') loadInbox();
+    else if (view === 'setup') loadInbox().then(renderSetup);
     else loadFeeds();
   }
 
@@ -652,8 +968,10 @@
       el('span', { class: 'count', id: 'unreadCount' }),
     ]);
     const feedTab = el('button', { 'data-view': 'feed' }, [el('span', { text: 'Feed' })]);
+    const setupTab = el('button', { 'data-view': 'setup' }, [el('span', { text: 'Setup' })]);
     inboxTab.addEventListener('click', () => setView('inbox'));
     feedTab.addEventListener('click', () => setView('feed'));
+    setupTab.addEventListener('click', () => setView('setup'));
 
     const search = el('input', { class: 'search', id: 'search', placeholder: 'Search all' });
     search.addEventListener('input', () => {
@@ -677,7 +995,7 @@
             el('p', { id: 'syncNote', text: 'Messages and feeds in one place' }),
           ]),
         ]),
-        el('div', { class: 'seg' }, [inboxTab, feedTab]),
+        el('div', { class: 'seg' }, [inboxTab, feedTab, setupTab]),
         el('div', { class: 'spacer' }),
         search,
         refresh,
@@ -689,6 +1007,8 @@
               el('span', { class: 'title', text: 'Messages' }),
               el('div', { class: 'spacer' }),
               el('button', { class: 'btn', id: 'sync', text: 'Sync' }),
+              el('button', { class: 'btn', id: 'markAll', text: 'Mark all read', title: 'Mark every message as read' }),
+              el('button', { class: 'btn', id: 'setupOpen', text: 'Setup', title: 'Open the setup guide' }),
               el('button', { class: 'btn', id: 'addAccount', text: '＋', title: 'Connect a social account' }),
             ]),
             !state.addOpen
@@ -714,9 +1034,20 @@
             el('div', { class: 'scroll', id: 'items' }),
           ]),
         ]),
+        el('section', { class: 'view', id: 'view-setup' }, [
+          el('div', { class: 'pane detail-pane' }, [
+            el('div', { class: 'scroll', id: 'setup' }),
+          ]),
+        ]),
       ]),
       el('div', { class: 'status', id: 'status' }),
     );
+    $('markAll').addEventListener('click', async () => {
+      await api('unified:mark-all-read', '').catch(() => {});
+      await loadInbox();
+      setStatus('All messages marked read');
+    });
+    $('setupOpen').addEventListener('click', () => setView('setup'));
 
     $('sync').addEventListener('click', syncInbox);
     $('addAccount').addEventListener('click', openAddAccount);
