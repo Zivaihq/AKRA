@@ -77,6 +77,27 @@ function SettingsSwitch({ on, onClick, label }: { on: boolean; onClick: () => vo
   );
 }
 
+/* The Zivai mark as a tinted mask, so it takes the bar's accent color instead
+   of a solid white image on the dark glass. */
+function ZivaiMark({ className = '' }: { className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`block shrink-0 bg-amber-300 ${className}`}
+      style={{
+        WebkitMaskImage: 'url(/drawer-icon.png)',
+        maskImage: 'url(/drawer-icon.png)',
+        WebkitMaskRepeat: 'no-repeat',
+        maskRepeat: 'no-repeat',
+        WebkitMaskPosition: 'center',
+        maskPosition: 'center',
+        WebkitMaskSize: 'contain',
+        maskSize: 'contain',
+      }}
+    />
+  );
+}
+
 export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProps) {
   const [query, setQuery] = useState('');
   const [caretPosition, setCaretPosition] = useState(0);
@@ -613,11 +634,11 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
                 duration: 0.22,
               },
             }}
-            className={`w-full overflow-hidden origin-bottom ${maxDrawerHeight > 0 ? 'overflow-y-auto' : ''}`}
+            className={`w-fit max-w-full self-center overflow-hidden origin-bottom ${maxDrawerHeight > 0 ? 'overflow-y-auto' : ''}`}
             style={maxDrawerHeight > 0 ? { maxHeight: maxDrawerHeight + 'px' } : undefined}
           >
             <div
-              className="w-full flex flex-col items-center justify-center text-white/90 rounded-t-[32px] rounded-b-[22px] spotlight-drawer-glass border border-white/15 shadow-none"
+              className="w-fit max-w-full flex flex-col items-center justify-center text-white/90 rounded-t-[24px] rounded-b-[18px] spotlight-drawer-glass border border-white/15 shadow-none text-[11px]"
               style={{
                 transform: 'translateZ(0)',
                 WebkitMaskImage: '-webkit-radial-gradient(white, black)',
@@ -627,7 +648,7 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
             >
               {/* Drawer header: the drawer's own 88 button closes it, so the
                   bar only needs a quiet trigger. */}
-              <div className="flex w-full items-center justify-between px-5 pt-3">
+              <div className="flex w-full items-center justify-between gap-6 px-4 pt-2 pb-1">
                 <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-white/45">
                   AKRA
                 </span>
@@ -640,19 +661,15 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
                   }}
                   title="Close drawer"
                   aria-label="Close drawer"
-                  className="flex size-8 items-center justify-center rounded-full transition-all duration-200 hover:bg-white/10 active:scale-95 cursor-pointer"
+                  className="flex size-7 items-center justify-center rounded-full transition-all duration-200 hover:bg-white/10 active:scale-95 cursor-pointer"
                 >
-                  <img
-                    src="/drawer-icon.png"
-                    alt=""
-                    className="h-6 w-auto object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]"
-                  />
+                  <ZivaiMark className="h-4 w-4" />
                 </button>
               </div>
 
               {/* 1. Attachment Chips Tray */}
             {attachments.length > 0 && (
-              <div className="flex flex-row gap-2 overflow-x-auto w-full px-5 pt-4 pb-2 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden snap-x scroll-smooth">
+              <div className="flex flex-row gap-2 overflow-x-auto w-full px-4 pt-2 pb-1.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden snap-x scroll-smooth">
                 {attachments.map((file, index) => (
                   <motion.div
                     initial={{ opacity: 0, scale: 0.9 }}
@@ -839,7 +856,7 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
             <div id="orbitDrawerMount" className="w-full" />
 
             {/* Action Buttons — no separators */}
-            <div className="flex items-center justify-end gap-2 w-full px-4 pt-1 pb-3 flex-wrap">
+            <div className="flex items-center justify-end gap-1.5 w-full px-3 pt-0.5 pb-2 flex-wrap">
               {/* Permissions — opt-in; only asks macOS when clicked. */}
               <button
                 type="button"
@@ -855,7 +872,7 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
                 aria-expanded={permissionsOpen}
                 aria-label={permissionsOpen ? 'Close permissions' : 'Request permissions'}
                 title="Permissions"
-                className={`flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition-colors cursor-pointer ${
+                className={`flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-medium transition-colors cursor-pointer ${
                   permissionsOpen
                     ? 'border-white/20 bg-white/20 text-white'
                     : 'border-white/15 bg-white/10 text-white/80 hover:bg-white/15 hover:text-white'
@@ -876,7 +893,7 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
                 aria-expanded={settingsOpen}
                 aria-label={settingsOpen ? 'Close settings' : 'Open settings'}
                 title="Settings"
-                className={`mr-auto flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition-colors cursor-pointer ${
+                className={`mr-auto flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-medium transition-colors cursor-pointer ${
                   settingsOpen
                     ? 'border-white/20 bg-white/20 text-white'
                     : 'border-white/15 bg-white/10 text-white/80 hover:bg-white/15 hover:text-white'
@@ -897,7 +914,7 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
                 aria-pressed={drawing}
                 title={drawing ? 'Stop drawing (D)' : 'Draw on the board (D)'}
                 aria-label={drawing ? 'Stop drawing' : 'Draw on the board'}
-                className={`flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition-colors cursor-pointer ${
+                className={`flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-medium transition-colors cursor-pointer ${
                   drawing
                     ? 'border-white/20 bg-white text-zinc-900'
                     : 'border-white/15 bg-white/10 text-white/80 hover:bg-white/15 hover:text-white'
@@ -1109,11 +1126,7 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
           aria-label={isOpen ? 'Close drawer' : 'Open drawer'}
           aria-expanded={isOpen}
         >
-          <img
-            src="/drawer-icon-crop.png"
-            alt=""
-            className="block h-12 w-auto object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]"
-          />
+          <ZivaiMark className="mb-0.5 h-11 w-11" />
         </button>
       </div>
     </div>

@@ -4791,7 +4791,7 @@
         showFrame(true);
         return;
       }
-      if (status.setup && status.setup.step > 0 && status.setup.step < 7) {
+      if (status.setup && status.setup.step > 0 && status.setup.step < (status.setup.total || 5)) {
         showFrame(false);
         nativeStatus(host, 'Setting up…', 'warn');
         paintButtons(status);

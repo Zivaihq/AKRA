@@ -11,6 +11,7 @@ const os = require('os');
 const fs = require('fs');
 const fsp = require('fs/promises');
 const { execFile, spawn } = require('child_process');
+const http = require('http');
 
 const HOME = os.homedir();
 const TMP = path.join(app.getPath('temp'), 'argon-services');
@@ -1208,6 +1209,339 @@ async function osSetupStatus() {
 /* ------------------------------------------------------------------- Wallet */
 
 const E_WALLET_REPO = 'https://github.com/yildizmy/e-wallet.git';
+const WALLET_BACKEND_PORT = 8080;
+const WALLET_FRONTEND_PORT = 3100;
+
+function walletDir() {
+  return path.join(app.getPath('userData'), 'services', 'e-wallet');
+}
+
+function walletJarPath() {
+  const target = path.join(walletDir(), 'backend', 'target');
+  try {
+    const jars = fs.readdirSync(target).filter((name) => /^e-wallet-.+\.jar$/.test(name) && !name.endsWith('.original'));
+    if (jars.length) return path.join(target, jars[0]);
+  } catch (_) {}
+  return path.join(target, 'e-wallet-0.0.1-SNAPSHOT.jar');
+}
+
+function walletFrontendRoot() {
+  return path.join(walletDir(), 'frontend', 'build');
+}
+
+function walletInstalled() {
+  try {
+    return fs.existsSync(walletJarPath()) && fs.existsSync(path.join(walletFrontendRoot(), 'index.html'));
+  } catch (_) {
+    return false;
+  }
+}
+
+function probeWallet(url, timeout = 1500) {
+  return new Promise((resolve) => {
+    let req;
+    const done = (ok) => {
+      try { req.destroy(); } catch (_) {}
+      resolve(ok);
+    };
+    try {
+      req = http.get(url, (res) => {
+        res.resume();
+        done(res.statusCode < 500);
+      });
+    } catch (_) {
+      resolve(false);
+      return;
+    }
+    req.on('error', () => done(false));
+    req.setTimeout(timeout, () => done(false));
+  });
+}
+
+let walletJavaCache;
+async function walletJava() {
+  if (walletJavaCache !== undefined) return walletJavaCache;
+  const candidates = [];
+  if (process.env.JAVA_HOME) candidates.push(path.join(process.env.JAVA_HOME, 'bin', 'java'));
+  candidates.push('/opt/homebrew/opt/openjdk@17/bin/java', '/usr/local/opt/openjdk@17/bin/java');
+  try {
+    const home = await run('/usr/libexec/java_home', ['-v', '17'], { timeout: 8000 });
+    if (home.ok) candidates.push(path.join(home.stdout.trim(), 'bin', 'java'));
+  } catch (_) {}
+  for (const candidate of candidates) {
+    if (!candidate || !fs.existsSync(candidate)) continue;
+    const res = await run(candidate, ['-version'], { timeout: 8000 });
+    const text = (res.stderr || '') + (res.stdout || '');
+    if (/version "17[.\"]/.test(text)) {
+      walletJavaCache = candidate;
+      return candidate;
+    }
+  }
+  walletJavaCache = '';
+  return '';
+}
+
+const WALLET_MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.map': 'application/json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+/* Serve the built wallet frontend on 127.0.0.1:3100 with SPA fallback. */
+function walletServeFrontend() {
+  if (services.wallet.server) return Promise.resolve(true);
+  const root = walletFrontendRoot();
+  return new Promise((resolve) => {
+    if (!fs.existsSync(path.join(root, 'index.html'))) return resolve(false);
+    const server = http.createServer((req, res) => {
+      let pathname = '/';
+      try { pathname = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname); } catch (_) {}
+      let file = path.normalize(path.join(root, pathname));
+      if (!file.startsWith(root)) file = path.join(root, 'index.html');
+      fs.stat(file, (err, stat) => {
+        if (err || !stat.isFile()) {
+          if (path.extname(pathname)) {
+            res.writeHead(404, { 'Content-Type': 'text/plain' });
+            res.end('Not found');
+            return;
+          }
+          file = path.join(root, 'index.html');
+        }
+        fs.readFile(file, (readErr, data) => {
+          if (readErr) {
+            res.writeHead(404, { 'Content-Type': 'text/plain' });
+            res.end('Not found');
+            return;
+          }
+          res.writeHead(200, {
+            'Content-Type': WALLET_MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
+            'Cache-Control': 'no-cache',
+          });
+          res.end(data);
+        });
+      });
+    });
+    server.on('error', () => {
+      services.wallet.server = null;
+      resolve(false);
+    });
+    server.listen(WALLET_FRONTEND_PORT, '127.0.0.1', () => {
+      services.wallet.server = server;
+      resolve(true);
+    });
+  });
+}
+
+function walletBackendUrl() {
+  return 'http://127.0.0.1:' + WALLET_BACKEND_PORT + '/api/v1/auth/login';
+}
+
+/* The wallet backend reads .env.properties for its database login. Older
+   installs used the "postgres" role, which some local Postgres servers do not
+   have. Pick the first local role that can open the wallet database and save
+   it, so Start always connects. */
+async function ensureWalletDbConfig(dir) {
+  const envFile = path.join(dir, '.env.properties');
+  if (!fs.existsSync(envFile)) return;
+  const psql = ['/opt/homebrew/opt/postgresql@17/bin/psql', '/opt/homebrew/bin/psql', '/usr/local/bin/psql', '/usr/bin/psql'].find((file) => fs.existsSync(file));
+  if (!psql) return;
+  const text = await fsp.readFile(envFile, 'utf8');
+  const value = (key) => {
+    const match = text.match(new RegExp('^' + key + '=(.*)$', 'm'));
+    return match ? match[1].trim() : '';
+  };
+  const dbName = value('db_name') || 'e_wallet';
+  const dbPass = value('db_password') || 'pass';
+  const current = value('db_username') || 'postgres';
+  const works = async (user) => {
+    const result = await run(psql, ['-h', 'localhost', '-U', user, '-d', dbName, '-tAc', 'select 1'], { timeout: 8000, env: { PGPASSWORD: dbPass } });
+    return result.ok && result.stdout.trim() === '1';
+  };
+  if (await works(current)) return;
+  const candidates = ['ewallet', os.userInfo().username, 'postgres'];
+  for (const user of candidates) {
+    if (!user || user === current) continue;
+    try {
+      if (await works(user)) {
+        await fsp.writeFile(envFile, text.replace(/^db_username=.*$/m, 'db_username=' + user));
+        return;
+      }
+    } catch (_) {}
+  }
+}
+
+async function walletStartBackend() {
+  if (await probeWallet(walletBackendUrl())) return true;
+  const java = await walletJava();
+  if (!java) throw new Error('OpenJDK 17 is not installed. Run: brew install openjdk@17');
+  const jar = walletJarPath();
+  if (!fs.existsSync(jar)) throw new Error('The wallet backend is not built yet. Press Set up wallet.');
+  if (services.wallet.child && services.wallet.child.exitCode === null) return true;
+  const now = Date.now();
+  if (services.wallet.lastStartAt && now - services.wallet.lastStartAt < 15000) return true;
+  services.wallet.lastStartAt = now;
+  await ensureWalletDbConfig(walletDir());
+  const logPath = path.join(app.getPath('userData'), 'wallet-backend.log');
+  let log = null;
+  try {
+    const stat = fs.statSync(logPath);
+    if (stat.size > 5 * 1024 * 1024) fs.truncateSync(logPath, 0);
+  } catch (_) {}
+  log = fs.createWriteStream(logPath, { flags: 'a' });
+  const child = spawn(java, ['-Dlogging.level.root=WARN', '-jar', jar], {
+    cwd: walletDir(),
+    env: { ...process.env, SERVER_PORT: String(WALLET_BACKEND_PORT) },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  if (child.stdout) child.stdout.pipe(log);
+  if (child.stderr) child.stderr.pipe(log);
+  child.on('exit', () => {
+    if (services.wallet.child === child) services.wallet.child = null;
+  });
+  child.on('error', (err) => {
+    services.wallet.lastError = err.message;
+  });
+  services.wallet.child = child;
+  return true;
+}
+
+async function walletWaitReady(ms = 45000) {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    if (await probeWallet(walletBackendUrl()) && services.wallet.server) return true;
+    await new Promise((resolve) => setTimeout(resolve, 800));
+  }
+  return false;
+}
+
+async function walletStatus() {
+  const java = await walletJava();
+  const installed = walletInstalled();
+  let running = false;
+  if (installed && java) {
+    // Always bring the wallet back by itself: serve the frontend and start the
+    // backend when it is not up, so the widget never sits on a dead Start.
+    await walletServeFrontend();
+    if (await probeWallet(walletBackendUrl())) {
+      running = !!services.wallet.server;
+    } else {
+      try {
+        await walletStartBackend();
+      } catch (err) {
+        services.wallet.lastError = err.message;
+      }
+    }
+  }
+  return {
+    ok: true,
+    installed,
+    running,
+    java: !!java,
+    version: installed ? 'local' : null,
+    setup: services.wallet.setup || null,
+    error: services.wallet.lastError || '',
+  };
+}
+
+async function walletStart() {
+  if (!walletInstalled()) return { ok: false, running: false, error: 'The wallet is not installed yet.' };
+  const java = await walletJava();
+  if (!java) return { ok: false, running: false, error: 'OpenJDK 17 is not installed.' };
+  services.wallet.lastError = '';
+  const served = await walletServeFrontend();
+  if (!served) return { ok: false, running: false, error: 'The wallet frontend is not built yet.' };
+  try {
+    await walletStartBackend();
+  } catch (err) {
+    services.wallet.lastError = err.message;
+    return { ok: false, running: false, error: err.message };
+  }
+  const ready = await walletWaitReady();
+  if (!ready) services.wallet.lastError = 'The wallet backend did not start. See wallet-backend.log in the app data folder.';
+  return { ok: ready, running: ready, error: ready ? '' : services.wallet.lastError };
+}
+
+function setWalletSetup(patch) {
+  services.wallet.setup = Object.assign({ step: 0, total: 5, message: '', busy: false, ok: false }, services.wallet.setup || {}, patch);
+}
+
+function walletSetup() {
+  if (services.wallet.setup && services.wallet.setup.busy) return { ok: true, running: true, setup: services.wallet.setup };
+  setWalletSetup({ step: 1, total: 5, message: 'Checking Java 17…', busy: true, ok: false });
+  services.wallet.lastError = '';
+  (async () => {
+    try {
+      const java = await walletJava();
+      if (!java) throw new Error('OpenJDK 17 is not installed. Run: brew install openjdk@17');
+
+      const dir = walletDir();
+      if (!fs.existsSync(path.join(dir, 'backend')) || !fs.existsSync(path.join(dir, 'frontend'))) {
+        setWalletSetup({ step: 2, message: 'Downloading the e-wallet app…' });
+        await fsp.mkdir(path.dirname(dir), { recursive: true });
+        if (fs.existsSync(path.join(dir, '.git'))) {
+          const pull = await run('git', ['-C', dir, 'pull', '--ff-only'], { timeout: 0 });
+          if (!pull.ok) throw new Error(pull.stderr.trim() || 'Could not update the e-wallet app.');
+        } else {
+          if (fs.existsSync(dir)) await fsp.rm(dir, { recursive: true, force: true });
+          const clone = await run('git', ['clone', '--depth', '1', E_WALLET_REPO, dir], { timeout: 0 });
+          if (!clone.ok) throw new Error(clone.stderr.trim() || 'Could not download the e-wallet app.');
+        }
+      }
+
+      setWalletSetup({ step: 3, message: 'Building the wallet backend (first time only)…' });
+      const backendDir = path.join(dir, 'backend');
+      const envFile = path.join(dir, '.env.properties');
+      if (!fs.existsSync(envFile)) {
+        const secret = require('crypto').randomBytes(24).toString('hex');
+        await fsp.writeFile(envFile, `db_name=e_wallet\ndb_username=postgres\ndb_password=pass\njwt_secret=${secret}\n`);
+      }
+      await ensureWalletDbConfig(dir);
+      if (!fs.existsSync(path.join(backendDir, 'mvnw'))) throw new Error('The e-wallet backend is missing its build script.');
+      try { await fsp.chmod(path.join(backendDir, 'mvnw'), 0o755); } catch (_) {}
+      const backend = await run(path.join(backendDir, 'mvnw'), ['-q', '-DskipTests', 'package'], { timeout: 0, cwd: backendDir });
+      if (!backend.ok) throw new Error(backend.stderr.split('\n').filter(Boolean).slice(-3).join(' ') || 'The wallet backend build failed.');
+
+      setWalletSetup({ step: 4, message: 'Building the wallet app (first time only)…' });
+      const frontendDir = path.join(dir, 'frontend');
+      if (!fs.existsSync(path.join(walletFrontendRoot(), 'index.html'))) {
+        if (!fs.existsSync(path.join(frontendDir, 'node_modules'))) {
+          const deps = await run('npm', ['ci'], { timeout: 0, cwd: frontendDir });
+          if (!deps.ok) throw new Error(deps.stderr.split('\n').filter(Boolean).slice(-3).join(' ') || 'Could not install the wallet frontend packages.');
+        }
+        const build = await run('npm', ['run', 'build'], { timeout: 0, cwd: frontendDir, env: { CI: 'false' } });
+        if (!build.ok) throw new Error(build.stderr.split('\n').filter(Boolean).slice(-3).join(' ') || 'The wallet frontend build failed.');
+      }
+
+      setWalletSetup({ step: 5, message: 'Starting the wallet…' });
+      const started = await walletStart();
+      if (!started.ok) throw new Error(started.error || 'The wallet did not start.');
+      setWalletSetup({ step: 5, message: 'Ready', busy: false, ok: true });
+    } catch (err) {
+      services.wallet.lastError = err.message;
+      setWalletSetup({ step: -1, message: err.message, busy: false, ok: false });
+    }
+  })();
+  return { ok: true, running: true, setup: services.wallet.setup };
+}
+
+async function walletOpen() {
+  const url = 'http://localhost:' + WALLET_FRONTEND_PORT + '/';
+  await walletServeFrontend();
+  await shell.openExternal(url);
+  return { ok: true, url };
+}
 
 /* --------------------------------------------------------------- IPC wiring */
 
@@ -1228,5 +1562,19 @@ module.exports = function initVirtualDevices() {
   ipcMain.handle('os:setup-status', async () => {
     try { return await osSetupStatus(); } catch (err) { return { ok: false, error: err.message }; }
   });
-  return { osList, osFrame, osInput, osLifecycle, osSetup, osSetupStatus };
+  const guard = (fn) => async () => {
+    try { return await fn(); } catch (err) { return { ok: false, error: err.message }; }
+  };
+  ipcMain.handle('wallet:status', guard(walletStatus));
+  ipcMain.handle('wallet:setup', guard(async () => walletSetup()));
+  ipcMain.handle('wallet:start', guard(walletStart));
+  ipcMain.handle('wallet:open', guard(walletOpen));
+  ipcMain.handle('wallet:get-install-info', guard(walletStatus));
+  ipcMain.handle('wallet:start-service', guard(walletStart));
+  ipcMain.handle('wallet:uninstall', guard(async () => ({ ok: true, note: 'The wallet stays installed so it starts again next time.' })));
+  ipcMain.handle('wallet:install-complete', guard(walletStart));
+  return {
+    osList, osFrame, osInput, osLifecycle, osSetup, osSetupStatus,
+    walletStatus, walletStart, walletSetup, walletOpen,
+  };
 };

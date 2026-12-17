@@ -123,11 +123,12 @@
   const DRAWER_CSS = `
     /* One drawer: React's glass panel wraps the board controls through
        #orbitDrawerMount, so this block adds no second surface of its own. */
-    .orbit-drawer-host { display: flex; flex-direction: column; }
+    .orbit-drawer-host { display: flex; flex-direction: column; align-items: center; }
     .orbit-drawer {
-      width: 100%;
+      width: fit-content;
+      max-width: 100%;
       overflow: visible;
-      padding: 0 14px 6px;
+      padding: 0 8px 4px;
       margin-top: 0;
       border: 0;
       border-radius: 0;
@@ -146,8 +147,8 @@
       display: flex;
       align-items: center;
       gap: 9px;
-      margin-bottom: 10px;
-      padding: 8px 9px;
+      margin-bottom: 6px;
+      padding: 6px 8px;
       border: 1px solid rgba(255, 255, 255, 0.11);
       border-radius: 13px;
       background: rgba(255, 255, 255, 0.055);
@@ -575,7 +576,7 @@
       text-transform: none;
       font-size: 11px;
     }
-    .orbit-grid { display: flex; gap: 10px; align-items: stretch; }
+    .orbit-grid { display: flex; gap: 8px; align-items: stretch; }
     .orbit-viewer {
       flex: 0 0 208px;
       width: 208px;
@@ -589,7 +590,7 @@
     .orbit-mapwrap {
       position: relative;
       flex: 1;
-      min-height: 96px;
+      min-height: 76px;
       background: #2c2c31;
       overflow: hidden;
     }
@@ -640,8 +641,8 @@
     .orbit-nav button:active { transform: scale(0.96); }
     .orbit-nav #orbitZoom { min-width: 46px; font-variant-numeric: tabular-nums; }
     .orbit-nav .grow { flex: 1; }
-    .orbit-side { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 7px; }
-    .orbit-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .orbit-side { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 5px; }
+    .orbit-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
     .orbit-devices { position: relative; }
     .orbit-devices-toggle { width: 100%; }
     .orbit-devices-chev { width: 13px; height: 13px; margin-left: auto; opacity: 0.55; transition: transform 150ms ease; }

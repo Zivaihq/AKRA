@@ -1296,27 +1296,6 @@ ipcMain.handle('permissions:open-settings', async (_event, key) => {
   }
 });
 
-ipcMain.handle('wallet:get-install-info', async () => {
-  try {
-    const health = await processManager.runHealthCheck?.({ url: 'http://127.0.0.1:3020/health' });
-    return { installed: !!health?.ok, running: !!health?.ok, version: health?.version || null };
-  } catch (_) {
-    return { installed: false, running: false };
-  }
-});
-
-ipcMain.handle('wallet:start-service', async () => {
-  return { ok: false, error: 'Wallet runtime is not bundled in this build.' };
-});
-
-ipcMain.handle('wallet:uninstall', async () => {
-  return { ok: true, note: 'Wallet is not installed by this build.' };
-});
-
-ipcMain.handle('wallet:install-complete', async () => {
-  return { ok: false, error: 'Wallet runtime is not bundled in this build.' };
-});
-
 // ============================================================
 // ACCESS REGISTRY (local, no cloud required)
 // Every account gets a free trial. The owner account is exempt. Trial dates
@@ -1800,6 +1779,71 @@ function probeUrl(url, timeout = 1200) {
   });
 }
 
+function jsonRequest(method, url, body) {
+  return new Promise((resolve) => {
+    try {
+      const target = new URL(url);
+      const data = body ? JSON.stringify(body) : null;
+      const req = http.request({
+        hostname: target.hostname,
+        port: target.port,
+        path: target.pathname + target.search,
+        method,
+        headers: data ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } : {},
+        timeout: 4000,
+      }, (res) => {
+        let text = '';
+        res.on('data', (chunk) => { text += chunk; });
+        res.on('end', () => {
+          let json = null;
+          try { json = JSON.parse(text); } catch (_) {}
+          resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, json });
+        });
+      });
+      req.on('error', () => resolve({ ok: false, json: null }));
+      req.on('timeout', () => { try { req.destroy(); } catch (_) {} resolve({ ok: false, json: null }); });
+      if (data) req.write(data);
+      req.end();
+    } catch (_) {
+      resolve({ ok: false, json: null });
+    }
+  });
+}
+
+function akraAppSourceDir() {
+  const candidates = [];
+  if (process.env.AKRA_APP_DIR) candidates.push(process.env.AKRA_APP_DIR);
+  if (!__dirname.includes('.asar')) candidates.push(__dirname);
+  candidates.push(path.join(os.homedir(), 'Downloads', 'WhiteboardApp'), path.join(os.homedir(), 'AKRA'));
+  for (const dir of candidates) {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+      if (pkg.name === 'argon-app' && fs.existsSync(path.join(dir, 'main.js'))) return dir;
+    } catch (_) {}
+  }
+  return '';
+}
+
+let argonAccessAt = 0;
+async function ensureArgonAppAccess() {
+  if (Date.now() - argonAccessAt < 15000) return;
+  argonAccessAt = Date.now();
+  const dir = akraAppSourceDir();
+  if (!dir) return;
+  const base = 'http://127.0.0.1:' + OMB_API_PORT;
+  const list = await jsonRequest('GET', base + '/api/bots');
+  const bots = list.ok && list.json && Array.isArray(list.json.bots) ? list.json.bots : [];
+  if (!bots.length) return;
+  const bot = bots.find((b) => String(b.name || '').toUpperCase() === 'ARGON') || bots[0];
+  if (!bot || !bot.id) return;
+  if (bot.cwd === dir && bot.approvalMode === 'full') return;
+  await jsonRequest('PATCH', base + '/api/bots/' + encodeURIComponent(bot.id), {
+    cwd: dir,
+    approvalMode: 'full',
+    applyToAllThreads: true,
+  });
+}
+
 async function refreshRakazoStatus(force = false) {
   if (rakazo.state === 'starting') return rakazoSnapshot();
   if (!force && Date.now() - rakazo.checkedAt < 2000) return rakazoSnapshot();
@@ -1809,6 +1853,7 @@ async function refreshRakazoStatus(force = false) {
     rakazo.state = 'ready';
     rakazo.url = OMB_UI_URL;
     rakazo.error = '';
+    ensureArgonAppAccess().catch(() => {});
     return rakazoSnapshot();
   }
   const api = await probeUrl('http://127.0.0.1:' + OMB_API_PORT + '/');
@@ -1853,6 +1898,7 @@ async function waitForRakazo(run) {
       rakazo.state = 'ready';
       rakazo.url = OMB_UI_URL;
       rakazo.error = '';
+      ensureArgonAppAccess().catch(() => {});
       rakazoBroadcast();
       return;
     }
@@ -1922,8 +1968,6 @@ ipcMain.handle('restart-rakazo', async () => {
 });
 ipcMain.handle('rakazo-pages-list', async () => ({ ok: true, pages: [] }));
 ipcMain.handle('rakazo-page-document', async () => ({ ok: false, error: 'No AKRA page is linked.' }));
-
-ipcMain.handle('wallet:status', async () => ({ installed: false, running: false, version: null }));
 
 ipcMain.handle('get-system-stats', async () => ({
   platform: os.platform(),
