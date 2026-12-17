@@ -3552,12 +3552,27 @@ function installCspFilter() {
     }
     // The board runs cross-origin isolated so embedded apps like UXDuck get
     // SharedArrayBuffer. Under require-corp every external frame and asset must
-    // allow being embedded, so mark remote responses as usable everywhere.
+    // allow being embedded, and every framed document needs its own COEP header
+    // (the parent's policy is not inherited across origins). Mark remote
+    // responses as usable everywhere, and isolate framed documents so the apps
+    // inside them can use SharedArrayBuffer too.
     if (/^https?:\/\//i.test(details.url)) {
       for (const key of Object.keys(responseHeaders)) {
         if (key.toLowerCase() === 'cross-origin-resource-policy') delete responseHeaders[key];
       }
       responseHeaders['Cross-Origin-Resource-Policy'] = ['cross-origin'];
+      const type = details.resourceType;
+      const isDocument = !type || type === 'mainFrame' || type === 'subFrame';
+      if (isDocument) {
+        for (const key of Object.keys(responseHeaders)) {
+          const lower = key.toLowerCase();
+          if (lower === 'cross-origin-opener-policy' || lower === 'cross-origin-embedder-policy') {
+            delete responseHeaders[key];
+          }
+        }
+        responseHeaders['Cross-Origin-Opener-Policy'] = ['same-origin'];
+        responseHeaders['Cross-Origin-Embedder-Policy'] = ['require-corp'];
+      }
     }
     if (details.url.includes('/renderer/widgets/')) {
       callback({

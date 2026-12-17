@@ -125,7 +125,8 @@
       {
         "from": "vendor/freellmapi/client",
         "to": "freellmapi-client"
-      }
+      },
+      "resources/wallet/**"
     ],
     "asarUnpack": [
       "vendor/freellmapi/**",

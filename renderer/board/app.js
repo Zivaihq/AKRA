@@ -3880,7 +3880,7 @@
               '<button type="button" data-n-open>Open</button>';
 
     const stage = kind === 'wallet'
-      ? '<div class="native-stage" data-n-stage><iframe class="native-wallet" data-n-wallet src="about:blank" title="Wallet"></iframe>' +
+      ? '<div class="native-stage" data-n-stage><iframe class="native-wallet" data-n-wallet allow="cross-origin-isolated; clipboard-read; clipboard-write; fullscreen" src="about:blank" title="Wallet"></iframe>' +
           '<div class="native-overlay" data-n-overlay></div></div>'
       : '<div class="native-stage empty" data-n-stage tabindex="0">' +
           '<img data-n-frame alt="' + title + ' screen" draggable="false" />' +
@@ -3919,7 +3919,10 @@
       : 'allow-scripts allow-forms allow-popups allow-modals allow-downloads';
     // Let embedded apps (UXDuck, video, hardware tools) use fullscreen, sound,
     // clipboard, gamepad, serial/USB and similar browser features.
-    const allowFeatures = 'fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-read; clipboard-write; gamepad; microphone; camera; serial; usb; hid; midi; xr-spatial-tracking; screen-wake-lock; geolocation; accelerometer; gyroscope; magnetometer';
+    // `cross-origin-isolated` must be delegated explicitly: the board itself is
+    // isolated, but cross-origin frames lose SharedArrayBuffer and WASM threads
+    // without this permission policy entry.
+    const allowFeatures = 'cross-origin-isolated; fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-read; clipboard-write; gamepad; microphone; camera; serial; usb; hid; midi; xr-spatial-tracking; screen-wake-lock; geolocation; accelerometer; gyroscope; magnetometer';
     el.innerHTML =
       '<div class="app-body">' +
         // Skeleton shimmer loading state
@@ -4814,6 +4817,14 @@
         showFrame(false);
         paintButtons(status);
         nativeStatus(host, 'Starting…', 'warn');
+        if (status.starting) {
+          // Backend is booting; poll until it answers instead of offering Start.
+          nativeOverlay(host,
+            '<div class="n-card"><strong>Starting the wallet</strong>' +
+            '<span>The local wallet service is warming up. This takes a few seconds.</span></div>');
+          setTimeout(check, 2000);
+          return;
+        }
         if (!autoStarted) {
           autoStarted = true;
           await nativeInvoke('wallet:start');

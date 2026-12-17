@@ -1328,6 +1328,11 @@ function walletServeFrontend() {
           res.writeHead(200, {
             'Content-Type': WALLET_MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
             'Cache-Control': 'no-cache',
+            // The board is cross-origin isolated; a framed document needs its
+            // own COEP/COOP headers to be allowed and to share the isolation.
+            'Cross-Origin-Opener-Policy': 'same-origin',
+            'Cross-Origin-Embedder-Policy': 'require-corp',
+            'Cross-Origin-Resource-Policy': 'cross-origin',
           });
           res.end(data);
         });
@@ -1430,6 +1435,7 @@ async function walletStatus() {
   const java = await walletJava();
   const installed = walletInstalled();
   let running = false;
+  let starting = false;
   if (installed && java) {
     // Always bring the wallet back by itself: serve the frontend and start the
     // backend when it is not up, so the widget never sits on a dead Start.
@@ -1439,6 +1445,9 @@ async function walletStatus() {
     } else {
       try {
         await walletStartBackend();
+        // The JVM takes a few seconds to answer. Report it as starting so the
+        // widget shows progress and retries instead of flashing Start.
+        starting = !!(services.wallet.child && services.wallet.child.exitCode === null);
       } catch (err) {
         services.wallet.lastError = err.message;
       }
@@ -1448,6 +1457,7 @@ async function walletStatus() {
     ok: true,
     installed,
     running,
+    starting,
     java: !!java,
     version: installed ? 'local' : null,
     setup: services.wallet.setup || null,
@@ -1475,6 +1485,50 @@ async function walletStart() {
 
 function setWalletSetup(patch) {
   services.wallet.setup = Object.assign({ step: 0, total: 5, message: '', busy: false, ok: false }, services.wallet.setup || {}, patch);
+}
+
+/* Keep the board's single sign-on bridge inside the wallet frontend and make
+   sure the built bundle carries it, including upgrades of an existing build. */
+function walletPatchFrontend(frontendDir) {
+  const source = app.isPackaged
+    ? path.join(process.resourcesPath || '', 'resources', 'wallet', 'argon-sso.js')
+    : path.join(__dirname, '..', 'resources', 'wallet', 'argon-sso.js');
+  if (!fs.existsSync(source)) return false;
+  try {
+    const srcDir = path.join(frontendDir, 'src');
+    const target = path.join(srcDir, 'argon-sso.js');
+    const bridge = fs.readFileSync(source, 'utf8');
+    if (!fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== bridge) {
+      fs.writeFileSync(target, bridge);
+    }
+    const indexFile = path.join(srcDir, 'index.js');
+    if (fs.existsSync(indexFile)) {
+      const index = fs.readFileSync(indexFile, 'utf8');
+      if (!index.includes('argon-sso')) {
+        fs.writeFileSync(indexFile, "import './argon-sso';\n" + index);
+      }
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function walletBuildHasBridge() {
+  try {
+    const jsDir = path.join(walletFrontendRoot(), 'static', 'js');
+    if (!fs.existsSync(jsDir)) return false;
+    return fs.readdirSync(jsDir).some((name) => {
+      if (!name.endsWith('.js')) return false;
+      try {
+        return fs.readFileSync(path.join(jsDir, name), 'utf8').includes('argon-auth');
+      } catch (_) {
+        return false;
+      }
+    });
+  } catch (_) {
+    return false;
+  }
 }
 
 function walletSetup() {
@@ -1515,7 +1569,8 @@ function walletSetup() {
 
       setWalletSetup({ step: 4, message: 'Building the wallet app (first time only)…' });
       const frontendDir = path.join(dir, 'frontend');
-      if (!fs.existsSync(path.join(walletFrontendRoot(), 'index.html'))) {
+      walletPatchFrontend(frontendDir);
+      if (!fs.existsSync(path.join(walletFrontendRoot(), 'index.html')) || !walletBuildHasBridge()) {
         if (!fs.existsSync(path.join(frontendDir, 'node_modules'))) {
           const deps = await run('npm', ['ci'], { timeout: 0, cwd: frontendDir });
           if (!deps.ok) throw new Error(deps.stderr.split('\n').filter(Boolean).slice(-3).join(' ') || 'Could not install the wallet frontend packages.');
