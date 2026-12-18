@@ -191,6 +191,9 @@
       <nav class="rk-rail" id="rakazoSide">
         <button type="button" data-rk-tab="agent" class="on" data-no-drag>ARGON</button>
         <button type="button" data-rk-tab="freellmapi" data-no-drag>FreeLLMAPI</button>
+        <button type="button" data-rk-tab="comfyui" data-no-drag>ComfyUI</button>
+        <button type="button" data-rk-tab="voicebox" data-no-drag>voicebox</button>
+        <button type="button" data-rk-tab="hyperframes" data-no-drag>hyperframes</button>
       </nav>
       <div class="rk-pane" id="rakazoPaneAgent">
         <div class="rk-state" id="rakazoState">
@@ -211,6 +214,48 @@
             <b id="rkLlmEmptyTitle">Starting FreeLLMAPI…</b>
             <span id="rkLlmEmptyText">The embedded router starts with AKRA.</span>
             <button type="button" class="rk-btn" id="rkLlmRetry" data-no-drag>Retry</button>
+          </div>
+        </div>
+      </div>
+      <div class="rk-pane rk-llm" id="rakazoPaneComfyui" data-rk-service="comfyui" hidden>
+        <div class="rk-llm-bar">
+          <span class="rk-llm-status" data-rk-status>Starting…</span>
+          <button type="button" class="rk-btn" data-rk-reload data-no-drag>Reload</button>
+        </div>
+        <div class="rk-llm-stage">
+          <iframe data-rk-frame title="ComfyUI" hidden></iframe>
+          <div class="rk-llm-empty" data-rk-empty>
+            <b data-rk-empty-title>Starting ComfyUI…</b>
+            <span data-rk-empty-text>ComfyUI installs its Python runtime on first use.</span>
+            <button type="button" class="rk-btn" data-rk-retry data-no-drag>Retry</button>
+          </div>
+        </div>
+      </div>
+      <div class="rk-pane rk-llm" id="rakazoPaneVoicebox" data-rk-service="voicebox" hidden>
+        <div class="rk-llm-bar">
+          <span class="rk-llm-status" data-rk-status>Starting…</span>
+          <button type="button" class="rk-btn" data-rk-reload data-no-drag>Reload</button>
+        </div>
+        <div class="rk-llm-stage">
+          <iframe data-rk-frame title="voicebox" hidden></iframe>
+          <div class="rk-llm-empty" data-rk-empty>
+            <b data-rk-empty-title>Starting voicebox…</b>
+            <span data-rk-empty-text>voicebox installs its Python and web runtime on first use.</span>
+            <button type="button" class="rk-btn" data-rk-retry data-no-drag>Retry</button>
+          </div>
+        </div>
+      </div>
+      <div class="rk-pane rk-llm" id="rakazoPaneHyperframes" data-rk-service="hyperframes" hidden>
+        <div class="rk-llm-bar">
+          <span class="rk-llm-status" data-rk-status>Starting…</span>
+          <button type="button" class="rk-btn" data-rk-reload data-no-drag>Reload</button>
+        </div>
+        <div class="rk-llm-stage">
+          <iframe data-rk-frame title="hyperframes" hidden></iframe>
+          <div class="rk-llm-empty" data-rk-empty>
+            <b data-rk-empty-title>Starting hyperframes…</b>
+            <span data-rk-empty-text>hyperframes installs its Bun workspace on first use.</span>
+            <button type="button" class="rk-btn" data-rk-retry data-no-drag>Retry</button>
           </div>
         </div>
       </div>

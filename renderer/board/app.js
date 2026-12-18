@@ -3299,6 +3299,9 @@
   const rkPanes = {
     agent: document.getElementById('rakazoPaneAgent'),
     freellmapi: document.getElementById('rakazoPaneLlm'),
+    comfyui: document.getElementById('rakazoPaneComfyui'),
+    voicebox: document.getElementById('rakazoPaneVoicebox'),
+    hyperframes: document.getElementById('rakazoPaneHyperframes'),
   };
   const rkLlmFrame = document.getElementById('rkLlmFrame');
   const rkLlmEmpty = document.getElementById('rkLlmEmpty');
@@ -3357,10 +3360,143 @@
     rkLlmConnect(false);
   }
 
+  /* The three embedded local services (ComfyUI, voicebox, hyperframes) get
+     their own rail tabs. Each pane is a status bar plus the service's own UI
+     in an iframe, started and installed on demand through the main process. */
+  const RK_SERVICES = {
+    comfyui: { label: 'ComfyUI', hint: 'ComfyUI installs its Python runtime on first use.' },
+    voicebox: { label: 'voicebox', hint: 'voicebox installs its Python and web runtime on first use.' },
+    hyperframes: { label: 'hyperframes', hint: 'hyperframes installs its Bun workspace on first use.' },
+  };
+  const rkServiceState = {};
+  Object.keys(RK_SERVICES).forEach((id) => {
+    const pane = rkPanes[id];
+    if (!pane) return;
+    const st = {
+      id,
+      label: RK_SERVICES[id].label,
+      hint: RK_SERVICES[id].hint,
+      status: pane.querySelector('[data-rk-status]'),
+      frame: pane.querySelector('[data-rk-frame]'),
+      empty: pane.querySelector('[data-rk-empty]'),
+      emptyTitle: pane.querySelector('[data-rk-empty-title]'),
+      emptyText: pane.querySelector('[data-rk-empty-text]'),
+      reload: pane.querySelector('[data-rk-reload]'),
+      retry: pane.querySelector('[data-rk-retry]'),
+      timer: 0,
+      active: false,
+      last: null,
+    };
+    rkServiceState[id] = st;
+
+    const setStatus = (kind, text) => {
+      if (!st.status) return;
+      st.status.textContent = text;
+      st.status.className = 'rk-llm-status' + (kind ? ' ' + kind : '');
+    };
+    const setFrame = (on) => {
+      if (st.frame) st.frame.hidden = !on;
+      if (st.empty) st.empty.hidden = on;
+    };
+    const setEmpty = (title, text) => {
+      if (st.emptyTitle) st.emptyTitle.textContent = title;
+      if (st.emptyText) st.emptyText.textContent = text;
+    };
+    const poll = () => {
+      clearTimeout(st.timer);
+      st.timer = setTimeout(async () => {
+        if (!st.active) return;
+        try {
+          const invoke = window.electronAPI && window.electronAPI.invoke;
+          if (!invoke) return;
+          const all = await invoke('embedded:status');
+          const result = all && all[id];
+          if (result) rkServiceApply(st, result);
+        } catch (_) {}
+      }, 1200);
+    };
+    const render = (result) => {
+      st.last = result;
+      if (!result) return;
+      const url = result.url ? String(result.url).replace(/\/+$/, '') + '/' : '';
+      if (result.running && result.healthy) {
+        clearTimeout(st.timer);
+        setStatus('on', 'Running');
+        setFrame(true);
+        if (url && st.frame && st.frame.getAttribute('src') !== url) st.frame.src = url;
+        return;
+      }
+      setFrame(false);
+      if (st.frame && st.frame.getAttribute('src')) st.frame.removeAttribute('src');
+      if (result.installing) {
+        const pct = Math.max(0, Math.min(100, Number(result.installProgress) || 0));
+        setStatus('', 'Installing ' + pct + '%');
+        setEmpty('Installing ' + st.label + ' (' + pct + '%)', result.installStep || st.hint);
+        poll();
+      } else if (result.starting) {
+        setStatus('', 'Starting…');
+        setEmpty('Starting ' + st.label + '…', 'The embedded service runs locally on this Mac.');
+        poll();
+      } else if (result.error) {
+        clearTimeout(st.timer);
+        setStatus('off', 'Unavailable');
+        setEmpty(st.label + ' could not start', result.error);
+      } else if (result.installed) {
+        clearTimeout(st.timer);
+        setStatus('', 'Stopped');
+        setEmpty(st.label + ' is stopped', 'Choose Retry to start it again.');
+      } else {
+        setStatus('', 'Preparing…');
+        setEmpty('Preparing ' + st.label + '…', st.hint);
+        poll();
+      }
+    };
+    st.render = render;
+    st.kick = async (restart) => {
+      st.active = true;
+      clearTimeout(st.timer);
+      setStatus('', restart ? 'Restarting…' : 'Starting…');
+      setFrame(false);
+      setEmpty(restart ? 'Restarting ' + st.label + '…' : 'Starting ' + st.label + '…', st.hint);
+      try {
+        const invoke = window.electronAPI && window.electronAPI.invoke;
+        if (!invoke) throw new Error('The embedded service is only available inside AKRA.');
+        if (restart) { try { await invoke('embedded:stop', id); } catch (_) {} }
+        const result = await invoke('embedded:start', id);
+        render(result);
+        if (result && !result.running && !result.installed && !result.installing && !result.starting && !result.error) {
+          const started = await invoke('embedded:install', id);
+          render(started);
+        }
+      } catch (error) {
+        render({ running: false, healthy: false, starting: false, installing: false, error: String((error && error.message) || error) });
+      }
+    };
+    if (st.reload) {
+      st.reload.addEventListener('click', () => {
+        if (st.frame) st.frame.removeAttribute('src');
+        st.kick(false);
+      });
+    }
+    if (st.retry) {
+      st.retry.addEventListener('click', () => st.kick(true));
+    }
+  });
+
+  function rkServiceApply(st, result) {
+    if (st && st.render) st.render(result);
+  }
+
   function rkShow(tab) {
     if (rkRail) rkRail.querySelectorAll('button[data-rk-tab]').forEach((b) => b.classList.toggle('on', b.dataset.rkTab === tab));
     Object.entries(rkPanes).forEach(([key, node]) => { if (node) node.hidden = key !== tab; });
+    Object.values(rkServiceState).forEach((st) => { st.active = st.id === tab; });
     if (tab === 'freellmapi') rkLlmLoad();
+    const svc = rkServiceState[tab];
+    if (svc && svc.kick) {
+      if (svc.last && svc.last.running && svc.last.healthy) svc.render(svc.last);
+      else svc.kick(false);
+    }
   }
 
   if (rkRail) {

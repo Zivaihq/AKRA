@@ -1,230 +1,619 @@
 // services/argon-embedded-services.js
-// On-demand install + process manager for ComfyUI, voicebox, hyperframes.
-// Runs once on first launch; installs into ARGON services dir and starts loopback servers.
-// Each service gets a native widget kind ('comfyui' | 'voicebox' | 'hyperframes') that
-// the ARGON widget renders as an iframe card.
+// Embedded voicebox + hyperframes services for the ARGON widget tabs.
+// Each one is installed on demand into <userData>/services/<id>, then runs as
+// a local loopback server that the ARGON tab shows in an iframe (the same
+// pattern as the embedded FreeLLMAPI dashboard). ComfyUI is handled by
+// services/comfyui.js and exposed through the same unified IPC surface.
 
 const fs = require('fs');
-const os = require('os');
+const http = require('http');
 const path = require('path');
-const { execFile, spawn } = require('child_process');
-const { promisify } = require('util');
+const { execFileSync, spawn } = require('child_process');
 const { app } = require('electron');
 
-const execFileAsync = promisify(execFile);
-
-const SERVICES_ROOT = path.join(app.getPath('userData'), '..', 'ARGON', 'services');
-const SERVICE_PORTS = {
-  comfyui: 8188,
-  voicebox: 8189,
-  hyperframes: 8190,
-};
+const SERVICES_ROOT = path.join(app.getPath('userData'), 'services');
 
 const SERVICE_SPECS = {
-  comfyui: {
-    name: 'ComfyUI',
-    repo: 'https://github.com/Comfy-Org/ComfyUI.git',
-    branch: 'master',
-    kind: 'python',
-    installCmd: 'pip',
-    installArgs: ['install', '-r', 'requirements.txt'],
-    startScript: 'main.py',
-    startArgs: ['--listen', '127.0.0.1', '--port', String(SERVICE_PORTS.comfyui)],
-    healthPath: '/',
-    readyMarker: 'comfyui-ready',
-    estimatedSize: '3-5 GB (Python + PyTorch + models)',
-  },
   voicebox: {
+    id: 'voicebox',
     name: 'voicebox',
     repo: 'https://github.com/jamiepine/voicebox.git',
     branch: 'main',
-    kind: 'python',
-    installCmd: 'pip',
-    installArgs: ['install', '-e', '.'],
-    startScript: 'voicebox/server.py',
-    startArgs: ['--host', '127.0.0.1', '--port', String(SERVICE_PORTS.voicebox)],
+    port: 17493,
     healthPath: '/health',
     readyMarker: 'voicebox-ready',
-    estimatedSize: '2-4 GB (Python + voice models)',
+    url: 'http://127.0.0.1:17493',
   },
   hyperframes: {
+    id: 'hyperframes',
     name: 'hyperframes',
     repo: 'https://github.com/heygen-com/hyperframes.git',
     branch: 'main',
-    kind: 'node',
-    installCmd: 'npm',
-    installArgs: ['ci'],
-    startScript: 'server.js',
-    startArgs: ['--port', String(SERVICE_PORTS.hyperframes), '--host', '127.0.0.1'],
-    healthPath: '/health',
+    port: 5190,
+    healthPath: '/',
     readyMarker: 'hyperframes-ready',
-    estimatedSize: '1-2 GB (node_modules + build)',
+    url: 'http://127.0.0.1:5190',
   },
 };
 
-const runningProcesses = new Map();
-const installState = new Map();
+const states = {};
+const processes = new Map();
+const installPromises = new Map();
+const startPromises = new Map();
 
-function getServiceDir(serviceId) {
-  return path.join(SERVICES_ROOT, serviceId);
+function log(...args) {
+  console.log('[embedded]', ...args);
 }
 
-function getMarkerPath(serviceId) {
-  const spec = SERVICE_SPECS[serviceId];
-  return path.join(getServiceDir(serviceId), spec.readyMarker);
+function initialState() {
+  return {
+    installing: false,
+    installStep: '',
+    installProgress: 0,
+    running: false,
+    healthy: false,
+    starting: false,
+    error: '',
+  };
+}
+Object.keys(SERVICE_SPECS).forEach((id) => { states[id] = initialState(); });
+
+function buildEnv(extra = {}) {
+  const home = process.env.HOME || '';
+  const dirs = [
+    path.join(home, '.local', 'bin'),
+    path.join(home, '.bun', 'bin'),
+    '/opt/homebrew/bin',
+    '/usr/local/bin',
+    '/usr/bin',
+    '/bin',
+  ].concat(String(process.env.PATH || '').split(':'));
+  const env = {
+    ...process.env,
+    PATH: Array.from(new Set(dirs.filter(Boolean))).join(':'),
+    GIT_LFS_SKIP_SMUDGE: '1',
+    ...extra,
+  };
+  // Never inherit debug flags: Vite would otherwise flood the service log.
+  delete env.DEBUG;
+  delete env.NODE_DEBUG;
+  delete env.VITE_DEBUG_FILTER;
+  return env;
 }
 
-function isInstalled(serviceId) {
-  const marker = getMarkerPath(serviceId);
-  return fs.existsSync(marker);
+function findBinary(name, candidates = []) {
+  const home = process.env.HOME || '';
+  const list = candidates
+    .map((p) => p.replace(/^~/, home))
+    .concat(String(buildEnv().PATH).split(':').map((dir) => path.join(dir, name)));
+  for (const file of list) {
+    try { if (file && fs.existsSync(file)) return file; } catch (_) {}
+  }
+  return '';
 }
 
-async function runCommand(cmd, args, cwd, env = {}) {
+function findUv() {
+  return findBinary('uv', ['~/.local/bin/uv', '~/.cargo/bin/uv', '/opt/homebrew/bin/uv', '/usr/local/bin/uv']);
+}
+
+function findBun() {
+  return findBinary('bun', ['~/.bun/bin/bun', '/opt/homebrew/bin/bun', '/usr/local/bin/bun']);
+}
+
+function serviceDir(id) {
+  return path.join(SERVICES_ROOT, id);
+}
+
+function markerPath(id) {
+  return path.join(serviceDir(id), SERVICE_SPECS[id].readyMarker);
+}
+
+function isInstalled(id) {
+  return fs.existsSync(markerPath(id));
+}
+
+function runCommand(cmd, args, options = {}) {
   return new Promise((resolve, reject) => {
     const proc = spawn(cmd, args, {
-      cwd,
-      env: { ...process.env, ...env },
+      cwd: options.cwd,
+      env: buildEnv(options.env || {}),
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-    let stdout = '', stderr = '';
-    proc.stdout.on('data', (d) => (stdout += d.toString()));
-    proc.stderr.on('data', (d) => (stderr += d.toString()));
-    proc.on('close', (code) => {
-      if (code === 0) resolve({ stdout, stderr });
-      else reject(new Error(`${cmd} ${args.join(' ')} exited ${code}: ${stderr.slice(-500)}`));
-    });
+    let tail = '';
+    const collect = (chunk) => {
+      const text = String(chunk || '');
+      tail = (tail + text).slice(-8000);
+      if (options.onLine) options.onLine(text);
+    };
+    proc.stdout.on('data', collect);
+    proc.stderr.on('data', collect);
     proc.on('error', reject);
+    proc.on('close', (code) => {
+      if (code === 0 || options.allowFailure) resolve({ code, tail });
+      else reject(new Error(cmd + ' ' + args.slice(0, 5).join(' ') + ' exited ' + code + ': ' + tail.slice(-500)));
+    });
   });
 }
 
-async function gitClone(repo, branch, targetDir) {
-  if (fs.existsSync(path.join(targetDir, '.git'))) {
-    await runCommand('git', ['fetch', 'origin'], targetDir);
-    await runCommand('git', ['checkout', branch], targetDir);
-    await runCommand('git', ['pull', 'origin', branch], targetDir);
+function progressStep(id, step, progress) {
+  const st = states[id];
+  st.installStep = step;
+  if (typeof progress === 'number') st.installProgress = progress;
+}
+
+function pipLineParser(id) {
+  let last = '';
+  return (text) => {
+    const line = String(text || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean).pop() || '';
+    if (!line) return;
+    let next = '';
+    const collected = /^Installing collected packages:\s*(.*)$/i.exec(line);
+    if (collected) {
+      const names = collected[1].split(',').map((s) => s.trim()).filter(Boolean);
+      next = names.length > 3
+        ? 'Installing ' + names.slice(0, 3).join(', ') + ' (+' + (names.length - 3) + ' more)'
+        : 'Installing ' + names.join(', ');
+    } else if (/^(Downloading|Using cached)\s+/i.test(line)) {
+      const m = /^(Downloading|Using cached)\s+(\S+)/i.exec(line);
+      next = (m[1].toLowerCase() === 'downloading' ? 'Fetching ' : 'Using ') + m[2];
+    } else if (/^(Building wheels?|Resolved \d+ packages|Prepared \d+ packages)/i.test(line)) {
+      next = line.replace(/^.*(Resolved \d+ packages).*$/i, '$1');
+    } else if (/^Installing collected packages/i.test(line)) {
+      next = line;
+    }
+    if (next && next !== last) {
+      last = next;
+      states[id].installStep = next;
+    }
+  };
+}
+
+async function gitSync(id) {
+  const spec = SERVICE_SPECS[id];
+  const dir = serviceDir(id);
+  fs.mkdirSync(SERVICES_ROOT, { recursive: true });
+  const gitDir = path.join(dir, '.git');
+  if (fs.existsSync(gitDir)) {
+    progressStep(id, 'Updating ' + spec.name + ' source', 8);
+    await runCommand('git', ['fetch', '--depth', '1', 'origin', spec.branch], { cwd: dir, allowFailure: true });
+    await runCommand('git', ['reset', '--hard', 'FETCH_HEAD'], { cwd: dir, allowFailure: true });
+    await runCommand('git', ['clean', '-fd'], { cwd: dir, allowFailure: true });
     return;
   }
-  await runCommand('git', ['clone', '--branch', branch, '--depth', '1', repo, targetDir], path.dirname(targetDir));
-}
-
-async function installService(serviceId, progressCb) {
-  const spec = SERVICE_SPECS[serviceId];
-  const svcDir = getServiceDir(serviceId);
-  fs.mkdirSync(svcDir, { recursive: true });
-
-  installState.set(serviceId, { status: 'cloning', progress: 0 });
-  progressCb?.(serviceId, 'cloning', 0);
-  await gitClone(spec.repo, spec.branch, svcDir);
-
-  installState.set(serviceId, { status: 'installing', progress: 30 });
-  progressCb?.(serviceId, 'installing', 30);
-  if (spec.kind === 'python') {
-    // Ensure Python3 + pip
-    await runCommand('python3', ['-m', 'ensurepip', '--upgrade'], svcDir).catch(() => {});
-    await runCommand('python3', ['-m', 'pip', 'install', '--upgrade', 'pip'], svcDir);
-    await runCommand('python3', ['-m', 'pip', ...spec.installArgs], svcDir);
-  } else {
-    await runCommand('npm', spec.installArgs, svcDir);
-    await runCommand('npm', ['run', 'build'], svcDir).catch(() => {}); // some have build
-  }
-
-  installState.set(serviceId, { status: 'ready', progress: 100 });
-  progressCb?.(serviceId, 'ready', 100);
-  fs.writeFileSync(getMarkerPath(serviceId), Date.now().toString());
-}
-
-async function startService(serviceId) {
-  if (runningProcesses.has(serviceId)) return { ok: true, running: true };
-  const spec = SERVICE_SPECS[serviceId];
-  const svcDir = getServiceDir(serviceId);
-  if (!isInstalled(serviceId)) return { ok: false, error: 'not installed' };
-
-  const proc = spawn(
-    spec.kind === 'python' ? 'python3' : 'node',
-    [spec.startScript, ...spec.startArgs],
-    { cwd: svcDir, env: { ...process.env }, detached: false, stdio: ['ignore', 'pipe', 'pipe'] }
-  );
-
-  let output = '';
-  proc.stdout.on('data', (d) => (output += d.toString()));
-  proc.stderr.on('data', (d) => (output += d.toString()));
-
-  runningProcesses.set(serviceId, { proc, startTime: Date.now(), output });
-
-  // wait for health
-  for (let i = 0; i < 60; i++) {
-    await new Promise((r) => setTimeout(r, 1000));
-    try {
-      const res = await fetch(`http://127.0.0.1:${SERVICE_PORTS[serviceId]}${spec.healthPath}`);
-      if (res.ok) return { ok: true, running: true };
-    } catch (_) {}
-  }
-  // give it more time for heavy python services
-  await new Promise((r) => setTimeout(r, 10000));
-  try {
-    const res = await fetch(`http://127.0.0.1:${SERVICE_PORTS[serviceId]}${spec.healthPath}`);
-    if (res.ok) return { ok: true, running: true };
-  } catch (_) {}
-  return { ok: false, error: 'health check timeout', output: output.slice(-1000) };
-}
-
-async function stopService(serviceId) {
-  const entry = runningProcesses.get(serviceId);
-  if (!entry) return { ok: true };
-  entry.proc.kill('SIGTERM');
-  await new Promise((r) => setTimeout(r, 500));
-  if (!entry.proc.killed) entry.proc.kill('SIGKILL');
-  runningProcesses.delete(serviceId);
-  return { ok: true };
-}
-
-async function serviceStatus(serviceId) {
-  const spec = SERVICE_SPECS[serviceId];
-  const installed = isInstalled(serviceId);
-  const running = runningProcesses.has(serviceId);
-  let healthy = false;
-  if (running) {
-    try {
-      const res = await fetch(`http://127.0.0.1:${SERVICE_PORTS[serviceId]}${spec.healthPath}`, { timeout: 2000 });
-      healthy = res.ok;
-    } catch (_) {}
-  }
-  return { installed, running, healthy, port: SERVICE_PORTS[serviceId], url: `http://127.0.0.1:${SERVICE_PORTS[serviceId]}` };
-}
-
-async function ensureAllServices(progressCb) {
-  // install missing in parallel
-  const missing = Object.keys(SERVICE_SPECS).filter((id) => !isInstalled(id));
-  if (missing.length) {
-    await Promise.all(missing.map((id) => installService(id, progressCb)));
-  }
-  // start all
-  const results = await Promise.all(Object.keys(SERVICE_SPECS).map((id) => startService(id)));
-  return results;
-}
-
-function registerIpc(ipcMain) {
-  ipcMain.handle('argon-embedded:status', async () => {
-    const out = {};
-    for (const id of Object.keys(SERVICE_SPECS)) out[id] = await serviceStatus(id);
-    return out;
+  if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+  progressStep(id, 'Downloading ' + spec.name + ' source', 4);
+  await runCommand('git', ['clone', '--depth', '1', '--branch', spec.branch, spec.repo, dir], {
+    cwd: SERVICES_ROOT,
+    env: { GIT_LFS_SKIP_SMUDGE: '1' },
   });
-  ipcMain.handle('argon-embedded:start', async (_e, id) => startService(id));
-  ipcMain.handle('argon-embedded:stop', async (_e, id) => stopService(id));
-  ipcMain.handle('argon-embedded:install', async (_e, id) => installService(id));
-  ipcMain.handle('argon-embedded:install-all', async () => ensureAllServices());
+}
+
+function ensurePython312Venv(id, venvDir, label) {
+  const py = path.join(venvDir, 'bin', 'python');
+  const valid = () => {
+    try {
+      const out = execFileSync(py, ['-c', 'import sys; print(sys.version_info[0]*100+sys.version_info[1])'], {
+        encoding: 'utf8', env: buildEnv(), timeout: 15000,
+      }).trim();
+      return out === '312';
+    } catch (_) { return false; }
+  };
+  return (async () => {
+    if (valid()) return py;
+    if (fs.existsSync(venvDir)) fs.rmSync(venvDir, { recursive: true, force: true });
+    const uv = findUv();
+    if (uv) {
+      progressStep(id, 'Creating a Python 3.12 environment for ' + label, 30);
+      await runCommand(uv, ['venv', '--python', '3.12', '--seed', venvDir], { cwd: serviceDir(id) });
+      if (valid()) return py;
+    }
+    const py312 = findBinary('python3.12', ['/opt/homebrew/bin/python3.12', '/usr/local/bin/python3.12']);
+    if (!py312) {
+      throw new Error('Python 3.12 is required for ' + label + '. Install uv or Python 3.12, then retry.');
+    }
+    progressStep(id, 'Creating a Python 3.12 environment for ' + label, 30);
+    await runCommand(py312, ['-m', 'venv', venvDir], { cwd: serviceDir(id) });
+    if (!valid()) throw new Error('Could not create a Python 3.12 virtual environment for ' + label);
+    return py;
+  })();
+}
+
+async function installVoicebox() {
+  const id = 'voicebox';
+  const dir = serviceDir(id);
+  await gitSync(id);
+
+  const venvDir = path.join(dir, 'backend', 'venv');
+  const python = await ensurePython312Venv(id, venvDir, 'voicebox');
+  const uv = findUv();
+  const pipRunner = async (args, options = {}) => {
+    if (uv) {
+      return runCommand(uv, ['pip', 'install', '--python', python, ...args], options);
+    }
+    return runCommand(python, ['-m', 'pip', 'install', ...args], options);
+  };
+
+  const onLine = pipLineParser(id);
+  progressStep(id, 'Installing voicebox Python dependencies', 40);
+  await pipRunner(['-r', path.join('backend', 'requirements.txt')], { cwd: dir, onLine });
+  progressStep(id, 'Installing voicebox no-deps extras', 56);
+  await pipRunner(['--no-deps', '-r', path.join('backend', 'requirements-nodeps.txt')], { cwd: dir, onLine, allowFailure: true });
+  if (process.platform === 'darwin' && process.arch === 'arm64') {
+    progressStep(id, 'Installing Apple Silicon MLX backend', 62);
+    await pipRunner(['-r', path.join('backend', 'requirements-mlx.txt')], { cwd: dir, onLine });
+    await pipRunner(['--no-deps', 'mlx-lm==0.31.1', 'mlx-audio==0.4.1', 'parakeet-mlx==0.8.1'], { cwd: dir, onLine, allowFailure: true });
+  }
+  progressStep(id, 'Installing voice model support', 68);
+  await pipRunner(['git+https://github.com/QwenLM/Qwen3-TTS.git'], { cwd: dir, onLine, allowFailure: true });
+
+  // Build the web frontend so the FastAPI backend serves the full UI on 17493.
+  progressStep(id, 'Installing voicebox web dependencies', 74);
+  const bun = findBun();
+  if (!bun) throw new Error('bun is required to build the voicebox web UI. Install bun, then retry.');
+  await runCommand(bun, ['install'], { cwd: dir, onLine: (text) => {
+    const line = String(text || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean).pop();
+    if (line && /install|resolved|package/i.test(line)) states[id].installStep = 'voicebox web: ' + line.slice(0, 80);
+  } });
+  progressStep(id, 'Building the voicebox web UI', 88);
+  await runCommand(bun, ['run', 'build:web'], { cwd: dir });
+  const dist = path.join(dir, 'web', 'dist');
+  const frontend = path.join(dir, 'frontend');
+  if (!fs.existsSync(path.join(dist, 'index.html'))) throw new Error('voicebox web build did not produce web/dist/index.html');
+  fs.rmSync(frontend, { recursive: true, force: true });
+  fs.cpSync(dist, frontend, { recursive: true });
+}
+
+async function installHyperframes() {
+  const id = 'hyperframes';
+  const dir = serviceDir(id);
+  await gitSync(id);
+  const bun = findBun();
+  if (!bun) throw new Error('bun is required for hyperframes. Install bun, then retry.');
+  progressStep(id, 'Installing hyperframes dependencies', 40);
+  let last = '';
+  await runCommand(bun, ['install'], { cwd: dir, onLine: (text) => {
+    const line = String(text || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean).pop() || '';
+    if (line && line !== last && /install|resolved|package|saved/i.test(line)) {
+      last = line;
+      states[id].installStep = 'hyperframes: ' + line.slice(0, 80);
+    }
+  } });
+  // Studio loads its sibling workspace packages through their built entry
+  // points (studio-server, parsers, core, ...), so build the workspace once.
+  progressStep(id, 'Building hyperframes workspace packages', 70);
+  let lastBuild = '';
+  await runCommand(bun, ['run', 'build'], { cwd: dir, onLine: (text) => {
+    const line = String(text || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean).pop() || '';
+    if (line && line !== lastBuild && /build|built|done|error/i.test(line)) {
+      lastBuild = line;
+      states[id].installStep = 'hyperframes: ' + line.slice(0, 80);
+    }
+  } });
+  progressStep(id, 'Finishing hyperframes install', 96);
+  // Make sure the studio Vite binary is present.
+  const candidates = [
+    path.join(dir, 'packages', 'studio', 'node_modules', '.bin', 'vite'),
+    path.join(dir, 'node_modules', '.bin', 'vite'),
+    path.join(dir, 'node_modules', 'vite', 'bin', 'vite.js'),
+  ];
+  if (!candidates.some((p) => fs.existsSync(p))) {
+    throw new Error('hyperframes install finished without a Vite binary');
+  }
+  await ensureHyperframesProject(dir, bun);
+}
+
+// Studio opens the first project in packages/studio/data/projects. Without one
+// the UI sits on its "Waiting for preview server" splash forever, so seed a
+// blank starter project the first time the service is installed or started.
+async function ensureHyperframesProject(dir, bun) {
+  const projectsDir = path.join(dir, 'packages', 'studio', 'data', 'projects');
+  try {
+    if (fs.existsSync(projectsDir)) {
+      const hasProject = fs.readdirSync(projectsDir, { withFileTypes: true }).some((entry) => {
+        if (!entry.isDirectory() && !entry.isSymbolicLink()) return false;
+        return (
+          fs.existsSync(path.join(projectsDir, entry.name, 'index.html')) ||
+          fs.existsSync(path.join(projectsDir, entry.name, entry.name + '.html'))
+        );
+      });
+      if (hasProject) return;
+    }
+    fs.mkdirSync(projectsDir, { recursive: true });
+    await runCommand(
+      bun,
+      [path.join(dir, 'packages', 'cli', 'bin', 'hyperframes.mjs'), 'init', 'hello', '--non-interactive', '--example', 'blank', '--skip-skills'],
+      { cwd: projectsDir, env: { HYPERFRAMES_SKIP_SKILLS: '1' } },
+    );
+  } catch (err) {
+    log('hyperframes starter project seed skipped:', err && err.message ? err.message : err);
+  }
+}
+
+async function installService(id) {
+  const spec = SERVICE_SPECS[id];
+  if (!spec) throw new Error('Unknown embedded service: ' + id);
+  if (isInstalled(id)) return statusFor(id);
+  if (installPromises.has(id)) return statusFor(id);
+  const st = states[id];
+  Object.assign(st, initialState(), {
+    installing: true,
+    installStep: 'Preparing ' + spec.name,
+    installProgress: 2,
+  });
+  const promise = (async () => {
+    try {
+      if (id === 'voicebox') await installVoicebox();
+      else if (id === 'hyperframes') await installHyperframes();
+      fs.writeFileSync(markerPath(id), new Date().toISOString());
+      st.installing = false;
+      st.installStep = '';
+      st.installProgress = 100;
+      log(id, 'installed');
+    } catch (error) {
+      st.installing = false;
+      st.installStep = '';
+      st.installProgress = 0;
+      st.error = String((error && error.message) || error);
+      log(id, 'install failed:', st.error);
+    } finally {
+      installPromises.delete(id);
+    }
+  })();
+  installPromises.set(id, promise);
+  return statusFor(id);
+}
+
+function probe(url, timeoutMs = 2000) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (ok) => { if (!done) { done = true; resolve(ok); } };
+    const req = http.get(url, (res) => finish(res.statusCode >= 200 && res.statusCode < 500));
+    req.on('error', () => finish(false));
+    req.setTimeout(timeoutMs, () => { req.destroy(); finish(false); });
+  });
+}
+
+function attachProcess(id, proc, logPath) {
+  processes.set(id, proc);
+  proc.on('error', (error) => {
+    const st = states[id];
+    st.starting = false;
+    st.running = false;
+    st.healthy = false;
+    st.error = String((error && error.message) || error);
+    if (processes.get(id) === proc) processes.delete(id);
+  });
+  const sink = (chunk) => {
+    try {
+      const info = fs.statSync(logPath);
+      if (info.size > 4 * 1024 * 1024) fs.truncateSync(logPath, 0);
+    } catch (_) {}
+    try { fs.appendFileSync(logPath, String(chunk)); } catch (_) {}
+  };
+  proc.stdout.on('data', sink);
+  proc.stderr.on('data', sink);
+  proc.on('exit', () => {
+    if (processes.get(id) === proc) {
+      processes.delete(id);
+      const st = states[id];
+      st.running = false;
+      st.healthy = false;
+      st.starting = false;
+    }
+  });
+}
+
+async function spawnVoicebox() {
+  const spec = SERVICE_SPECS.voicebox;
+  const dir = serviceDir('voicebox');
+  const python = path.join(dir, 'backend', 'venv', 'bin', 'python');
+  if (!fs.existsSync(python)) throw new Error('voicebox Python environment is missing');
+  if (await probe(spec.url + '/health')) {
+    states.voicebox.running = true;
+    states.voicebox.healthy = true;
+    states.voicebox.starting = false;
+    return;
+  }
+  const proc = spawn(python, ['-m', 'uvicorn', 'backend.main:app', '--host', '127.0.0.1', '--port', String(spec.port)], {
+    cwd: dir,
+    env: buildEnv({ PYTHONUNBUFFERED: '1' }),
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  attachProcess('voicebox', proc, path.join(dir, 'voicebox.log'));
+  await waitHealthy('voicebox', '/health', 180000, proc);
+}
+
+function resolveViteBin(dir) {
+  const candidates = [
+    path.join(dir, 'packages', 'studio', 'node_modules', '.bin', 'vite'),
+    path.join(dir, 'node_modules', '.bin', 'vite'),
+    path.join(dir, 'node_modules', 'vite', 'bin', 'vite.js'),
+  ];
+  return candidates.find((p) => fs.existsSync(p)) || '';
+}
+
+async function spawnHyperframes() {
+  const spec = SERVICE_SPECS.hyperframes;
+  const dir = serviceDir('hyperframes');
+  const bun = findBun();
+  if (!bun) throw new Error('bun is required for hyperframes');
+  const viteBin = resolveViteBin(dir);
+  if (!viteBin) throw new Error('hyperframes Vite binary is missing');
+  if (await probe(spec.url + '/')) {
+    states.hyperframes.running = true;
+    states.hyperframes.healthy = true;
+    states.hyperframes.starting = false;
+    return;
+  }
+  await ensureHyperframesProject(dir, bun);
+  const proc = spawn(bun, ['--bun', viteBin, '--host', '127.0.0.1', '--port', String(spec.port), '--strictPort'], {
+    cwd: path.join(dir, 'packages', 'studio'),
+    env: buildEnv({ BROWSER: 'none', DO_NOT_TRACK: '1' }),
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  attachProcess('hyperframes', proc, path.join(dir, 'hyperframes.log'));
+  await waitHealthy('hyperframes', '/', 120000, proc);
+}
+
+async function waitHealthy(id, healthPath, timeoutMs, proc) {
+  const spec = SERVICE_SPECS[id];
+  const st = states[id];
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (proc.exitCode !== null) {
+      st.running = false;
+      st.healthy = false;
+      st.starting = false;
+      st.error = spec.name + ' exited during startup (see ' + path.join(serviceDir(id), id + '.log') + ')';
+      return;
+    }
+    if (await probe(spec.url + healthPath, 2000)) {
+      st.running = true;
+      st.healthy = true;
+      st.starting = false;
+      st.error = '';
+      log(id, 'running at ' + spec.url);
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 1200));
+  }
+  st.starting = true;
+}
+
+function beginSpawn(id) {
+  const st = states[id];
+  st.starting = true;
+  const promise = (async () => {
+    try {
+      if (id === 'voicebox') await spawnVoicebox();
+      else if (id === 'hyperframes') await spawnHyperframes();
+    } catch (error) {
+      st.starting = false;
+      st.running = false;
+      st.healthy = false;
+      st.error = String((error && error.message) || error);
+      log(id, 'failed to start:', st.error);
+    } finally {
+      startPromises.delete(id);
+    }
+  })();
+  startPromises.set(id, promise);
+  return promise;
+}
+
+function startService(id) {
+  const spec = SERVICE_SPECS[id];
+  if (!spec) throw new Error('Unknown embedded service: ' + id);
+  const st = states[id];
+  if (startPromises.has(id)) return statusFor(id);
+  if (st.running && st.healthy) return statusFor(id);
+  st.error = '';
+  if (!isInstalled(id)) {
+    if (!installPromises.has(id)) installService(id);
+    const install = installPromises.get(id);
+    if (!install) return statusFor(id);
+    const promise = install.then(() => {
+      if (!isInstalled(id)) {
+        startPromises.delete(id);
+        return null;
+      }
+      return beginSpawn(id);
+    }).catch(() => { startPromises.delete(id); });
+    startPromises.set(id, promise);
+    return statusFor(id);
+  }
+  beginSpawn(id);
+  return statusFor(id);
+}
+
+function stopService(id) {
+  const spec = SERVICE_SPECS[id];
+  if (!spec) throw new Error('Unknown embedded service: ' + id);
+  const proc = processes.get(id);
+  processes.delete(id);
+  const st = states[id];
+  st.running = false;
+  st.healthy = false;
+  st.starting = false;
+  if (proc) {
+    try { proc.kill('SIGTERM'); } catch (_) {}
+    setTimeout(() => { try { proc.kill('SIGKILL'); } catch (_) {} }, 2000);
+  }
+  return statusFor(id);
+}
+
+function statusFor(id) {
+  const spec = SERVICE_SPECS[id];
+  const st = states[id];
+  return {
+    id,
+    name: spec.name,
+    installed: isInstalled(id),
+    installing: st.installing,
+    installStep: st.installStep,
+    installProgress: st.installProgress,
+    running: st.running,
+    healthy: st.healthy,
+    starting: st.starting,
+    port: spec.port,
+    url: spec.url,
+    error: st.error,
+  };
+}
+
+// All three services share one IPC surface. ComfyUI is passed in so its
+// snapshot/start/stop live alongside voicebox and hyperframes.
+function registerIpc(ipcMain, comfyui) {
+  const serviceStatus = (id) => {
+    if (id === 'comfyui') return comfyui ? comfyui.snapshot() : null;
+    return SERVICE_SPECS[id] ? statusFor(id) : null;
+  };
+  const allStatus = () => {
+    const out = {};
+    if (comfyui) out.comfyui = comfyui.snapshot();
+    for (const id of Object.keys(SERVICE_SPECS)) out[id] = statusFor(id);
+    return out;
+  };
+  const start = (id) => {
+    if (id === 'comfyui') return comfyui ? comfyui.start() : null;
+    return startService(id);
+  };
+  const stop = (id) => {
+    if (id === 'comfyui') return comfyui ? comfyui.stop() : null;
+    return stopService(id);
+  };
+  const install = (id) => {
+    if (id === 'comfyui') return comfyui ? comfyui.installDeps() : null;
+    return installService(id);
+  };
+
+  ipcMain.handle('embedded:status', async () => allStatus());
+  ipcMain.handle('embedded:start', async (_e, id) => start(id));
+  ipcMain.handle('embedded:stop', async (_e, id) => stop(id));
+  ipcMain.handle('embedded:install', async (_e, id) => install(id));
+  ipcMain.handle('embedded:install-all', async () => {
+    const ids = ['comfyui'].concat(Object.keys(SERVICE_SPECS));
+    ids.forEach((id) => { try { start(id); } catch (_) {} });
+    return allStatus();
+  });
+
+  const startAll = () => {
+    const ids = ['comfyui'].concat(Object.keys(SERVICE_SPECS));
+    for (const id of ids) {
+      try { start(id); } catch (error) { log(id, 'bootstrap error:', error && error.message); }
+    }
+  };
+  return { allStatus, start, stop, install, startAll };
 }
 
 module.exports = {
   SERVICES_ROOT,
-  SERVICE_PORTS,
   SERVICE_SPECS,
   installService,
   startService,
   stopService,
-  serviceStatus,
-  ensureAllServices,
+  statusFor,
   registerIpc,
   isInstalled,
-  getServiceDir,
+  serviceDir,
 };

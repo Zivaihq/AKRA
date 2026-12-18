@@ -49,3 +49,7 @@ playwright-report/
 # Typing bar build output is generated from ui/ by `npm run build:bar`
 resources/typing-bar/index.html
 resources/typing-bar/assets/
+
+# Python bytecode
+__pycache__/
+*.pyc

@@ -122,6 +122,7 @@
     ],
     "extraResources": [
       "resources/typing-bar/**",
+      "vendor/comfyui/**",
       {
         "from": "vendor/freellmapi/client",
         "to": "freellmapi-client"
@@ -130,6 +131,7 @@
     ],
     "asarUnpack": [
       "vendor/freellmapi/**",
+      "vendor/comfyui/**",
       "node_modules/better-sqlite3/**"
     ]
   }

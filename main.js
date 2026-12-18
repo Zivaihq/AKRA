@@ -88,6 +88,21 @@ try {
 
 const { supabaseService, syncEngine } = require('./services/supabase');
 const { vaultService } = require('./services/vault');
+
+// Embedded ComfyUI: vendored upstream source, run like FreeLLMAPI — started
+// hidden at launch on loopback, with its Python runtime self-installed once.
+const comfyuiService = require('./services/comfyui');
+try {
+  comfyuiService.init({
+    appPath: app.getAppPath(),
+    isPackaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    userDataDir: app.getPath('userData'),
+  });
+} catch (error) {
+  console.warn('ComfyUI init failed:', error.message);
+}
+
 const { processManager } = require('./services/process-manager');
 const notchProviders = require('./services/notch-providers');
 const { startMcpServer, startMcpHttpServer } = require('./mcp-server');
@@ -2054,6 +2069,11 @@ const socialBridge = createSocialBridge({ vault: vaultService });
 const initVirtualDevices = require('./services/virtual-devices');
 initVirtualDevices();
 
+// ARGON embedded services (ComfyUI, voicebox, hyperframes) — install and start
+// in the background; the ARGON sidebar tabs show each service's own UI.
+const { registerIpc: registerArgonEmbedded } = require('./services/argon-embedded-services');
+const argonEmbedded = registerArgonEmbedded(ipcMain, comfyuiService);
+
 // Email entries keep their IMAP uid in `raw` so Mark read and Reply can reach
 // the server through the mail bridge.
 function emailToUnified(account, message) {
@@ -3487,6 +3507,10 @@ function freeLlmApiOrigins() {
     origins.push('http://127.0.0.1:' + port, 'http://localhost:' + port);
   }
   origins.push('http://127.0.0.1:3001', 'http://localhost:3001');
+  // ARGON's embedded ComfyUI (8188), voicebox (17493) and hyperframes (5190) tabs.
+  for (const port of [8188, 17493, 5190]) {
+    origins.push('http://127.0.0.1:' + port, 'http://localhost:' + port);
+  }
   return origins;
 }
 
@@ -3508,7 +3532,7 @@ const WIDGET_NETWORK = {
 // dashboard in a card. Drop only that refusal for the local router; nothing
 // else changes. The embedded engine takes 31415, or the next free port up to
 // 31464; 3001 stays allowed for an existing standalone server install.
-const FREELLMAPI_FRAME_PORT = /^http:\/\/(127\.0\.0\.1|localhost):(3141[5-9]|314[2-5][0-9]|3001)\//i;
+const FREELLMAPI_FRAME_PORT = /^http:\/\/(127\.0\.0\.1|localhost):(3141[5-9]|314[2-5][0-9]|3001|8188|17493|5190)\//i;
 
 function allowFreeLlmApiEmbed(headers) {
   for (const key of Object.keys(headers)) {
@@ -3760,6 +3784,14 @@ app.whenReady().then(async () => {
   freeLlmApi.start().catch((error) => {
     console.warn('FreeLLMAPI not started:', error.message);
   });
+
+  // Embedded ComfyUI, voicebox and hyperframes: same pattern. First launch
+  // installs their runtimes in the background; later launches start at once.
+  try {
+    argonEmbedded.startAll();
+  } catch (error) {
+    console.warn('[argon-embedded] bootstrap error:', (error && error.message) || error);
+  }
 
   // Permissions are opt-in: the drawer's Permissions button asks for them
   // through the permissions:request IPC, so launch never shows a prompt.
