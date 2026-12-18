@@ -1,0 +1,1 @@
+var e=`mx-auto w-full max-w-5xl`;export{e as t};

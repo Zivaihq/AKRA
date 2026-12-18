@@ -1,0 +1,1 @@
+import{n as e}from"./errors-DJx3PGlS.js";var t=`Verified WebSockets are not supported in browser environments: browsers do not expose TLS certificate details, so the connection cannot be pinned to the attested enclave key.`;async function n(n){throw new e(t)}async function r(n,r,i){throw new e(t)}export{r as createPinnedWebSocket,n as pinnedWsClientOptions};

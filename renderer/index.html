@@ -194,6 +194,7 @@
         <button type="button" data-rk-tab="comfyui" data-no-drag>ComfyUI</button>
         <button type="button" data-rk-tab="voicebox" data-no-drag>voicebox</button>
         <button type="button" data-rk-tab="hyperframes" data-no-drag>hyperframes</button>
+        <button type="button" data-rk-tab="openwhispr" data-no-drag>OpenWhispr</button>
       </nav>
       <div class="rk-pane" id="rakazoPaneAgent">
         <div class="rk-state" id="rakazoState">
@@ -255,6 +256,20 @@
           <div class="rk-llm-empty" data-rk-empty>
             <b data-rk-empty-title>Starting hyperframes…</b>
             <span data-rk-empty-text>hyperframes installs its Bun workspace on first use.</span>
+            <button type="button" class="rk-btn" data-rk-retry data-no-drag>Retry</button>
+          </div>
+        </div>
+      </div>
+      <div class="rk-pane rk-llm" id="rakazoPaneOpenwhispr" data-rk-service="openwhispr" hidden>
+        <div class="rk-llm-bar">
+          <span class="rk-llm-status" data-rk-status>Starting…</span>
+          <button type="button" class="rk-btn" data-rk-reload data-no-drag>Reload</button>
+        </div>
+        <div class="rk-llm-stage">
+          <iframe data-rk-frame title="OpenWhispr" hidden></iframe>
+          <div class="rk-llm-empty" data-rk-empty>
+            <b data-rk-empty-title>Starting OpenWhispr…</b>
+            <span data-rk-empty-text>OpenWhispr starts with AKRA.</span>
             <button type="button" class="rk-btn" data-rk-retry data-no-drag>Retry</button>
           </div>
         </div>

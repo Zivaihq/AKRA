@@ -561,29 +561,44 @@ function statusFor(id) {
   };
 }
 
-// All three services share one IPC surface. ComfyUI is passed in so its
-// snapshot/start/stop live alongside voicebox and hyperframes.
-function registerIpc(ipcMain, comfyui) {
+// All embedded services share one IPC surface. ComfyUI and OpenWhispr are
+// passed in so their snapshots/start/stop live alongside voicebox and
+// hyperframes.
+function registerIpc(ipcMain, comfyui, openwhispr) {
   const serviceStatus = (id) => {
     if (id === 'comfyui') return comfyui ? comfyui.snapshot() : null;
+    if (id === 'openwhispr') return openwhispr ? openwhispr.snapshot() : null;
     return SERVICE_SPECS[id] ? statusFor(id) : null;
   };
   const allStatus = () => {
     const out = {};
     if (comfyui) out.comfyui = comfyui.snapshot();
+    if (openwhispr) out.openwhispr = openwhispr.snapshot();
     for (const id of Object.keys(SERVICE_SPECS)) out[id] = statusFor(id);
     return out;
   };
+  const extras = () => {
+    const ids = [];
+    if (comfyui) ids.push('comfyui');
+    if (openwhispr) ids.push('openwhispr');
+    return ids;
+  };
   const start = (id) => {
     if (id === 'comfyui') return comfyui ? comfyui.start() : null;
+    if (id === 'openwhispr') return openwhispr ? openwhispr.start() : null;
     return startService(id);
   };
   const stop = (id) => {
     if (id === 'comfyui') return comfyui ? comfyui.stop() : null;
+    if (id === 'openwhispr') {
+      if (openwhispr) openwhispr.stop();
+      return openwhispr ? openwhispr.snapshot() : null;
+    }
     return stopService(id);
   };
   const install = (id) => {
     if (id === 'comfyui') return comfyui ? comfyui.installDeps() : null;
+    if (id === 'openwhispr') return openwhispr ? openwhispr.snapshot() : null;
     return installService(id);
   };
 
@@ -592,13 +607,13 @@ function registerIpc(ipcMain, comfyui) {
   ipcMain.handle('embedded:stop', async (_e, id) => stop(id));
   ipcMain.handle('embedded:install', async (_e, id) => install(id));
   ipcMain.handle('embedded:install-all', async () => {
-    const ids = ['comfyui'].concat(Object.keys(SERVICE_SPECS));
+    const ids = extras().concat(Object.keys(SERVICE_SPECS));
     ids.forEach((id) => { try { start(id); } catch (_) {} });
     return allStatus();
   });
 
   const startAll = () => {
-    const ids = ['comfyui'].concat(Object.keys(SERVICE_SPECS));
+    const ids = extras().concat(Object.keys(SERVICE_SPECS));
     for (const id of ids) {
       try { start(id); } catch (error) { log(id, 'bootstrap error:', error && error.message); }
     }

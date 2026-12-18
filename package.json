@@ -127,6 +127,7 @@
         "from": "vendor/freellmapi/client",
         "to": "freellmapi-client"
       },
+      "vendor/openwhispr/**",
       "resources/wallet/**"
     ],
     "asarUnpack": [

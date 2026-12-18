@@ -1,0 +1,1 @@
+import{n as e}from"./errors-DJx3PGlS.js";async function t(t,n){throw new e(`TLS certificate pinning is not supported in browser environments. This should not have been called - please report this as a bug.`)}export{t as createPinnedTlsFetch};

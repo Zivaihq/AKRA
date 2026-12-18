@@ -1,0 +1,1 @@
+var e=`rounded-2xl border border-default/70 bg-surface-primary/50 dark:bg-surface-primary/60`,t=`flex h-12 w-12 items-center justify-center rounded-xl border border-default/70 bg-text-primary/4`;export{t as n,e as t};

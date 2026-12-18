@@ -103,6 +103,20 @@ try {
   console.warn('ComfyUI init failed:', error.message);
 }
 
+// Embedded OpenWhispr: vendored Control Panel client served on loopback, started
+// hidden at launch like FreeLLMAPI and shown in its own ARGON rail tab.
+const openwhisprService = require('./services/openwhispr');
+try {
+  openwhisprService.init({
+    appPath: app.getAppPath(),
+    isPackaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    preferredPort: 5184,
+  });
+} catch (error) {
+  console.warn('OpenWhispr init failed:', error.message);
+}
+
 const { processManager } = require('./services/process-manager');
 const notchProviders = require('./services/notch-providers');
 const { startMcpServer, startMcpHttpServer } = require('./mcp-server');
@@ -1309,6 +1323,11 @@ ipcMain.handle('permissions:request', async () => {
 ipcMain.handle('freellmapi:status', async () => freeLlmApi.status());
 ipcMain.handle('freellmapi:restart', async () => freeLlmApi.restart());
 
+// Embedded OpenWhispr Control Panel: same status/restart contract for the
+// ARGON rail tab (also exposed through the unified embedded:* surface).
+ipcMain.handle('openwhispr:status', async () => openwhisprService.status());
+ipcMain.handle('openwhispr:restart', async () => openwhisprService.restart());
+
 ipcMain.handle('permissions:open-settings', async (_event, key) => {
   const pane = SYSTEM_PERMISSION_PANES[String(key || '')];
   if (!pane) return { ok: false, error: 'Unknown permission' };
@@ -2069,10 +2088,10 @@ const socialBridge = createSocialBridge({ vault: vaultService });
 const initVirtualDevices = require('./services/virtual-devices');
 initVirtualDevices();
 
-// ARGON embedded services (ComfyUI, voicebox, hyperframes) — install and start
-// in the background; the ARGON sidebar tabs show each service's own UI.
+// ARGON embedded services (ComfyUI, voicebox, hyperframes, OpenWhispr) — install
+// and start in the background; the ARGON sidebar tabs show each service's own UI.
 const { registerIpc: registerArgonEmbedded } = require('./services/argon-embedded-services');
-const argonEmbedded = registerArgonEmbedded(ipcMain, comfyuiService);
+const argonEmbedded = registerArgonEmbedded(ipcMain, comfyuiService, openwhisprService);
 
 // Email entries keep their IMAP uid in `raw` so Mark read and Reply can reach
 // the server through the mail bridge.
@@ -3507,8 +3526,12 @@ function freeLlmApiOrigins() {
     origins.push('http://127.0.0.1:' + port, 'http://localhost:' + port);
   }
   origins.push('http://127.0.0.1:3001', 'http://localhost:3001');
-  // ARGON's embedded ComfyUI (8188), voicebox (17493) and hyperframes (5190) tabs.
+  // ARGON's embedded ComfyUI (8188), voicebox (17493), hyperframes (5190) and
+  // OpenWhispr (5184-5199) tabs.
   for (const port of [8188, 17493, 5190]) {
+    origins.push('http://127.0.0.1:' + port, 'http://localhost:' + port);
+  }
+  for (let port = 5184; port < 5200; port += 1) {
     origins.push('http://127.0.0.1:' + port, 'http://localhost:' + port);
   }
   return origins;
@@ -3532,7 +3555,7 @@ const WIDGET_NETWORK = {
 // dashboard in a card. Drop only that refusal for the local router; nothing
 // else changes. The embedded engine takes 31415, or the next free port up to
 // 31464; 3001 stays allowed for an existing standalone server install.
-const FREELLMAPI_FRAME_PORT = /^http:\/\/(127\.0\.0\.1|localhost):(3141[5-9]|314[2-5][0-9]|3001|8188|17493|5190)\//i;
+const FREELLMAPI_FRAME_PORT = /^http:\/\/(127\.0\.0\.1|localhost):(3141[5-9]|314[2-5][0-9]|3001|8188|17493|5190|518[4-9]|519[0-9])\//i;
 
 function allowFreeLlmApiEmbed(headers) {
   for (const key of Object.keys(headers)) {
@@ -3785,8 +3808,9 @@ app.whenReady().then(async () => {
     console.warn('FreeLLMAPI not started:', error.message);
   });
 
-  // Embedded ComfyUI, voicebox and hyperframes: same pattern. First launch
-  // installs their runtimes in the background; later launches start at once.
+  // Embedded ComfyUI, voicebox, hyperframes and OpenWhispr: same pattern.
+  // First launch installs external runtimes in the background; later launches
+  // start at once. OpenWhispr serves its vendored client in-process.
   try {
     argonEmbedded.startAll();
   } catch (error) {
@@ -3850,6 +3874,7 @@ app.on('before-quit', () => {
 app.on('will-quit', () => {
   try { stopRakazo(); } catch (_) {}
   try { freeLlmApi.stop(); } catch (_) {}
+  try { openwhisprService.stop(); } catch (_) {}
   try { notchProviders.stop(); } catch (_) {}
   clearTimeout(notchHideTimer);
   if (notchSettingsWindow && !notchSettingsWindow.isDestroyed()) {

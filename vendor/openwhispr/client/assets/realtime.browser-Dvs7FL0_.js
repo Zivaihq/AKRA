@@ -1,0 +1,1 @@
+import{n as e}from"./errors-DJx3PGlS.js";async function t(t,n,r){throw new e(`Verified realtime connections are not supported in browser environments: browsers do not expose TLS certificate details, so the connection cannot be pinned to the attested enclave key.`)}export{t as createPinnedRealtimeWS};

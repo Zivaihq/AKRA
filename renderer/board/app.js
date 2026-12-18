@@ -3302,6 +3302,7 @@
     comfyui: document.getElementById('rakazoPaneComfyui'),
     voicebox: document.getElementById('rakazoPaneVoicebox'),
     hyperframes: document.getElementById('rakazoPaneHyperframes'),
+    openwhispr: document.getElementById('rakazoPaneOpenwhispr'),
   };
   const rkLlmFrame = document.getElementById('rkLlmFrame');
   const rkLlmEmpty = document.getElementById('rkLlmEmpty');
@@ -3360,13 +3361,14 @@
     rkLlmConnect(false);
   }
 
-  /* The three embedded local services (ComfyUI, voicebox, hyperframes) get
-     their own rail tabs. Each pane is a status bar plus the service's own UI
-     in an iframe, started and installed on demand through the main process. */
+  /* The embedded local services (ComfyUI, voicebox, hyperframes, OpenWhispr)
+     get their own rail tabs. Each pane is a status bar plus the service's own
+     UI in an iframe, started and installed on demand through the main process. */
   const RK_SERVICES = {
     comfyui: { label: 'ComfyUI', hint: 'ComfyUI installs its Python runtime on first use.' },
     voicebox: { label: 'voicebox', hint: 'voicebox installs its Python and web runtime on first use.' },
     hyperframes: { label: 'hyperframes', hint: 'hyperframes installs its Bun workspace on first use.' },
+    openwhispr: { label: 'OpenWhispr', hint: 'OpenWhispr starts with AKRA.', path: '/?panel=true' },
   };
   const rkServiceState = {};
   Object.keys(RK_SERVICES).forEach((id) => {
@@ -3418,7 +3420,8 @@
     const render = (result) => {
       st.last = result;
       if (!result) return;
-      const url = result.url ? String(result.url).replace(/\/+$/, '') + '/' : '';
+      const base = result.url ? String(result.url).replace(/\/+$/, '') : '';
+      const url = base ? base + (RK_SERVICES[id].path || '/') : '';
       if (result.running && result.healthy) {
         clearTimeout(st.timer);
         setStatus('on', 'Running');

@@ -1,0 +1,1 @@
+import{i as e}from"./SyncService-CpAR26ch.js";import{m as t,y as n}from"./workspaceStore-Bh5gIPun.js";async function r({revalidateLeaderboards:r=!0}={}){n({revalidate:r}),await t.getState().refresh({fresh:!0}),window.dispatchEvent(new Event(`usage-changed`)),e.requestSyncAll(`manual`)}export{r as t};

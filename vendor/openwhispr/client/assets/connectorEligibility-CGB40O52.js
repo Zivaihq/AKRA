@@ -1,0 +1,1 @@
+function e(e,t){return e.status===`success`?e.data.isSubscribed||e.data.isTrial:t}export{e as t};

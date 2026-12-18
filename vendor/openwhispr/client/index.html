@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!--
+      Defense in depth against images an injected model reply points at an
+      attacker's server. Remote images are limited to avatar hosts: Gravatar,
+      Google profile photos (Microsoft photos arrive as data: URLs), and the
+      production and preview workspace-icon Blob stores. The stores are named
+      exactly, since anyone can create one under public.blob.vercel-storage.com;
+      a new store must be listed here before the API serves icons from it (until
+      then icons show initials). A meta tag because the packaged build loads from
+      file://, which has no response headers.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="img-src 'self' data: https://www.gravatar.com https://lh3.googleusercontent.com https://lh4.googleusercontent.com https://lh5.googleusercontent.com https://lh6.googleusercontent.com https://ja8ti2toradt16sd.public.blob.vercel-storage.com https://x9ywypmymer60x8e.public.blob.vercel-storage.com"
+    />
+    <link rel="icon" type="image/png" href="./assets/icon-gTwPCoAw.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OpenWhispr</title>
+    <script type="module" crossorigin src="./assets/index-Z3wdScO9.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-QTnfLwEv.js">
+    <link rel="modulepreload" crossorigin href="./assets/vendor-radix-cROcJrg4.js">
+    <link rel="modulepreload" crossorigin href="./assets/react-C50xjNhM.js">
+    <link rel="modulepreload" crossorigin href="./assets/logger-CHMgCGox.js">
+    <link rel="modulepreload" crossorigin href="./assets/enterpriseIdentityStore-Lf-Rl0gN.js">
+    <link rel="modulepreload" crossorigin href="./assets/i18nInstance-DuAUdJZQ.js">
+    <link rel="modulepreload" crossorigin href="./assets/i18n-DIOmw7KC.js">
+    <link rel="modulepreload" crossorigin href="./assets/uiLanguageRuntime-BN01pJLI.js">
+    <link rel="modulepreload" crossorigin href="./assets/emailCompose-BZhkvARm.js">
+    <link rel="modulepreload" crossorigin href="./assets/preload-helper-HclGiUj8.js">
+    <link rel="modulepreload" crossorigin href="./assets/settingsStore-DKtAPJnp.js">
+    <link rel="modulepreload" crossorigin href="./assets/icons-DukJ4ynl.js">
+    <link rel="modulepreload" crossorigin href="./assets/platform-bBGnQ_U8.js">
+    <link rel="modulepreload" crossorigin href="./assets/ModelRegistry-g5prK5IM.js">
+    <link rel="modulepreload" crossorigin href="./assets/parseTranscriptSegments-DCE_hQOa.js">
+    <link rel="modulepreload" crossorigin href="./assets/transcriptEvidence-BxYlMHoq.js">
+    <link rel="modulepreload" crossorigin href="./assets/stream-PXzHwxbN.js">
+    <link rel="modulepreload" crossorigin href="./assets/externalLinks-DGo5qkIT.js">
+    <link rel="modulepreload" crossorigin href="./assets/authRequestContext-C1Fp7dvo.js">
+    <link rel="modulepreload" crossorigin href="./assets/auth-D-kmu_EY.js">
+    <link rel="modulepreload" crossorigin href="./assets/ReasoningService-BmQe4VOR.js">
+    <link rel="modulepreload" crossorigin href="./assets/cloudApi-mbaY1UT-.js">
+    <link rel="modulepreload" crossorigin href="./assets/AnalyticsService-KlP8uktJ.js">
+    <link rel="modulepreload" crossorigin href="./assets/dictationRouting-CVuTOIiA.js">
+    <link rel="modulepreload" crossorigin href="./assets/dictationAgentInference-COKI_7e8.js">
+    <link rel="modulepreload" crossorigin href="./assets/NotesService-BNxuO-9M.js">
+    <link rel="modulepreload" crossorigin href="./assets/LeaderboardService-DTRz7e51.js">
+    <link rel="modulepreload" crossorigin href="./assets/subscriptionFlag-BjJlLi2R.js">
+    <link rel="modulepreload" crossorigin href="./assets/workspaceStore-Bh5gIPun.js">
+    <link rel="modulepreload" crossorigin href="./assets/workspaceBilling-9tRjQzJZ.js">
+    <link rel="modulepreload" crossorigin href="./assets/utils-_-3Ly2n9.js">
+    <link rel="modulepreload" crossorigin href="./assets/shared-gKIRDnPz.js">
+    <link rel="modulepreload" crossorigin href="./assets/SyncService-CpAR26ch.js">
+    <link rel="modulepreload" crossorigin href="./assets/connectorStatusStore-Bi3CwNAy.js">
+    <link rel="modulepreload" crossorigin href="./assets/connectorApprovalStore-BvyjsCI8.js">
+    <link rel="modulepreload" crossorigin href="./assets/historyMessages-Dq3TydV6.js">
+    <link rel="modulepreload" crossorigin href="./assets/describeProviderError-Bsihp40g.js">
+    <link rel="modulepreload" crossorigin href="./assets/settingsTargets-CAtcUIMU.js">
+    <link rel="modulepreload" crossorigin href="./assets/skillsStore-mnjDL_Q1.js">
+    <link rel="modulepreload" crossorigin href="./assets/skillApprovalStore-CFDSra_p.js">
+    <link rel="modulepreload" crossorigin href="./assets/usageStore-D-ySDl1a.js">
+    <link rel="modulepreload" crossorigin href="./assets/connectorEligibility-CGB40O52.js">
+    <link rel="modulepreload" crossorigin href="./assets/githubMentions-RktTBo6n.js">
+    <link rel="modulepreload" crossorigin href="./assets/workspaceSelection-CPUyr_4m.js">
+    <link rel="modulepreload" crossorigin href="./assets/assistantNoteScope-DtQ9ozr5.js">
+    <link rel="modulepreload" crossorigin href="./assets/agentInteractionStore-BbY_PhRg.js">
+    <link rel="modulepreload" crossorigin href="./assets/meetingJoinUrl-DSn06bQI.js">
+    <link rel="modulepreload" crossorigin href="./assets/dateFormatting-Cg6alS-D.js">
+    <link rel="modulepreload" crossorigin href="./assets/sharedDictionaryActions-C2b5AyvT.js">
+    <link rel="modulepreload" crossorigin href="./assets/chatTurnEngine-BitDcReU.js">
+    <link rel="modulepreload" crossorigin href="./assets/useAuth-CVQQmN7G.js">
+    <link rel="modulepreload" crossorigin href="./assets/input-CE2DPl-y.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-fkh1Lww9.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html> 
