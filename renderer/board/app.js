@@ -6779,6 +6779,36 @@
     } catch (_) {}
   });
 
+  // OpenWhispr embedded panel bridge: request/response relay between the
+  // vendored iframe shim and the main process (hotkeys, whisper, llama, etc.).
+  let owFrameWindow = null;
+  const resolveOwFrame = () => {
+    const pane = document.getElementById('rakazoPaneOpenwhispr');
+    const frame = pane && pane.querySelector('iframe');
+    owFrameWindow = frame && frame.contentWindow ? frame.contentWindow : null;
+    return owFrameWindow;
+  };
+  window.addEventListener('message', (e) => {
+    const d = e.data;
+    if (!d || d.__owIpc !== true || !d.channel) return;
+    if (!window.electronAPI || typeof window.electronAPI.owIpcRequest !== 'function') return;
+    window.electronAPI.owIpcRequest({ id: d.id, method: d.channel, args: d.args || [] });
+  });
+  if (window.electronAPI && typeof window.electronAPI.on === 'function') {
+    window.electronAPI.on('ow-ipc-response', (payload) => {
+      const frameWindow = owFrameWindow || resolveOwFrame();
+      if (!frameWindow) return;
+      try {
+        frameWindow.postMessage({
+          __owIpc: true,
+          id: payload && payload.id,
+          result: payload && payload.result,
+          error: payload && payload.error,
+        }, '*');
+      } catch (_) {}
+    });
+  }
+
   window.addEventListener('resize', () => applyBarHeight());
 
   window.addEventListener('keydown', (e) => {

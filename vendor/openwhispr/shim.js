@@ -1,14 +1,14 @@
 (function () {
   window.__owShim = true;
+
+  // Preseed localStorage so the renderer thinks onboarding/auth is done
   try {
     localStorage.setItem('onboardingCompleted', 'true');
     localStorage.setItem('authenticationSkipped', 'true');
     localStorage.setItem('skipAuth', 'true');
   } catch (_) {}
 
-  // OpenWhispr's cloud auth session check would call the public auth service
-  // from a browser origin it does not allow. Inside AKRA the app runs without
-  // an account, so answer with an empty session locally.
+  // Block cloud auth requests (renderer expects null session)
   try {
     const nativeFetch = window.fetch.bind(window);
     window.fetch = function (input, init) {
@@ -151,7 +151,7 @@
   }
 
   // ---------------------------------------------------------------------
-  // ElectronAPI shim
+  // ElectronAPI shim - bridges to main process via postMessage
   // ---------------------------------------------------------------------
   const listeners = {};
   function on(name) {
@@ -191,31 +191,127 @@
     return clash;
   }
 
+  // IPC bridge via postMessage to main process
+  const pendingCalls = new Map();
+  let callId = 0;
+
+  function invokeMain(channel, ...args) {
+    return new Promise((resolve, reject) => {
+      const id = ++callId;
+      pendingCalls.set(id, { resolve, reject });
+      window.parent.postMessage({ __owIpc: true, id, channel, args }, '*');
+      // Timeout after 30s
+      setTimeout(() => {
+        if (pendingCalls.has(id)) {
+          pendingCalls.delete(id);
+          reject(new Error('IPC timeout: ' + channel));
+        }
+      }, 30000);
+    });
+  }
+
+  window.addEventListener('message', (event) => {
+    if (!event.data || !event.data.__owIpc) return;
+    const { id, result, error } = event.data;
+    const pending = pendingCalls.get(id);
+    if (pending) {
+      pendingCalls.delete(id);
+      if (error) pending.reject(new Error(error));
+      else pending.resolve(result);
+    }
+  });
+
+  // Browser-native audio recording (replaces native whisper.cpp)
+  let mediaRecorder = null;
+  let audioChunks = [];
+  let audioStream = null;
+
+  async function startBrowserRecording(options = {}) {
+    try {
+      const constraints = {
+        audio: {
+          sampleRate: 16000,
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          ...options.audio
+        }
+      };
+      audioStream = await navigator.mediaDevices.getUserMedia(constraints);
+      mediaRecorder = new MediaRecorder(audioStream, { mimeType: 'audio/webm;codecs=opus' });
+      audioChunks = [];
+      mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) audioChunks.push(e.data); };
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  }
+
+  async function stopBrowserRecording() {
+    return new Promise((resolve) => {
+      if (!mediaRecorder) return resolve({ success: false, error: 'Not recording' });
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(audioChunks, { type: 'audio/webm;codecs=opus' });
+        audioChunks = [];
+        if (audioStream) {
+          audioStream.getTracks().forEach(t => t.stop());
+          audioStream = null;
+        }
+        mediaRecorder = null;
+        resolve({ success: true, blob });
+      };
+      mediaRecorder.stop();
+    });
+  }
+
+  // Browser-native WASM whisper (via transformers.js)
+  let whisperModel = null;
+  async function transcribeWithWasm(audioBlob, options = {}) {
+    try {
+      if (!whisperModel) {
+        // Dynamic import of transformers.js whisper
+        const { pipeline } = await import('https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2');
+        whisperModel = await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny.en', {
+          dtype: 'q8',
+          device: 'webgpu'
+        });
+      }
+      const arrayBuffer = await audioBlob.arrayBuffer();
+      const audioData = new Float32Array(arrayBuffer);
+      const result = await whisperModel(audioData, { language: options.language || 'en' });
+      return { success: true, text: result.text };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  }
+
+  // Global hotkeys via Keyboard API (limited) + main process bridge
+  const hotkeyHandlers = new Map();
+
+  // ---------------------------------------------------------------------
+  // Overrides matching OpenWhispr's electronAPI surface
+  // ---------------------------------------------------------------------
   const overrides = {
-    getPlatform: () => 'darwin',
-    platform: 'darwin',
-    arch: 'arm64',
-    osVersion: '25.0.0',
-    initialModelRegistrySnapshot: null,
-    getPostMigrationState: () => Promise.resolve({ justMigrated: false }),
+    // Platform / App
+    getPlatform: () => navigator.platform,
+    getAppVersion: () => Promise.resolve({ version: '1.12.7-embedded' }),
+    getArch: () => navigator.hardwareConcurrency ? 'arm64' : 'x64',
+    getOsVersion: () => navigator.userAgent,
+
+    // Auth / Account
     getActiveAccountScope: () => Promise.resolve({ accountId: null, authGeneration: 0 }),
     getDatabaseAccountScope: () => Promise.resolve({ accountId: null, visibleAccountId: null }),
     authGetTokenState: () => Promise.resolve({ token: null, generation: 0 }),
-    getMainWindowHorizontalDirection: () => 'ltr',
-    getUiLanguage: () => Promise.resolve('en'),
-    getAppVersion: () => Promise.resolve({ version: '1.12.7' }),
-    getDeviceNotes: () => Promise.resolve({ folders: [], notes: [] }),
-    getModelRegistry: () => Promise.resolve({}),
-    getModelRegistryUpdates: () => Promise.resolve(false),
+    getUiLanguage: () => Promise.resolve(navigator.language || 'en'),
     getEffectivePolicy: undefined,
     getNoteWriteGuard: () => Promise.resolve({ accountId: 'local', authGeneration: 0 }),
     setActiveAccountScope: () => Promise.resolve({ success: true }),
     setActiveWorkspaceScope: () => Promise.resolve({ success: true }),
     getPrivateSpaceId: () => Promise.resolve(1),
     getDefaultPrivateSpaceId: () => Promise.resolve(1),
-    getNoteUndos: () => Promise.resolve([]),
 
-    // Spaces & folders
+    // Spaces & Folders
     getSpaces: () => {
       const db = loadDb();
       if (!db.spaces.some((s) => !s.deleted_at)) {
@@ -355,14 +451,8 @@
       }
       if (!folder) folder = defaultFolder(db, space.id);
       const note = makeNote(db, {
-        title,
-        content,
-        noteType,
-        sourceFile,
-        audioDuration,
-        folderId: folder ? folder.id : null,
-        spaceId: space.id,
-        transcript,
+        title, content, noteType, sourceFile, audioDuration,
+        folderId: folder ? folder.id : null, spaceId: space.id, transcript,
       });
       db.notes.push(note);
       saveDb(db);
@@ -423,7 +513,103 @@
     },
     exportNote: () => Promise.resolve({ success: false, error: 'Export is not available in the embedded panel' }),
     exportTranscript: () => Promise.resolve({ success: false, error: 'Export is not available in the embedded panel' }),
+
+    // ---- Native capabilities bridged to main process ----
+    // Global hotkeys
+    registerGlobalHotkey: (accelerator, action) => invokeMain('ow:registerGlobalHotkey', { accelerator, action }),
+    unregisterGlobalHotkey: (accelerator) => invokeMain('ow:unregisterGlobalHotkey', { accelerator }),
+    unregisterAllGlobalHotkeys: () => invokeMain('ow:unregisterAllGlobalHotkeys'),
+    isGlobalHotkeyRegistered: (accelerator) => invokeMain('ow:isGlobalHotkeyRegistered', { accelerator }),
+
+    // Microphone
+    requestMicrophoneAccess: () => invokeMain('ow:requestMicrophoneAccess'),
+    checkMicrophoneAccess: () => invokeMain('ow:checkMicrophoneAccess'),
+
+    // Whisper.cpp (falls back to browser WASM)
+    checkWhisperInstallation: (verifyExecutable) => invokeMain('ow:checkWhisperInstallation', verifyExecutable),
+    listWhisperModels: () => invokeMain('ow:listWhisperModels'),
+    downloadWhisperModel: (modelName, url) => invokeMain('ow:downloadWhisperModel', { modelName, url }),
+    transcribeLocalWhisper: async (audioBuffer, options) => {
+      // First try main process (native), fallback to browser WASM
+      try {
+        return await invokeMain('ow:transcribeLocalWhisper', audioBuffer, options);
+      } catch {
+        // Convert ArrayBuffer to blob for WASM
+        const blob = new Blob([audioBuffer], { type: 'audio/webm' });
+        return await transcribeWithWasm(blob, options);
+      }
+    },
+
+    // Llama.cpp
+    checkLlamaInstallation: () => invokeMain('ow:checkLlamaInstallation'),
+    llamaServerStart: (modelId, nCtx, nGpuLayers) => invokeMain('ow:llamaServerStart', { modelId, nCtx, nGpuLayers }),
+    llamaServerStatus: () => invokeMain('ow:llamaServerStatus'),
+    llamaServerStop: () => invokeMain('ow:llamaServerStop'),
+
+    // Realtime dictation
+    dictationRealtimeStart: (options) => invokeMain('ow:dictationRealtimeStart', options),
+    dictationRealtimeSend: (buffer, captureId) => invokeMain('ow:dictationRealtimeSend', buffer, captureId),
+    dictationRealtimeStop: (captureId) => invokeMain('ow:dictationRealtimeStop', captureId),
+    dictationRealtimeFinalize: (captureId) => invokeMain('ow:dictationRealtimeFinalize', captureId),
+    dictationRealtimeWarmup: (options) => invokeMain('ow:dictationRealtimeWarmup', options),
+    dictationRealtimeAbort: (captureId) => invokeMain('ow:dictationRealtimeAbort', captureId),
+
+    // Transcription management
+    saveTranscription: (text, rawText, options) => invokeMain('ow:saveTranscription', { text, rawText, ...options }),
+    saveTranscriptionAudio: (id, audioBuffer, metadata) => invokeMain('ow:saveTranscriptionAudio', id, audioBuffer, metadata),
+    getTranscriptions: (limit, options) => invokeMain('ow:getTranscriptions', { limit, ...options }),
+    deleteTranscription: (id) => invokeMain('ow:deleteTranscription', { id }),
+    mergeAudioSegments: (segments) => invokeMain('ow:mergeAudioSegments', segments),
+    getAudioPath: (id) => invokeMain('ow:getAudioPath', id),
+    getAudioBuffer: (id) => invokeMain('ow:getAudioBuffer', id),
+    deleteTranscriptionAudio: (id) => invokeMain('ow:deleteTranscriptionAudio', id),
+    deleteAllAudio: () => invokeMain('ow:deleteAllAudio'),
+    getAudioStorageUsage: () => invokeMain('ow:getAudioStorageUsage'),
+
+    // Database / Notes (bridge)
+    dbGetNotes: (options) => invokeMain('ow:dbGetNotes', options),
+    dbSaveNote: (note) => invokeMain('ow:dbSaveNote', note),
+    dbUpdateNote: (id, updates) => invokeMain('ow:dbUpdateNote', { id, updates }),
+    dbDeleteNote: (id) => invokeMain('ow:dbDeleteNote', { id }),
+    dbGetSpaces: () => invokeMain('ow:dbGetSpaces'),
+    dbGetFolders: (spaceId) => invokeMain('ow:dbGetFolders', { spaceId }),
+    dbCreateFolder: (name, spaceId) => invokeMain('ow:dbCreateFolder', { name, spaceId }),
+
+    // Settings / API Keys
+    getApiKey: (provider) => invokeMain('ow:getApiKey', { provider }),
+    setApiKey: (provider, key) => invokeMain('ow:setApiKey', { provider, key }),
+
+    // Clipboard
+    writeClipboard: (text) => invokeMain('ow:writeClipboard', { text }),
+    readClipboard: () => invokeMain('ow:readClipboard'),
+
+    // External
+    openExternal: (url) => invokeMain('ow:openExternal', { url }),
+
+    // System
+    openMicrophoneSettings: () => invokeMain('ow:openMicrophoneSettings'),
+    getAudioDiagnostics: () => invokeMain('ow:getAudioDiagnostics'),
+
+    // Browser-native recording (for local WASM whisper)
+    startBrowserRecording,
+    stopBrowserRecording,
+    transcribeWithWasm,
   };
+
+  // ---------------------------------------------------------------------
+  // Event handlers that the renderer subscribes to via onXyz
+  // ---------------------------------------------------------------------
+  const eventNames = [
+    'onNoteAdded', 'onNoteUpdated', 'onNoteDeleted',
+    'onFolderCreated', 'onFolderRenamed', 'onFolderDeleted',
+    'onSpaceSynced', 'onSpacePurged',
+    'onDictationRealtimePartial', 'onDictationRealtimeFinal', 'onDictationRealtimeError', 'onDictationRealtimeSessionEnd',
+    'onDeepgramPartialTranscript', 'onDeepgramFinalTranscript', 'onDeepgramError', 'onDeepgramSessionEnd',
+    'onAssemblyAiPartialTranscript', 'onAssemblyAiFinalTranscript', 'onAssemblyAiError', 'onAssemblyAiSessionEnd',
+    'onGeminiPartialTranscript', 'onGeminiFinalTranscript', 'onGeminiError', 'onGeminiSessionEnd',
+    'onCortiPartialTranscript', 'onCortiFinalTranscript', 'onCortiError', 'onCortiSessionEnd',
+    'onToggleDictation', 'onStartDictation', 'onStopDictation', 'onPrepareDictation',
+  ];
 
   const defaults = {
     getAction: null,
@@ -455,6 +641,8 @@
 
   const api = {};
   for (const key of Object.keys(overrides)) api[key] = overrides[key];
+  for (const name of eventNames) api[name] = on(name);
+
   const proxy = new Proxy(api, {
     get(target, prop) {
       if (typeof prop !== 'string') return undefined;
@@ -469,5 +657,6 @@
       });
     },
   });
+
   window.electronAPI = proxy;
 })();

@@ -106,6 +106,7 @@ try {
 // Embedded OpenWhispr: vendored Control Panel client served on loopback, started
 // hidden at launch like FreeLLMAPI and shown in its own ARGON rail tab.
 const openwhisprService = require('./services/openwhispr');
+const { registerOpenWhisprIpc, handleIpc: owHandleIpc } = require('./services/openwhispr-ipc');
 try {
   openwhisprService.init({
     appPath: app.getAppPath(),
@@ -113,6 +114,7 @@ try {
     resourcesPath: process.resourcesPath,
     preferredPort: 5184,
   });
+  registerOpenWhisprIpc();
 } catch (error) {
   console.warn('OpenWhispr init failed:', error.message);
 }
@@ -454,6 +456,20 @@ function createMainWindow() {
       console.error('[render-process-gone]', details);
     });
   }
+
+  // IPC bridge for OpenWhispr embedded panel (fire-and-forget pattern)
+  ipcMain.on('ow-ipc-request', async (event, payload) => {
+    const { id, method, args: ipcArgs } = payload || {};
+    if (!id || !method) return;
+    try {
+      const result = owHandleIpc ? await owHandleIpc(method, ...ipcArgs) : { error: 'IPC not initialized' };
+      console.log('[main] ow-ipc-response sending:', { id, result: typeof result });
+      event.sender.send('ow-ipc-response', { id, result });
+    } catch (error) {
+      console.error('[main] ow-ipc error:', error);
+      event.sender.send('ow-ipc-response', { id, error: String(error) });
+    }
+  });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('http://localhost:') || url.startsWith('http://127.0.0.1:')) {

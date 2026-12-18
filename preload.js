@@ -110,6 +110,7 @@ const validEventChannels = [
   'vault:migrated',
   'update:event',
   'widget-load-failed',
+  'ow-ipc-response',
 ];
 
 contextBridge.exposeInMainWorld('electronAPI', {
@@ -177,7 +178,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     setCanvasBg: (bg) => invoke('theme:set-canvas-bg', bg),
   },
 
-  // Generic invoke
+  // OpenWhispr embedded panel bridge (fire-and-forget request; response comes
+  // back on the ow-ipc-response event channel).
+  owIpcRequest: (payload) => ipcRenderer.send('ow-ipc-request', payload),
+
+  // Legacy compatibility - direct invoke for platform info (handled in shim)
   invoke: (channel, ...args) => invoke(channel, ...args),
 
   // Resolve an OS-dropped File to its absolute path (locale-safe, works with
