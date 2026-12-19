@@ -6792,22 +6792,28 @@
     const d = e.data;
     if (!d || d.__owIpc !== true || !d.channel) return;
     if (!window.electronAPI || typeof window.electronAPI.owIpcRequest !== 'function') return;
-    window.electronAPI.owIpcRequest({ id: d.id, method: d.channel, args: d.args || [] });
-  });
-  if (window.electronAPI && typeof window.electronAPI.on === 'function') {
-    window.electronAPI.on('ow-ipc-response', (payload) => {
-      const frameWindow = owFrameWindow || resolveOwFrame();
-      if (!frameWindow) return;
+    (async () => {
       try {
+        const result = await window.electronAPI.owIpcRequest({ method: d.channel, args: d.args || [] });
+        const frameWindow = owFrameWindow || resolveOwFrame();
+        if (!frameWindow) return;
         frameWindow.postMessage({
           __owIpc: true,
-          id: payload && payload.id,
-          result: payload && payload.result,
-          error: payload && payload.error,
+          id: d.id,
+          result: result && result.result !== undefined ? result.result : result,
+          error: result && result.error,
         }, '*');
-      } catch (_) {}
-    });
-  }
+      } catch (err) {
+        const frameWindow = owFrameWindow || resolveOwFrame();
+        if (!frameWindow) return;
+        frameWindow.postMessage({
+          __owIpc: true,
+          id: d.id,
+          error: String(err),
+        }, '*');
+      }
+    })();
+  });
 
   window.addEventListener('resize', () => applyBarHeight());
 

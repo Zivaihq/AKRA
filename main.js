@@ -457,17 +457,15 @@ function createMainWindow() {
     });
   }
 
-  // IPC bridge for OpenWhispr embedded panel (fire-and-forget pattern)
-  ipcMain.on('ow-ipc-request', async (event, payload) => {
-    const { id, method, args: ipcArgs } = payload || {};
-    if (!id || !method) return;
+  // IPC bridge for OpenWhispr embedded panel (invoke-based pattern)
+  ipcMain.handle('ow-ipc:call', async (event, payload) => {
+    const { method, args: ipcArgs } = payload || {};
+    if (!method) return { error: 'Method required' };
     try {
-      const result = owHandleIpc ? await owHandleIpc(method, ...ipcArgs) : { error: 'IPC not initialized' };
-      console.log('[main] ow-ipc-response sending:', { id, result: typeof result });
-      event.sender.send('ow-ipc-response', { id, result });
+      return owHandleIpc ? await owHandleIpc(method, ...ipcArgs) : { error: 'IPC not initialized' };
     } catch (error) {
       console.error('[main] ow-ipc error:', error);
-      event.sender.send('ow-ipc-response', { id, error: String(error) });
+      return { error: String(error) };
     }
   });
 
