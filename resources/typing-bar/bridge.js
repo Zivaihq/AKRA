@@ -1312,7 +1312,7 @@
     { provider: 'terminal-phone', label: 'iPhone', icon: '📲' },
     { provider: 'terminal-mac', label: 'macOS VM', icon: '🖥' },
     { provider: 'atlas', label: 'Atlas', icon: '🌐' },
-    { provider: 'openmausbot', label: 'OpenMausBot widget', icon: '🤖' },
+    { provider: 'zivaibot', label: 'ZivaiBot widget', icon: '🤖' },
   ];
 
   const SIMS_CSS = `

@@ -3187,8 +3187,8 @@
   });
 
   /* ============================================================
-     ARGON (OpenMausBot, embedded)
-     The web app runs on this Mac (checkout: ~/Downloads/OpenMausBot,
+     ARGON (ZivaiBot, embedded)
+     The web app runs on this Mac (checkout: ~/Downloads/ZivaiBot,
      `pnpm dev:server` + `pnpm dev`); the main process keeps it alive and
      reports status. Its bots create canvas widgets through AKRA's MCP.
      ============================================================ */
@@ -3532,6 +3532,8 @@
   let promptBusy = false;
 
   const NOTE_COLORS = {
+    silver: ['#f4f4f5', '#d4d4d8', '#3f3f46'],  // Silver palette: light, medium, dark gray
+    white: ['#ffffff', '#f9fafb', '#f3f4f6'],  // White palette: pure white with subtle gray
     amber: ['#fffbeb', '#f59e0b', '#78350f'],
     sky: ['#eff6ff', '#3b82f6', '#1e3a8a'],
     emerald: ['#ecfdf5', '#10b981', '#064e3b'],
@@ -3836,7 +3838,7 @@
   const WIDGET_BASE_CSS = [
     'html,body{height:100%;margin:0;}',
     'body{font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;',
-    'color:#18181b;background:transparent!important;-webkit-font-smoothing:antialiased;overflow:auto;}',
+    'color:#3f3f46;background:transparent!important;-webkit-font-smoothing:antialiased;overflow:auto;}',
     '*,*::before,*::after{box-sizing:border-box;}',
     'img,video,canvas,svg{max-width:100%;}',
     'a{color:#2563eb;}',
@@ -3901,7 +3903,7 @@
       : kind === 'computer' ? 'My Computer'
       : kind === 'os' ? 'Virtual devices simulators'
       : kind === 'wallet' ? 'Wallet'
-      : kind === 'openmausbot' ? 'ARGON widget'
+      : kind === 'zivaibot' ? 'ARGON widget'
       : 'Website';
   }
   function widgetKindPill(kind) {
@@ -3911,7 +3913,7 @@
       : kind === 'computer' ? 'red'
       : kind === 'os' ? 'amber'
       : kind === 'wallet' ? 'green'
-      : kind === 'openmausbot' ? 'emerald'
+      : kind === 'zivaibot' ? 'emerald'
       : 'ok';
   }
 
@@ -3924,7 +3926,7 @@
     page: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>',
     url: '<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15 15 0 0 1 0 20a15 15 0 0 1 0-20z"/>',
     html: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
-    openmausbot: '<rect x="4" y="8" width="16" height="12" rx="2"/><circle cx="9" cy="14" r="1.2"/><circle cx="15" cy="14" r="1.2"/><path d="M12 8V4"/>',
+    zivaibot: '<rect x="4" y="8" width="16" height="12" rx="2"/><circle cx="9" cy="14" r="1.2"/><circle cx="15" cy="14" r="1.2"/><path d="M12 8V4"/>',
     widget: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   };
   function lodIconSvg(widget) {
@@ -4004,7 +4006,7 @@
           '<button type="button" data-n-stop>Stop</button>' +
           '<button type="button" data-n-refresh aria-label="Refresh">↻</button>' +
           '<button type="button" data-n-remove title="Remove widget" aria-label="Remove Virtual devices simulator widget">✕</button>'
-        : kind === 'openmausbot'
+        : kind === 'zivaibot'
           ? '<span class="n-dot" data-n-dot></span>' +
             '<span class="n-status" data-n-status>Idle</span>' +
             '<button type="button" data-n-use class="n-dark">Use widget</button>' +
@@ -4113,7 +4115,7 @@
     const el = document.getElementById(id);
     if (!widget || !el) return;
     if (!lodActive) widget.lastSeen = Date.now();
-    if (widget.kind === 'computer' || widget.kind === 'os' || widget.kind === 'wallet' || widget.kind === 'openmausbot') {
+    if (widget.kind === 'computer' || widget.kind === 'os' || widget.kind === 'wallet' || widget.kind === 'zivaibot') {
       mountNativeWidget(id);
       return;
     }
@@ -4174,7 +4176,7 @@
     if (widget.kind === 'page') {
       frame.removeAttribute('src');
       frame.srcdoc = '<!DOCTYPE html><html><body style="margin:0;height:100%;display:grid;place-items:center;' +
-        'font:12px ui-sans-serif,system-ui;color:#71717a;background:#fafafc">Loading AKRA page…</body></html>';
+        'font:12px ui-sans-serif,system-ui;color:#71717a;background:#fafafc">Zivai</body></html>';
       if (!widget.pageId) { showEmpty('No page linked', 'Pick an AKRA page in Widget Studio.'); return; }
       if (!window.electronAPI || !window.electronAPI.invoke) {
         show('AKRA is only available in the desktop app.');
@@ -5017,7 +5019,7 @@
 
   function createWidget(spec) {
     const source = spec || {};
-    const allowed = ['html', 'url', 'page', 'widget', 'computer', 'os', 'wallet', 'openmausbot'];
+    const allowed = ['html', 'url', 'page', 'widget', 'computer', 'os', 'wallet', 'zivaibot'];
     const kind = allowed.includes(source.kind) ? source.kind : 'page';
     const name = String(source.name || '').trim() || widgetKindLabel(kind) + ' widget';
     const id = source.id || 'widget-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
@@ -5042,7 +5044,7 @@
       html: kind === 'html' ? String(source.html || '') : '',
       pageId: kind === 'page' ? String(source.pageId || '') : '',
       widgetId: kind === 'widget' ? String(source.widgetId || '') : '',
-      accent: source.accent || (kind === 'html' ? 'violet' : kind === 'page' ? 'sky' : kind === 'computer' ? 'red' : kind === 'os' ? 'amber' : kind === 'wallet' ? 'green' : kind === 'openmausbot' ? 'emerald' : 'ok'),
+      accent: source.accent || (kind === 'html' ? 'violet' : kind === 'page' ? 'sky' : kind === 'computer' ? 'red' : kind === 'os' ? 'amber' : kind === 'wallet' ? 'green' : kind === 'zivaibot' ? 'emerald' : 'ok'),
       native: source.native && typeof source.native === 'object' ? source.native : {},
       createdAt: Date.now(),
       lastSeen: Date.now(),

@@ -1,7 +1,7 @@
 // services/ai-hub.js
 // ARGON AI hub: one interface over every model endpoint AKRA can talk to.
 //
-// FreeLLMAPI, OpenMausBot and Clove all speak (or proxy) the OpenAI chat
+// FreeLLMAPI, ZivaiBot and Clove all speak (or proxy) the OpenAI chat
 // completions shape, so they share one adapter. Anthropic gets its own wire
 // format. Keys never leave the vault: callers pass a key resolver, never a key.
 
@@ -19,15 +19,15 @@ const PROVIDER_DEFS = {
     local: true,
     hint: 'The FreeLLMAPI router built into AKRA: one key for every provider.',
   },
-  openmaus: {
-    id: 'openmaus',
-    label: 'OpenMausBot',
+  zivaibot: {
+    id: 'zivaibot',
+    label: 'ZivaiBot',
     kind: 'openai',
     baseUrl: 'http://127.0.0.1:8787/v1',
     defaultModel: 'gpt-4o-mini',
     requiresKey: false,
     local: true,
-    hint: 'OpenMausBot exposes an OpenAI-compatible endpoint on its own port.',
+    hint: 'ZivaiBot exposes an OpenAI-compatible endpoint on its own port.',
   },
   clove: {
     id: 'clove',

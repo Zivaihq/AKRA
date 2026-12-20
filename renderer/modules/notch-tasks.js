@@ -61,14 +61,14 @@ export function initNotchTasks(options = {}) {
       });
     }
 
-    // Agent actions that are still pending, newest first.
+    // Agent actions that are still pending, newest first — every active one,
+    // not just the most recent few.
     try {
       const runId = getCurrentRunId ? getCurrentRunId() : null;
       const pending = (getAgentTimeline ? getAgentTimeline() : [])
         .filter((entry) => entry && entry.status === 'pending' &&
           (!runId || entry.runId === runId) &&
           Date.now() - Number(entry.timestamp || 0) < 10 * 60 * 1000)
-        .slice(-4)
         .reverse();
       pending.forEach((entry) => {
         tasks.push({
@@ -86,7 +86,7 @@ export function initNotchTasks(options = {}) {
 
     const order = { error: 0, starting: 1, running: 2, paused: 3 };
     tasks.sort((a, b) => (order[a.state] ?? 9) - (order[b.state] ?? 9));
-    return tasks.slice(0, 24);
+    return tasks;
   }
 
   async function send() {

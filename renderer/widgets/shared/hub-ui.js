@@ -48,7 +48,7 @@
 
     '  <section id="tab-ai">',
     '    <h2>ARGON AI</h2>',
-    '    <p class="sub">One chat surface over FreeLLMAPI, OpenMausBot, Clove, OpenAI, Anthropic, Ollama or any OpenAI-compatible endpoint.</p>',
+    '    <p class="sub">One chat surface over FreeLLMAPI, ZivaiBot, Clove, OpenAI, Anthropic, Ollama or any OpenAI-compatible endpoint.</p>',
     '    <div id="providers"></div>',
     '    <div class="card">',
     '      <label class="field">Chat</label>',

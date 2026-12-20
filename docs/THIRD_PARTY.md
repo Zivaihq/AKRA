@@ -35,10 +35,10 @@ This document tracks all third-party code vendored or bundled with AKRA, includi
 
 ## Vendored Agent Code
 
-### OpenMausBot
-- **Repository**: https://github.com/.../OpenMausBot
+### ZivaiBot
+- **Repository**: https://github.com/.../ZivaiBot
 - **License**: MIT (verify before vendoring)
-- **Source**: Git subtree at `resources/agent/openmausbot/`
+- **Source**: Git subtree at `resources/agent/zivaibot/`
 - **Usage**: Agent capabilities for web automation
 - **Build**: Production dependencies installed at build time (`npm ci --production`)
 
@@ -131,7 +131,7 @@ AKRA includes software developed by:
 - xterm.js contributors (MIT)
 - Mozilla (PDF.js, Readability - Apache-2.0)
 - H2 Database (MPL 2.0 / EPL 1.0)
-- OpenMausBot contributors (MIT)
+- ZivaiBot contributors (MIT)
 - And many others listed in package.json dependencies
 
 Full license texts available at: https://github.com/akra-org/app/blob/main/LICENSES.md

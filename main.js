@@ -1047,7 +1047,7 @@ ipcMain.handle('notch:set-ignore', async (_event, ignore) => {
 ipcMain.handle('notch:tasks', async () => notchTasks);
 
 ipcMain.handle('notch:update', async (_event, tasks) => {
-  notchTasks = Array.isArray(tasks) ? tasks.slice(0, 24) : [];
+  notchTasks = Array.isArray(tasks) ? tasks : [];
   return { ok: true, count: notchTasks.length };
 });
 
@@ -1774,7 +1774,7 @@ ipcMain.handle('access:sync-status', async () => ({
 // the board informed, so the panel never sits on "Connecting…" for ever.
 // ============================================================
 const OMB_DIR = process.env.AKRA_OMB_DIR || process.env.OMB_DIR
-  || path.join(os.homedir(), 'Downloads', 'OpenMausBot');
+  || path.join(os.homedir(), 'Downloads', 'ZivaiBot');
 const OMB_API_PORT = Number(process.env.OMB_PORT || process.env.OGB_PORT) || 8799;
 const OMB_UI_PORT = Number(process.env.OMB_UI_PORT) || 5199;
 const OMB_UI_URL = 'http://127.0.0.1:' + OMB_UI_PORT;

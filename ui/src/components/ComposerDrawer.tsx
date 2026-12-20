@@ -74,7 +74,7 @@ export function ComposerDrawer({
   dispatch,
   openThread,
   onFilesSelected,
-  versionLabel = 'OpenMausBot v0.14.2',
+  versionLabel = 'ZivaiBot v0.14.2',
 }: ComposerDrawerProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -461,7 +461,7 @@ export function ComposerDrawer({
                     <div className="flex w-full items-center gap-2 px-2.5 py-1.5">
                       <span
                         className="select-none text-[11px] text-white/50"
-                        title="OpenMausBot version"
+                        title="ZivaiBot version"
                       >
                         {versionLabel}
                       </span>

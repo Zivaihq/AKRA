@@ -419,8 +419,6 @@
   /* ---- Card ------------------------------------------------------------- */
 
   const STATE_DOT = { running: INK, attention: WATCH, done: AMPLE, idle: TRACK };
-  const SESSION_ROWS = 5;
-  function moreRow(n) { return n > 0 ? `<div class="s-more">${ui().andMore(n)}</div>` : ''; }
 
   let hoverId = 'claude';
 
@@ -475,11 +473,11 @@
     // sessions in exactly this block; here they are the board's tasks.
     if (akraTasks.length) {
       html += `<div class="c-sessions">`;
-      for (const t of akraTasks.slice(0, SESSION_ROWS)) {
+      for (const t of akraTasks) {
         const col = t.state === 'error' ? WATCH : t.state === 'starting' || t.state === 'running' ? INK : TRACK;
         html += `<div class="s-row"><span class="s-dot" style="background:${col}"></span>${esc(t.title || 'Task')}<span style="color:#808080;margin-left:auto">${esc(elapsed(t.startedAt))}</span></div>`;
       }
-      html += moreRow(akraTasks.length - SESSION_ROWS) + `</div>`;
+      html += `</div>`;
     }
     card.innerHTML = html;
     placeCard();
