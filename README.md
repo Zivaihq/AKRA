@@ -1,17 +1,22 @@
 # Zivai (AKRA)
 
-[![Download AKRA](https://img.shields.io/badge/Download-AKRA-silver?style=for-the-badge&logo=electron&logoColor=white)](https://github.com/Zivaihq/AKRA/releases/latest)
+[![Download AKRA for Apple Silicon](https://img.shields.io/badge/⬇️_Download_AKRA-Apple_Silicon-silver?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Zivaihq/AKRA/releases/latest/download/AKRA-arm64.dmg)
 
-### [⬇️ One-click download for macOS](https://github.com/Zivaihq/AKRA/releases/latest)
+[![Download AKRA for Intel Mac](https://img.shields.io/badge/⬇️_Download_AKRA-Intel_Mac-silver?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Zivaihq/AKRA/releases/latest/download/AKRA-x64.dmg)
 
-Click the button above to open the latest release and download the macOS installer (`.dmg`).
+### One-click downloads
 
-| Mac | Download |
+| Mac | One-click `.dmg` |
 | --- | --- |
-| Apple Silicon (M1/M2/M3/M4) | [AKRA arm64 `.dmg`](https://github.com/Zivaihq/AKRA/releases/latest) |
-| Intel Mac | [AKRA x64 `.dmg`](https://github.com/Zivaihq/AKRA/releases/latest) |
+| Apple Silicon (M1/M2/M3/M4) | **[⬇️ Download AKRA-arm64.dmg](https://github.com/Zivaihq/AKRA/releases/latest/download/AKRA-arm64.dmg)** |
+| Intel Mac | **[⬇️ Download AKRA-x64.dmg](https://github.com/Zivaihq/AKRA/releases/latest/download/AKRA-x64.dmg)** |
 
-> No release published yet? You can still [download the source ZIP](https://github.com/Zivaihq/AKRA/archive/refs/heads/premium-upgrade.zip) and run it locally.
+All releases: [github.com/Zivaihq/AKRA/releases](https://github.com/Zivaihq/AKRA/releases)
+
+### Install on Mac
+1. Download the `.dmg` for your Mac.
+2. Open it and drag **AKRA** into **Applications**.
+3. The build is unsigned, so on first launch right-click **AKRA → Open** (or run `xattr -dr com.apple.quarantine /Applications/AKRA.app`).
 
 AKRA is an Electron workspace for managing ARGON tasks and workflows, with a sleek typing bar, Codenotch live task tracking, and ZivaiBot task automation.
 
