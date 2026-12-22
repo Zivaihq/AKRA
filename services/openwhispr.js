@@ -70,7 +70,7 @@ function init(options) {
 function snapshot() {
   return {
     id: 'openwhispr',
-    name: 'OpenWhispr',
+    name: 'Zivai',
     version: OPENWHISPR_VERSION,
     installed: true,
     installing: false,

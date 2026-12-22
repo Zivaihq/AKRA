@@ -3368,7 +3368,7 @@
     comfyui: { label: 'ComfyUI', hint: 'ComfyUI installs its Python runtime on first use.' },
     voicebox: { label: 'voicebox', hint: 'voicebox installs its Python and web runtime on first use.' },
     hyperframes: { label: 'hyperframes', hint: 'hyperframes installs its Bun workspace on first use.' },
-    openwhispr: { label: 'OpenWhispr', hint: 'OpenWhispr starts with AKRA.', path: '/?panel=true' },
+    openwhispr: { label: 'Zivai', hint: 'Zivai starts with AKRA.', path: '/?panel=true' },
   };
   const rkServiceState = {};
   Object.keys(RK_SERVICES).forEach((id) => {

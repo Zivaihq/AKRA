@@ -77,6 +77,7 @@ export const WIDGET_CHANNELS = Object.freeze([
   'access:status',
   // Codenotch notch readings and settings
   'notch:providers',
+  'notch:tasks',
   'notch:settings',
   'notch:settings-set',
   'notch:refresh',

@@ -259,7 +259,7 @@ export function Composer({
 
   // Group & Bot state
   const group = null;
-  const bot = { name: "Gemini", id: "bot-1", awaitingThreadSnapshot: false };
+  const bot = { name: "ZivaiBot", id: "bot-1", awaitingThreadSnapshot: false };
   const effectiveChannelMode = channelMode;
   const draftId = "draft-active";
 
@@ -440,7 +440,7 @@ export function Composer({
     : busy
     ? "Thinking..."
     : channelMode === "goal"
-    ? "Set a goal for Gemini..."
+    ? "Set a goal for ZivaiBot..."
     : "Search or ask...";
 
   // Global keyboard shortcut Cmd+K

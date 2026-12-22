@@ -84,7 +84,7 @@ export function initNotchTasks(options = {}) {
 
     explicit.forEach((task) => tasks.push(task));
 
-    const order = { error: 0, starting: 1, running: 2, paused: 3 };
+    const order = { error: 0, attention: 1, starting: 2, running: 3, paused: 4 };
     tasks.sort((a, b) => (order[a.state] ?? 9) - (order[b.state] ?? 9));
     return tasks;
   }

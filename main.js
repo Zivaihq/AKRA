@@ -1044,7 +1044,60 @@ ipcMain.handle('notch:set-ignore', async (_event, ignore) => {
   }
 });
 
-ipcMain.handle('notch:tasks', async () => notchTasks);
+// Every task ARGON is working on right now, read straight from its local API.
+// A task counts as active when it is busy or its activity is working /
+// waiting-on-you; idle, parked and archived threads are left out.
+let argonTasksCache = { at: 0, list: [] };
+let argonTasksInFlight = null;
+async function argonActiveTasks() {
+  if (Date.now() - argonTasksCache.at < 2000) return argonTasksCache.list;
+  if (argonTasksInFlight) return argonTasksInFlight;
+  argonTasksInFlight = (async () => {
+    const base = 'http://127.0.0.1:' + OMB_API_PORT;
+    const response = await jsonRequest('GET', base + '/api/bots?messages=0');
+    const bots = response.ok && response.json && Array.isArray(response.json.bots) ? response.json.bots : [];
+    const active = [];
+    for (const bot of bots) {
+      if (!bot || typeof bot !== 'object') continue;
+      const tasks = Array.isArray(bot.tasks) ? bot.tasks : [];
+      for (const task of tasks) {
+        if (!task || typeof task !== 'object' || task.archivedAt) continue;
+        const activity = task.activity || bot.activity;
+        const busy = task.busy !== undefined
+          ? task.busy === true
+          : (activity ? activity === 'working' || activity === 'waiting-on-you' : bot.busy === true);
+        if (!busy) continue;
+        const waiting = activity === 'waiting-on-you';
+        const actor = String(bot.name || 'ARGON');
+        active.push({
+          id: 'argon:' + String(bot.id || bot.name || 'bot') + ':' + String(task.threadId || task.title || active.length),
+          widgetId: '',
+          title: String(task.title || bot.name || 'ARGON task'),
+          detail: actor + ' · ' + (waiting ? 'Waiting on you' : 'Working'),
+          state: waiting ? 'attention' : 'running',
+          startedAt: Number(task.turnStartedAt) || Number(task.updatedAt) || Date.now(),
+        });
+      }
+    }
+    argonTasksCache = { at: Date.now(), list: active };
+    return active;
+  })();
+  try {
+    return await argonTasksInFlight;
+  } catch (_) {
+    return argonTasksCache.list;
+  } finally {
+    argonTasksInFlight = null;
+  }
+}
+
+ipcMain.handle('notch:tasks', async () => {
+  const argon = await argonActiveTasks();
+  const byId = new Map();
+  for (const task of notchTasks) if (task && typeof task === 'object') byId.set(task.id || JSON.stringify(task), task);
+  for (const task of argon) byId.set(task.id, task);
+  return [...byId.values()];
+});
 
 ipcMain.handle('notch:update', async (_event, tasks) => {
   notchTasks = Array.isArray(tasks) ? tasks : [];
@@ -1774,6 +1827,8 @@ ipcMain.handle('access:sync-status', async () => ({
 // the board informed, so the panel never sits on "Connecting…" for ever.
 // ============================================================
 const OMB_DIR = process.env.AKRA_OMB_DIR || process.env.OMB_DIR
+  || [path.join(os.homedir(), 'Downloads', 'ZivaiBot'), path.join(os.homedir(), 'Downloads', 'OpenMausBot')]
+    .find((dir) => { try { return fs.existsSync(path.join(dir, 'package.json')); } catch (_) { return false; } })
   || path.join(os.homedir(), 'Downloads', 'ZivaiBot');
 const OMB_API_PORT = Number(process.env.OMB_PORT || process.env.OGB_PORT) || 8799;
 const OMB_UI_PORT = Number(process.env.OMB_UI_PORT) || 5199;

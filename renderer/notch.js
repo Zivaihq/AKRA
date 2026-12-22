@@ -469,13 +469,14 @@
       if (group) html += `</div>`;
       if (snap.note) html += `<div class="c-note">${esc(textCopy(snap.note))}</div>`;
     }
-    // AKRA's running tasks, in the card's own session rows. Codenotch draws live
-    // sessions in exactly this block; here they are the board's tasks.
+    // Every active ARGON / board task, in the card's own session rows.
     if (akraTasks.length) {
       html += `<div class="c-sessions">`;
       for (const t of akraTasks) {
-        const col = t.state === 'error' ? WATCH : t.state === 'starting' || t.state === 'running' ? INK : TRACK;
-        html += `<div class="s-row"><span class="s-dot" style="background:${col}"></span>${esc(t.title || 'Task')}<span style="color:#808080;margin-left:auto">${esc(elapsed(t.startedAt))}</span></div>`;
+        const col = t.state === 'error' || t.state === 'attention' ? WATCH : t.state === 'starting' || t.state === 'running' ? INK : TRACK;
+        const title = esc(t.title || 'Task');
+        const tip = t.detail ? ` title="${esc(t.detail)}"` : '';
+        html += `<div class="s-row"${tip}><span class="s-dot" style="background:${col}"></span>${title}<span style="color:#808080;margin-left:auto">${esc(elapsed(t.startedAt))}</span></div>`;
       }
       html += `</div>`;
     }

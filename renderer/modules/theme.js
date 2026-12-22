@@ -20,8 +20,8 @@ let resolvedTheme = 'light';
 export const ThemeTokens = {
   light: {
     // Canvas
-    '--bg': '#f2f2f4',
-    '--bg-secondary': '#e8e8ec',
+    '--bg': '#C0C0C0',
+    '--bg-secondary': '#FFFFFF',
     '--bg-tertiary': '#dedede',
     '--ink': '#18181b',
     '--ink-secondary': '#3f3f46',
@@ -41,10 +41,10 @@ export const ThemeTokens = {
     '--glass-hover': 'rgba(16, 18, 24, 0.95)',
     
     // Accents
-    '--accent': '#3b82f6',
-    '--accent-hover': '#2563eb',
-    '--accent-muted': 'rgba(59, 130, 246, 0.15)',
-    '--accent-border': 'rgba(59, 130, 246, 0.3)',
+    '--accent': '#a1a1aa',
+    '--accent-hover': '#d4d4d8',
+    '--accent-muted': 'rgba(192, 192, 192, 0.25)',
+    '--accent-border': 'rgba(255, 255, 255, 0.5)',
     
     // Success
     '--success': '#10b981',
@@ -79,9 +79,9 @@ export const ThemeTokens = {
     // Canvas backgrounds
     '--canvas-dots': '#18181b',
     '--canvas-lines': 'rgba(24,24,27,0.06)',
-    '--canvas-gradient-1': 'linear-gradient(135deg, #f2f2f4 0%, #e8e8ec 100%)',
-    '--canvas-gradient-2': 'linear-gradient(135deg, #fafafa 0%, #f0f0f4 100%)',
-    '--canvas-gradient-3': 'linear-gradient(180deg, #f5f5f7 0%, #ececef 100%)',
+    '--canvas-gradient-1': 'linear-gradient(135deg, #ffffff 0%, #c0c0c0 100%)',
+    '--canvas-gradient-2': 'linear-gradient(135deg, #ffffff 0%, #d4d4d8 100%)',
+    '--canvas-gradient-3': 'linear-gradient(180deg, #c0c0c0 0%, #ffffff 100%)',
     '--canvas-glass': GLASS_BACKDROP,
   },
   
@@ -108,10 +108,10 @@ export const ThemeTokens = {
     '--glass-hover': 'rgba(255, 255, 255, 0.12)',
     
     // Accents
-    '--accent': '#60a5fa',
-    '--accent-hover': '#93c5fd',
-    '--accent-muted': 'rgba(96, 165, 250, 0.15)',
-    '--accent-border': 'rgba(96, 165, 250, 0.3)',
+    '--accent': '#c0c0c0',
+    '--accent-hover': '#ffffff',
+    '--accent-muted': 'rgba(192, 192, 192, 0.2)',
+    '--accent-border': 'rgba(192, 192, 192, 0.45)',
     
     // Success
     '--success': '#34d399',

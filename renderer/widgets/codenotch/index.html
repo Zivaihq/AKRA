@@ -158,6 +158,26 @@
   .sheet .dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
   .sheet .dot[aria-pressed="true"] { border-color: #fff; }
   .sheet .note { font-size: 9.5px; color: var(--ink-2); line-height: 1.4; margin-top: 12px; }
+
+  /* Active ARGON tasks: every running / waiting task, never truncated. */
+  .tasks {
+    position: absolute; left: 12px; bottom: 12px; z-index: 6;
+    width: min(280px, calc(100% - 24px));
+    max-height: 46%; overflow-y: auto;
+    background: rgba(0, 0, 0, 0.82); border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 12px; padding: 9px 11px; backdrop-filter: blur(8px);
+  }
+  .tasks[hidden] { display: none; }
+  .tasks h3 { font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); margin-bottom: 6px; }
+  .tasks .task { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-size: 11px; color: #fff; }
+  .tasks .task .dot { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto; background: var(--ink); }
+  .tasks .task.attention .dot { background: var(--watch); }
+  .tasks .task.error .dot { background: var(--critical); }
+  .tasks .task .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tasks .task .time { color: var(--ink-2); font-variant-numeric: tabular-nums; flex: 0 0 auto; }
+  .card .tasks-inline { margin-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.12); padding-top: 6px; }
+  .card .tasks-inline .task { display: flex; align-items: center; gap: 5px; font-size: 9.47px; padding: 2px 0; color: #fff; }
+  .card .tasks-inline .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--ink); flex: 0 0 auto; }
 </style>
 </head>
 <body>
@@ -190,6 +210,7 @@
       </div>
     </div>
     <div class="card" id="card"></div>
+    <div class="tasks" id="tasks" hidden></div>
     <div class="sheet" id="sheet">
       <div class="panel">
         <h2>Notch<button type="button" id="done">Done</button></h2>
@@ -254,11 +275,13 @@
   var shape = document.getElementById('shape');
   var cells = document.getElementById('cells');
   var card = document.getElementById('card');
+  var tasksEl = document.getElementById('tasks');
   var sheet = document.getElementById('sheet');
   var live = document.getElementById('live');
 
   var prefs = { edge: 'right', size: 'medium', resetFormat: 'remaining', accent: 'device' };
   var providers = [];
+  var activeTasks = [];
   var updatedAt = 0;
   var hoverId = null;
   var lastGeomKey = '';
@@ -531,6 +554,35 @@
     card.style.top = top + 'px';
   }
 
+  function elapsed(at) {
+    if (!at) return '';
+    var secs = Math.max(0, Math.round((Date.now() - at) / 1000));
+    if (secs < 60) return secs + 's';
+    var mins = Math.floor(secs / 60);
+    if (mins < 60) return mins + 'm';
+    return Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm';
+  }
+
+  function taskRows(tasks, className) {
+    return tasks.map(function (t) {
+      var cls = t.state === 'attention' ? ' attention' : t.state === 'error' ? ' error' : '';
+      return '<div class="task' + cls + '" title="' + esc(t.detail || t.title || '') + '">' +
+        '<span class="dot"></span><span class="name">' + esc(t.title || 'Task') + '</span>' +
+        '<span class="time">' + esc(elapsed(t.startedAt)) + '</span></div>';
+    }).join('');
+  }
+
+  function renderTasks() {
+    if (!tasksEl) return;
+    if (!activeTasks.length) {
+      tasksEl.hidden = true;
+      tasksEl.innerHTML = '';
+      return;
+    }
+    tasksEl.hidden = false;
+    tasksEl.innerHTML = '<h3>Active ARGON tasks (' + activeTasks.length + ')</h3>' + taskRows(activeTasks);
+  }
+
   function cardHtml(p) {
     var parts = ['<div class="title">' + esc(p.glyph || '•') + ' ' + esc(p.name) + '<em>' + (p.state === 'ok' ? Math.round(usedFraction(p) * 100) + '% used' : '') + '</em></div>'];
     if (p.plan) parts.push('<div class="plan">' + esc(p.plan) + '</div>');
@@ -543,6 +595,9 @@
           '<div class="track"><i style="width:' + Math.max(2, used) + '%;background:' + band(w.used) + '"></i></div>' +
           '<div class="used">' + used + '% used</div></div>');
       });
+    }
+    if (activeTasks.length) {
+      parts.push('<div class="tasks-inline"><div class="plan">Active ARGON tasks (' + activeTasks.length + ')</div>' + taskRows(activeTasks) + '</div>');
     }
     return parts.join('');
   }
@@ -635,18 +690,24 @@
   }
 
   async function readProviders() {
-    if (!invoke) { providers = DEMO; layout(); return; }
+    if (!invoke) { providers = DEMO; activeTasks = []; renderTasks(); layout(); return; }
     try {
-      var snap = await invoke('notch:providers');
+      var results = await Promise.all([
+        invoke('notch:providers').catch(function () { return null; }),
+        invoke('notch:tasks').catch(function () { return null; })
+      ]);
+      var snap = results[0];
       if (snap && Array.isArray(snap.providers) && snap.providers.length) {
         providers = snap.providers;
         updatedAt = snap.updatedAt || 0;
       } else {
         providers = DEMO;
       }
+      activeTasks = Array.isArray(results[1]) ? results[1] : [];
     } catch (_) {
       providers = DEMO;
     }
+    renderTasks();
     layout();
   }
 

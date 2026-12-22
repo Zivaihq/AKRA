@@ -56,9 +56,9 @@ function mountIntro() {
         font: '600 13px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
         letterSpacing: '0.16em',
         textTransform: 'uppercase',
-        color: '#f4f4f5',
-        background: 'rgba(255,255,255,0.06)',
-        border: '1px solid rgba(255,255,255,0.24)',
+        color: '#ffffff',
+        background: 'rgba(192,192,192,0.18)',
+        border: '1px solid rgba(255,255,255,0.45)',
         borderRadius: '999px',
         padding: '13px 26px',
         cursor: 'pointer',
@@ -69,17 +69,21 @@ function mountIntro() {
         close();
       },
     },
-    'Enter AKRA'
+    'Enter Zivai'
   );
 
   render(
     h(NeonHello, {
-      word: 'AKRA',
+      word: 'zivai',
+      colors: [
+        '#ffffff', '#f4f4f5', '#e4e4e7', '#d4d4d8',
+        '#c0c0c0', '#ffffff', '#a1a1aa', '#c0c0c0',
+      ],
       scale: 0.72,
       speed: 1,
       loop: false,
       interactive: true,
-      label: 'AKRA',
+      label: 'zivai',
       children: enterButton,
     }),
     host
