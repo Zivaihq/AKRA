@@ -79,6 +79,12 @@ function mountIntro() {
         '#ffffff', '#f4f4f5', '#e4e4e7', '#d4d4d8',
         '#c0c0c0', '#ffffff', '#a1a1aa', '#c0c0c0',
       ],
+      frame: [
+        '#ffffff', '#e4e4e7', '#c0c0c0', '#d4d4d8',
+        '#f4f4f5', '#a1a1aa', '#ffffff', '#c0c0c0',
+        '#e4e4e7', '#d4d4d8', '#ffffff', '#b8b8c0',
+        '#c0c0c0', '#fafafa', '#d4d4d8', '#a1a1aa',
+      ],
       scale: 0.72,
       speed: 1,
       loop: false,
