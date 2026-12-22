@@ -653,7 +653,7 @@
       "name": "Codenotch",
       "version": "1.0.0",
       "author": "AKRA",
-      "description": "The Codenotch notch on any screen edge: provider rings, limit readings and the hover card, measured from the repo design frame",
+      "description": "The Codenotch notch on any screen edge: ARGON's active task count, task list and the hover card, measured from the repo design frame",
       "icon": "bell",
       "entry": "/renderer/widgets/codenotch/index.html",
       "defaultSize": {
@@ -662,7 +662,7 @@
       },
       "lodCard": {
         "title": "Codenotch",
-        "description": "Usage notch on any edge",
+        "description": "ARGON tasks on any edge",
         "icon": "bell",
         "color": "emerald"
       },
@@ -670,7 +670,6 @@
       "stateSchema": {
         "edge": "string",
         "size": "string",
-        "resetFormat": "string",
         "accent": "string"
       },
       "mcpTools": [],
@@ -681,7 +680,7 @@
       "name": "Codenotch Settings",
       "version": "1.0.0",
       "author": "AKRA",
-      "description": "Codenotch controls as a board card: screen edge, size, at rest, reset time, accent, providers, refresh and recentre",
+      "description": "Codenotch controls as a board card: screen edge, size, at rest, accent, ARGON tasks, refresh and recentre",
       "icon": "settings",
       "entry": "/renderer/widgets/codenotch-settings/index.html",
       "defaultSize": {
@@ -690,7 +689,7 @@
       },
       "lodCard": {
         "title": "Codenotch Settings",
-        "description": "Notch edge, size and providers",
+        "description": "Notch edge, size and ARGON tasks",
         "icon": "settings",
         "color": "emerald"
       },
@@ -699,7 +698,6 @@
         "edge": "string",
         "size": "string",
         "visibility": "string",
-        "resetFormat": "string",
         "accent": "string"
       },
       "mcpTools": [],

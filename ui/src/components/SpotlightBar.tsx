@@ -239,8 +239,7 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
       } else if (data.type === 'tb-notch-state') {
         setNotchState({
           settings: data.settings,
-          providers: Array.isArray(data.providers) ? data.providers : [],
-          updatedAt: Number(data.updatedAt) || 0,
+          tasks: Array.isArray(data.tasks) ? data.tasks : [],
         });
       } else if (data.type === 'tb-limit' && typeof data.max === 'number') {
         // Constrain drawer height so it doesn't extend beyond available space
@@ -771,7 +770,7 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
               </div>
             )}
 
-            {/* Notch (Codenotch) settings — placements, readings, providers */}
+            {/* Notch (Codenotch) settings — placements and ARGON's active tasks */}
             <NotchSettingsPanel
               open={notchOpen}
               state={notchState}

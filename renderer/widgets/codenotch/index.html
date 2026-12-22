@@ -131,12 +131,6 @@
   .card .title em { font-style: normal; font-size: 9.47px; color: var(--ink-2); font-weight: 400; margin-left: auto; }
   .card .plan { font-size: 9.47px; color: var(--ink-2); margin-top: 2px; }
   .card .note { font-size: 9.47px; color: var(--ink-2); line-height: 1.4; margin-top: 6px; }
-  .card .win { margin-top: 8px; }
-  .card .lab { display: flex; justify-content: space-between; gap: 8px; font-size: 9.47px; color: #d8d8dc; }
-  .card .lab span:last-child { color: var(--ink-2); }
-  .card .track { height: var(--bar-h); border-radius: 2px; background: var(--track-ink); margin: 4px 0 3px; overflow: hidden; }
-  .card .track i { display: block; height: 100%; border-radius: 2px; }
-  .card .used { font-size: 9.47px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
   /* Settings, in the notch's own voice: black card, small type. */
   .sheet {
@@ -263,7 +257,7 @@
   var live = document.getElementById('live');
 
   var prefs = { edge: 'right', size: 'medium', accent: 'device' };
-  var providers = [];
+  var cellDefs = [];
   var activeTasks = [];
   var updatedAt = 0;
   var hoverId = null;
@@ -283,9 +277,8 @@
     });
   }
 
-  /* The ring exactly as ProviderRing draws it: a grey track of strokeBorder
-     5.83, then a 3.01 arc inset by half the track, round caps, from twelve
-     o'clock, clockwise. */
+  /* The task ring: a grey track of strokeBorder 5.83, then a 3.01 arc inset
+     by half the track, round caps, from twelve o'clock, clockwise. */
   function ringSvg(fraction, color, spent) {
     var trackRadius = (RING - TRACK / 2) / 2 * 2 / 2; // strokeBorder centreline
     trackRadius = RING / 2 - TRACK / 2;
@@ -325,7 +318,7 @@
   // Along the edge: the two flares, the cells and a margin. Across it: the
   // edge's body depth, 97.5 on top and bottom and 70 on the sides.
   function notchLength(horizontal) {
-    var n = Math.max(1, providers.length);
+    var n = Math.max(1, cellDefs.length);
     var stack = horizontal
       ? n * RING + (n - 1) * 24
       : n * CELL_EXTENT + (n - 1) * CELL_SPACING;
@@ -448,7 +441,7 @@
     var cellsKey = activeTasks.map(function (t) { return (t.id || '') + ':' + (t.state || ''); }).join('|');
     if (cellsKey !== lastCellsKey) {
       lastCellsKey = cellsKey;
-      cells.innerHTML = providers.map(cellHtml).join('');
+      cells.innerHTML = cellDefs.map(cellHtml).join('');
     }
     live.textContent = (activeTasks.length ? activeTasks.length + ' active task' + (activeTasks.length === 1 ? '' : 's') : 'ARGON idle') +
       (updatedAt ? ' · ' + new Date(updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
@@ -528,7 +521,7 @@
 
   function paintCard() {
     if (!hoverId) { card.classList.remove('on'); return; }
-    var p = providers.filter(function (x) { return x.id === hoverId; })[0];
+    var p = cellDefs.filter(function (x) { return x.id === hoverId; })[0];
     var cell = cells.querySelector('[data-id="' + hoverId + '"]');
     if (!p || !cell) { card.classList.remove('on'); return; }
     placeCard(cell, p);
@@ -549,7 +542,7 @@
   cells.addEventListener('click', function (event) {
     var cell = event.target.closest('.cell');
     if (!cell || !invoke) return;
-    readProviders();
+    readTasks();
   });
 
   document.getElementById('edgeSeg').addEventListener('click', function (event) {
@@ -612,8 +605,8 @@
     }).join('');
   }
 
-  async function readProviders() {
-    if (!invoke) { providers = DEMO; activeTasks = DEMO_TASKS; updatedAt = Date.now(); layout(); return; }
+  async function readTasks() {
+    if (!invoke) { cellDefs = DEMO; activeTasks = DEMO_TASKS; updatedAt = Date.now(); layout(); return; }
     try {
       var tasks = await invoke('notch:tasks');
       activeTasks = Array.isArray(tasks) ? tasks : [];
@@ -621,7 +614,7 @@
     } catch (_) {
       activeTasks = [];
     }
-    providers = DEMO;
+    cellDefs = DEMO;
     layout();
   }
 
@@ -639,11 +632,11 @@
   applyEdgeClass();
   paintSegs();
   paintSheet();
-  providers = DEMO;
+  cellDefs = DEMO;
   activeTasks = DEMO_TASKS;
   layout();
-  readProviders();
-  setInterval(readProviders, 15000);
+  readTasks();
+  setInterval(readTasks, 15000);
 })();
 </script>
 </body>

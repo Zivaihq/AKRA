@@ -5,30 +5,26 @@ import { Settings2, RefreshCw, Crosshair, EyeOff } from 'lucide-react';
 export type NotchEdge = 'top' | 'bottom' | 'left' | 'right';
 export type NotchSize = 'small' | 'medium' | 'large';
 export type NotchVisibility = 'always' | 'hover' | 'hidden';
-export type NotchResetFormat = 'remaining' | 'date';
 
-export interface NotchProvider {
+export interface NotchTask {
   id: string;
-  name: string;
-  state?: string;
-  plan?: string;
-  note?: string;
-  windows?: Array<{ used: number }>;
+  title: string;
+  detail?: string;
+  state?: 'running' | 'attention' | 'error' | 'starting' | 'paused' | 'done' | 'idle' | string;
+  startedAt?: number;
 }
 
 export interface NotchSettings {
-  enabled: string[];
   edge: NotchEdge;
   size: NotchSize;
   visibility: NotchVisibility;
-  resetFormat: NotchResetFormat;
-  accent: string;
+  accent?: string;
+  keepOpen?: boolean;
 }
 
 export interface NotchState {
   settings: NotchSettings;
-  providers: NotchProvider[];
-  updatedAt: number;
+  tasks: NotchTask[];
 }
 
 interface NotchSettingsPanelProps {
@@ -58,11 +54,6 @@ const REST_STATES: Array<{ value: NotchVisibility; label: string }> = [
   { value: 'hover', label: 'On hover' },
   { value: 'always', label: 'Always' },
   { value: 'hidden', label: 'Hidden' },
-];
-
-const RESET_FORMATS: Array<{ value: NotchResetFormat; label: string }> = [
-  { value: 'remaining', label: 'Time left' },
-  { value: 'date', label: 'Reset date' },
 ];
 
 const ROW = 'flex items-center justify-between gap-2 py-1';
@@ -100,11 +91,26 @@ function Segmented<T extends string>({
   );
 }
 
-function providerSummary(provider: NotchProvider): string {
-  if (provider.state === 'ok' && Array.isArray(provider.windows) && provider.windows.length) {
-    return `${Math.round(Math.max(...provider.windows.map((w) => w.used)))}% used`;
-  }
-  return provider.note || (provider.state === 'needs-auth' ? 'Sign in needed' : provider.state || 'No reading');
+function elapsed(startedAt?: number): string {
+  if (!startedAt) return '';
+  const secs = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
+  if (secs < 60) return `${secs}s`;
+  const mins = Math.floor(secs / 60);
+  if (mins < 60) return `${mins}m`;
+  return `${Math.floor(mins / 60)}h ${mins % 60}m`;
+}
+
+function stateLabel(task: NotchTask): string {
+  if (task.state === 'attention' || task.state === 'error') return 'Waiting on you';
+  if (task.state === 'starting') return 'Starting';
+  if (task.state === 'paused') return 'Paused';
+  return 'Working';
+}
+
+function taskDotClass(task: NotchTask): string {
+  if (task.state === 'attention' || task.state === 'error') return 'bg-amber-300';
+  if (task.state === 'running' || task.state === 'starting') return 'bg-white';
+  return 'bg-white/35';
 }
 
 export function NotchSettingsPanel({
@@ -117,15 +123,8 @@ export function NotchSettingsPanel({
   onHide,
 }: NotchSettingsPanelProps) {
   const settings = state?.settings;
-  const providers = state?.providers || [];
-  const readAt = state?.updatedAt ? new Date(state.updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'not yet';
-
-  const toggleProvider = (id: string, enabled: boolean) => {
-    const current = new Set(settings?.enabled || []);
-    if (enabled) current.add(id);
-    else current.delete(id);
-    onSet({ enabled: Array.from(current).filter((value) => value === 'claude' || value === 'codex') });
-  };
+  const tasks = state?.tasks || [];
+  const countLabel = tasks.length === 0 ? 'ARGON idle' : tasks.length === 1 ? '1 active task' : `${tasks.length} active tasks`;
 
   return (
     <div className="mx-4 mb-2 w-[calc(100%-2rem)]">
@@ -142,7 +141,7 @@ export function NotchSettingsPanel({
           Notch
         </span>
         <span className="text-[10px] text-white/40">
-          {settings ? `${settings.edge} edge · ${settings.visibility}` : 'Loading…'}
+          {state ? countLabel : 'Loading…'}
         </span>
       </button>
 
@@ -172,38 +171,31 @@ export function NotchSettingsPanel({
                     <span className={LABEL}>At rest</span>
                     <Segmented options={REST_STATES} value={settings.visibility} label="At rest" onChange={(visibility) => onSet({ visibility })} />
                   </div>
-                  <div className={ROW}>
-                    <span className={LABEL}>Reset shows</span>
-                    <Segmented options={RESET_FORMATS} value={settings.resetFormat} label="Reset format" onChange={(resetFormat) => onSet({ resetFormat })} />
-                  </div>
 
                   <div className="mt-1.5 border-t border-white/10 pt-1.5">
                     <div className="mb-1 flex items-center justify-between">
-                      <span className="text-[10px] uppercase tracking-[0.08em] text-white/40">Providers</span>
-                      <span className="text-[10px] text-white/40">Read {readAt}</span>
+                      <span className="text-[10px] uppercase tracking-[0.08em] text-white/40">ARGON tasks</span>
+                      <span className="text-[10px] text-white/40">{countLabel}</span>
                     </div>
-                    {providers.length === 0 ? (
+                    {tasks.length === 0 ? (
                       <p className="py-1 text-[11px] text-white/50">
-                        No provider to read yet. Sign in to Claude Code or Codex on this Mac.
+                        No tasks running right now. ARGON is idle.
                       </p>
                     ) : (
-                      providers.map((provider) => (
-                        <label key={provider.id} className="flex cursor-pointer items-center gap-2 py-1">
-                          <input
-                            type="checkbox"
-                            checked={(settings.enabled || []).includes(provider.id)}
-                            onChange={(event) => toggleProvider(provider.id, event.target.checked)}
-                            className="size-3.5 accent-amber-400"
-                          />
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[12px] text-white/85">{provider.name}</span>
-                            <span className="block truncate text-[10px] text-white/40">
-                              {providerSummary(provider)}
-                              {provider.plan ? ` · ${provider.plan}` : ''}
+                      <ul className="space-y-1.5 py-0.5">
+                        {tasks.map((task) => (
+                          <li key={task.id} className="flex items-center gap-2">
+                            <span className={`size-1.5 shrink-0 rounded-full ${taskDotClass(task)}`} />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-[12px] text-white/85">{task.title || 'ARGON task'}</span>
+                              <span className="block truncate text-[10px] text-white/40">
+                                {task.detail || stateLabel(task)}
+                                {task.startedAt ? ` · ${elapsed(task.startedAt)}` : ''}
+                              </span>
                             </span>
-                          </span>
-                        </label>
-                      ))
+                          </li>
+                        ))}
+                      </ul>
                     )}
                   </div>
 

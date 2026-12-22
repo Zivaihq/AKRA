@@ -1033,7 +1033,7 @@ async function argonActiveTasks() {
         if (!task || typeof task !== 'object' || task.archivedAt) continue;
         const activity = task.activity || bot.activity;
         const busy = task.busy === true ||
-          activity === 'working' || activity === 'waiting-on-you' ||
+          activity === 'working' || activity === 'waiting-on-you' || activity === 'no-signal' ||
           (task.busy == null && task.activity == null && bot.busy === true);
         if (!busy) continue;
         const waiting = activity === 'waiting-on-you';
@@ -1126,7 +1126,7 @@ ipcMain.handle('notch:menu', async () => {
     },
     { type: 'separator' },
     { label: 'Notch settings…', click: () => openNotchSettings() },
-    { label: 'Refresh now', click: () => notchProviders.refresh(true).catch(() => {}) },
+    { label: 'Refresh ARGON tasks', click: () => { argonTasksCache.at = 0; argonActiveTasks().then(updateTrayMenu).catch(() => {}); } },
     { label: 'Recentre on this edge', click: () => recenterNotch() },
     { type: 'separator' },
     { label: 'Hide for 1 hour', click: () => hideNotchFor(60 * 60 * 1000) },
@@ -1163,9 +1163,6 @@ ipcMain.handle('notch:settings', async () => {
 
 ipcMain.handle('notch:settings-set', async (_event, patch = {}) => {
   const settings = notchProviders.saveSettings(patch || {});
-  if (Array.isArray(patch && patch.enabled)) {
-    notchProviders.refresh(true).catch(() => {});
-  }
   if (notchWindow && !notchWindow.isDestroyed()) {
     placeNotchWindow();
   }

@@ -6553,11 +6553,15 @@
     try {
       const state = await window.electronAPI.invoke('notch:settings');
       if (!state || !state.ok) return;
+      let tasks = [];
+      try {
+        const list = await window.electronAPI.invoke('notch:tasks');
+        tasks = Array.isArray(list) ? list : [];
+      } catch (_) { tasks = []; }
       postToTypingBar({
         type: 'tb-notch-state',
         settings: extra && extra.settings ? extra.settings : state.settings,
-        providers: state.providers || [],
-        updatedAt: state.updatedAt || 0,
+        tasks,
       });
     } catch (_) {
       /* the notch is optional; the drawer shows "Loading…" instead */

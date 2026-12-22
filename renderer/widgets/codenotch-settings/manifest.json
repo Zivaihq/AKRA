@@ -3,13 +3,13 @@
   "name": "Codenotch Settings",
   "version": "1.0.0",
   "author": "AKRA",
-  "description": "Codenotch controls as a board card: screen edge, size, at rest, reset time, accent, providers, refresh and recentre",
+  "description": "Codenotch controls as a board card: screen edge, size, at rest, accent, ARGON tasks, refresh and recentre",
   "icon": "settings",
   "entry": "/renderer/widgets/codenotch-settings/index.html",
   "defaultSize": { "w": 580, "h": 660 },
   "lodCard": {
     "title": "Codenotch Settings",
-    "description": "Notch edge, size and providers",
+    "description": "Notch edge, size and ARGON tasks",
     "icon": "settings",
     "color": "emerald"
   },
@@ -18,7 +18,6 @@
     "edge": "string",
     "size": "string",
     "visibility": "string",
-    "resetFormat": "string",
     "accent": "string"
   },
   "mcpTools": [],

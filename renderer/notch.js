@@ -29,23 +29,13 @@
       case 'carry_revealed':
         return Promise.resolve(null);
       case 'get_state': return Promise.resolve({ clock_24h: false, lang_resolved: 'en', sessions: [] });
-      case 'get_usage':
-      case 'get_codex': return Promise.resolve(null);
       case 'get_notch_edge': return Promise.resolve(settings.edge || 'right');
       case 'get_ui_flags': return Promise.resolve(uiFlags());
       case 'get_full_screen': return Promise.resolve(false);
-      case 'get_notch_shows_remaining': return Promise.resolve(false);
-      case 'get_show_usage_pace': return Promise.resolve(false);
-      case 'get_weekly_ring': return Promise.resolve('off');
-      case 'get_weekly_ring_dashed': return Promise.resolve(false);
       case 'get_color_transition': return Promise.resolve('hard_step');
-      case 'get_watch_limit': return Promise.resolve(0.5);
-      case 'get_critical_limit': return Promise.resolve(0.7);
       case 'get_notch_slots': return Promise.resolve(null);
       case 'get_activity': return Promise.resolve([]);
       case 'get_glyphs': return Promise.resolve({});
-      case 'get_claude_auth': return Promise.resolve({ busy: false, message: '' });
-      case 'claude_sign_in': return Promise.resolve(null);
       default: return ipc(cmd, args);
     }
   }
