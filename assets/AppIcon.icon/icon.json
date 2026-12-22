@@ -1,71 +1,44 @@
 {
-  "fill" : {
-    "linear-gradient" : [
-      "display-p3:0.94465,0.93566,0.93566,1.00000",
-      "display-p3:1.00000,0.99351,0.99088,1.00000"
-    ],
-    "orientation" : {
-      "start" : {
-        "x" : 0.5,
-        "y" : 1
-      },
-      "stop" : {
-        "x" : 0.5,
-        "y" : 0
-      }
+  "fill-specializations" : [
+    {
+      "value" : "system-light"
+    },
+    {
+      "appearance" : "dark",
+      "value" : "system-dark"
     }
-  },
+  ],
   "groups" : [
     {
       "layers" : [
         {
-          "image-name" : "logos Background Removed.png",
-          "name" : "logos Background Removed",
-          "position" : {
-            "scale" : 0.5,
-            "translation-in-points" : [
-              -2,
-              -29
-            ]
-          }
-        },
-        {
           "blend-mode-specializations" : [
             {
+              "value" : "normal"
+            },
+            {
               "appearance" : "dark",
-              "value" : "plus-lighter"
+              "value" : "darken"
             }
           ],
           "fill-specializations" : [
             {
+              "value" : "system-light"
+            },
+            {
               "appearance" : "dark",
-              "value" : {
-                "linear-gradient" : [
-                  "display-p3:0.90446,0.89346,0.92373,1.00000",
-                  "display-p3:0.95093,0.94127,0.96783,1.00000"
-                ],
-                "orientation" : {
-                  "start" : {
-                    "x" : 0,
-                    "y" : 1
-                  },
-                  "stop" : {
-                    "x" : 0.9095905171507097,
-                    "y" : 0
-                  }
-                }
-              }
+              "value" : "system-dark"
             }
           ],
           "glass" : true,
           "hidden" : false,
-          "image-name" : "dewBlue Gradient Modern Aesthetic Motivational Inspirational Quote  Instagram Post.png",
-          "name" : "dewBlue Gradient Modern Aesthetic Motivational Inspirational Quote  Instagram Post",
+          "image-name" : "999.png",
+          "name" : "999",
           "position" : {
-            "scale" : 1,
+            "scale" : 0.125,
             "translation-in-points" : [
-              1,
-              151.75
+              -1,
+              0
             ]
           }
         }

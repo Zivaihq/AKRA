@@ -51,7 +51,7 @@
   <div class="card">
     <h2>Placement</h2>
     <div class="setting">
-      <div class="grow"><b>Screen edge</b><span>Left and right stack the rings. Top and bottom lay them in a row.</span></div>
+      <div class="grow"><b>Screen edge</b><span>Left and right keep a vertical column. Top and bottom lay the notch in a row.</span></div>
       <div class="seg" id="edge">
         <button type="button" data-value="top">Top</button>
         <button type="button" data-value="bottom">Bottom</button>
@@ -60,7 +60,7 @@
       </div>
     </div>
     <div class="setting">
-      <div class="grow"><b>Size</b><span>Scales the rings, the text and the card together.</span></div>
+      <div class="grow"><b>Size</b><span>Scales the notch icon, task count and card together.</span></div>
       <div class="seg" id="size">
         <button type="button" data-value="small">Small</button>
         <button type="button" data-value="medium">Medium</button>
@@ -78,24 +78,10 @@
   </div>
 
   <div class="card">
-    <h2>Readings</h2>
-    <div class="setting">
-      <div class="grow"><b>Reset time</b><span>How the card writes when a limit comes back.</span></div>
-      <div class="seg" id="resetFormat">
-        <button type="button" data-value="remaining">Time remaining</button>
-        <button type="button" data-value="date">Reset date</button>
-      </div>
-    </div>
-    <div class="setting">
-      <div class="grow"><b>Accent</b><span>Used by the settings orb and the working dot.</span></div>
-      <div class="swatches" id="accent"></div>
-    </div>
-  </div>
-
-  <div class="card">
-    <h2>Providers</h2>
-    <div id="providers"></div>
-    <div class="status" id="providerStatus"></div>
+    <h2>ARGON tasks</h2>
+    <div id="tasks"></div>
+    <div class="status" id="taskStatus"></div>
+    <div class="note">The notch lists every task currently running for ARGON. Model and provider usage limits are never shown.</div>
   </div>
 
   <div class="card">
@@ -106,7 +92,6 @@
       <button type="button" class="action" id="hide">Hide for 1 hour</button>
     </div>
     <div class="status" id="status"></div>
-    <div class="note">When a provider crosses 80% or 100%, AKRA raises one system notification.</div>
   </div>
 </div>
 <script src="/renderer/widgets/akra-widget-bridge.js"></script>
@@ -127,27 +112,13 @@
     enabled: ['claude', 'codex'], visible: true, edge: 'top', size: 'medium',
     visibility: 'hover', resetFormat: 'remaining', accent: 'device', keepOpen: false
   };
-  var snapshot = { providers: [], updatedAt: 0 };
+  var liveTasks = [];
 
   var esc = function (v) {
     return String(v || '').replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   };
-
-  function providerRow(provider) {
-    var enabled = settings.enabled.indexOf(provider.id) !== -1;
-    var top = Array.isArray(provider.windows) && provider.windows.length
-      ? Math.round(Math.max.apply(null, provider.windows.map(function (w) { return w.used; })))
-      : null;
-    var kind = provider.state === 'ok' ? 'ok' : provider.state === 'needs-auth' ? 'warn' : 'bad';
-    var text = provider.state === 'ok' && top !== null ? top + '% used' : (provider.note || provider.state || 'No reading');
-    return '<label class="row">' +
-      '<input type="checkbox" data-id="' + esc(provider.id) + '"' + (enabled ? ' checked' : '') + '>' +
-      '<div class="grow"><b>' + esc(provider.name) + '</b><span>' + esc(text) + (provider.plan ? ' · ' + esc(provider.plan) : '') + '</span></div>' +
-      '<span class="pill ' + kind + '">' + esc(provider.state || 'idle') + '</span>' +
-      '</label>';
-  }
 
   function paint() {
     document.querySelectorAll('.seg').forEach(function (group) {
@@ -156,26 +127,23 @@
         button.setAttribute('aria-pressed', String(settings[key] === button.dataset.value));
       });
     });
-    $('accent').innerHTML = ACCENTS.map(function (name) {
-      return '<button type="button" class="swatch" data-accent="' + name + '" title="' + name + '" aria-pressed="' + (settings.accent === name) + '" style="background:' + COLORS[name] + '"></button>';
-    }).join('');
-    var providers = snapshot.providers || [];
-    $('providers').innerHTML = providers.length
-      ? providers.map(providerRow).join('')
-      : '<div class="row"><span>No provider to read yet. Sign in to Claude Code or Codex on this Mac.</span></div>';
-    var when = snapshot.updatedAt ? new Date(snapshot.updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'not yet';
-    $('providerStatus').textContent = 'Last read: ' + when + '. A read happens every minute.';
+    var rows = Array.isArray(liveTasks) ? liveTasks : [];
+    $('tasks').innerHTML = rows.length
+      ? rows.map(function (t) {
+        return '<div class="row"><div class="grow"><b>' + esc(t.title || 'Task') + '</b><span>' + esc(t.detail || t.state || '') + '</span></div></div>';
+      }).join('')
+      : '<div class="row"><span>No tasks running right now.</span></div>';
+    $('taskStatus').textContent = rows.length ? rows.length + ' active task' + (rows.length === 1 ? '' : 's') : 'ARGON is idle.';
   }
 
   async function load() {
     if (!invoke) { paint(); return; }
     try {
       var state = await invoke('notch:settings');
-      if (state && state.ok) {
-        settings = state.settings || settings;
-        snapshot = { providers: state.providers || [], updatedAt: state.updatedAt || 0 };
-      }
-    } catch (_) {}
+      if (state && state.ok) settings = state.settings || settings;
+      var tasks = await invoke('notch:tasks');
+      liveTasks = Array.isArray(tasks) ? tasks : [];
+    } catch (_) { liveTasks = []; }
     paint();
   }
 
@@ -191,7 +159,7 @@
     }
   }
 
-  ['edge', 'size', 'visibility', 'resetFormat'].forEach(function (key) {
+  ['edge', 'size', 'visibility'].forEach(function (key) {
     $(key).addEventListener('click', function (event) {
       var button = event.target.closest('button[data-value]');
       if (!button) return;
@@ -199,32 +167,12 @@
     });
   });
 
-  $('accent').addEventListener('click', function (event) {
-    var button = event.target.closest('button[data-accent]');
-    if (!button) return;
-    setPrefs({ accent: button.dataset.accent }, 'Saved.');
-  });
-
-  $('providers').addEventListener('change', async function (event) {
-    var box = event.target.closest('input[data-id]');
-    if (!box) return;
-    var enabled = {};
-    (settings.enabled || []).forEach(function (id) { enabled[id] = true; });
-    enabled[box.dataset.id] = box.checked;
-    var order = ['claude', 'codex'].filter(function (id) { return enabled[id]; });
-    settings.enabled = order;
-    await setPrefs({ enabled: order }, 'Saved.');
-    setTimeout(load, 700);
-  });
-
   $('refresh').addEventListener('click', async function () {
     if (!invoke) return;
-    $('status').textContent = 'Reading providers…';
+    $('status').textContent = 'Refreshing ARGON tasks…';
     try {
-      var snap = await invoke('notch:refresh');
-      snapshot = snap || snapshot;
       await load();
-      $('status').textContent = 'Reading done.';
+      $('status').textContent = 'Task list refreshed.';
     } catch (error) {
       $('status').textContent = String(error && error.message || error);
     }

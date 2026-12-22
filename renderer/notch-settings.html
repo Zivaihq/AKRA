@@ -45,12 +45,12 @@
 <body>
 <div class="wrap">
   <h1>Notch</h1>
-  <p class="sub">Usage rings and task list on a screen edge. Option-drag the notch to slide it along that edge.</p>
+  <p class="sub">Every task currently running for ARGON, on a screen edge. Option-drag the notch to slide it along that edge.</p>
 
   <div class="card">
     <h2>Placement</h2>
     <div class="setting">
-      <div class="grow"><b>Screen edge</b><span>Left and right keep a vertical column. Top and bottom lay the rings in a row.</span></div>
+      <div class="grow"><b>Screen edge</b><span>Left and right keep a vertical column. Top and bottom lay the notch in a row.</span></div>
       <div class="seg" id="edge">
         <button type="button" data-value="top">Top</button>
         <button type="button" data-value="bottom">Bottom</button>
@@ -59,7 +59,7 @@
       </div>
     </div>
     <div class="setting">
-      <div class="grow"><b>Size</b><span>Scales the rings, the text and the card together.</span></div>
+      <div class="grow"><b>Size</b><span>Scales the notch icon, task count and card together.</span></div>
       <div class="seg" id="size">
         <button type="button" data-value="small">Small</button>
         <button type="button" data-value="medium">Medium</button>
@@ -77,24 +77,10 @@
   </div>
 
   <div class="card">
-    <h2>Readings</h2>
-    <div class="setting">
-      <div class="grow"><b>Reset time</b><span>How the card writes when a limit comes back.</span></div>
-      <div class="seg" id="resetFormat">
-        <button type="button" data-value="remaining">Time remaining</button>
-        <button type="button" data-value="date">Reset date</button>
-      </div>
-    </div>
-    <div class="setting">
-      <div class="grow"><b>Accent</b><span>Used by the settings orb and the working dot.</span></div>
-      <div class="swatches" id="accent"></div>
-    </div>
-  </div>
-
-  <div class="card">
-    <h2>Providers</h2>
-    <div id="providers"></div>
-    <div class="status" id="providerStatus"></div>
+    <h2>ARGON tasks</h2>
+    <div id="tasks"></div>
+    <div class="status" id="taskStatus"></div>
+    <div class="note">The notch lists every task currently running for ARGON. Model and provider usage limits are never shown.</div>
   </div>
 
   <div class="card">
@@ -106,32 +92,18 @@
       <button type="button" class="action" id="quit">Quit AKRA</button>
     </div>
     <div class="status" id="status"></div>
-    <div class="note">A provider that crosses 80% or 100% raises one system notification.</div>
   </div>
 </div>
 <script>
   const invoke = (channel, ...args) => window.electronAPI.invoke(channel, ...args);
   const $ = (id) => document.getElementById(id);
-  let snapshot = { providers: [], updatedAt: 0 };
+  let liveTasks = [];
   let settings = { enabled: ['claude', 'codex'], visible: true, edge: 'right', size: 'medium', visibility: 'hover', resetFormat: 'remaining', accent: 'device', keepOpen: false };
 
   const ACCENTS = ['device', 'pink', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'indigo', 'purple', 'white'];
   const COLORS = { device: '#0a84ff', pink: '#ff375f', red: '#ff453a', orange: '#ff9f0a', yellow: '#ffd60a', green: '#30d158', teal: '#40c8e0', blue: '#0a84ff', indigo: '#5e5ce6', purple: '#bf5af2', white: '#f2f2f7' };
 
   const esc = (v) => String(v || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-  function providerRow(provider) {
-    const enabled = settings.enabled.includes(provider.id);
-    const top = Array.isArray(provider.windows) && provider.windows.length
-      ? Math.round(Math.max(...provider.windows.map((w) => w.used))) : null;
-    const kind = provider.state === 'ok' ? 'ok' : provider.state === 'needs-auth' ? 'warn' : 'bad';
-    const text = provider.state === 'ok' && top !== null ? top + '% used' : (provider.note || provider.state || 'No reading');
-    return '<label class="row">' +
-      '<input type="checkbox" data-id="' + esc(provider.id) + '"' + (enabled ? ' checked' : '') + '>' +
-      '<div class="grow"><b>' + esc(provider.name) + '</b><span>' + esc(text) + (provider.plan ? ' · ' + esc(provider.plan) : '') + '</span></div>' +
-      '<span class="pill ' + kind + '">' + esc(provider.state || 'idle') + '</span>' +
-      '</label>';
-  }
 
   function paint() {
     document.querySelectorAll('.seg').forEach((group) => {
@@ -140,23 +112,20 @@
         button.setAttribute('aria-pressed', String(settings[key] === button.dataset.value));
       });
     });
-    $('accent').innerHTML = ACCENTS.map((name) =>
-      '<button type="button" class="swatch" data-accent="' + name + '" title="' + name + '" aria-pressed="' + (settings.accent === name) + '" style="background:' + COLORS[name] + '"></button>'
-    ).join('');
-    const providers = snapshot.providers || [];
-    $('providers').innerHTML = providers.length
-      ? providers.map(providerRow).join('')
-      : '<div class="row"><span>No provider to read yet. Sign in to Claude Code or Codex on this Mac.</span></div>';
-    const when = snapshot.updatedAt ? new Date(snapshot.updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'not yet';
-    $('providerStatus').textContent = 'Last read: ' + when + '. A read happens every minute.';
+    const rows = Array.isArray(liveTasks) ? liveTasks : [];
+    $('tasks').innerHTML = rows.length
+      ? rows.map((t) => '<div class="row"><div class="grow"><b>' + esc(t.title || 'Task') + '</b><span>' + esc(t.detail || t.state || '') + '</span></div></div>').join('')
+      : '<div class="row"><span>No tasks running right now.</span></div>';
+    $('taskStatus').textContent = rows.length ? rows.length + ' active task' + (rows.length === 1 ? '' : 's') : 'ARGON is idle.';
   }
 
   async function load() {
     const state = await invoke('notch:settings');
-    if (state && state.ok) {
-      settings = state.settings || settings;
-      snapshot = { providers: state.providers || [], updatedAt: state.updatedAt || 0 };
-    }
+    if (state && state.ok) settings = state.settings || settings;
+    try {
+      const tasks = await invoke('notch:tasks');
+      liveTasks = Array.isArray(tasks) ? tasks : [];
+    } catch (_) { liveTasks = []; }
     paint();
   }
 
@@ -173,7 +142,7 @@
     }
   }
 
-  ['edge', 'size', 'visibility', 'resetFormat'].forEach((key) => {
+  ['edge', 'size', 'visibility'].forEach((key) => {
     $(key).addEventListener('click', (event) => {
       const button = event.target.closest('button[data-value]');
       if (!button) return;
@@ -181,29 +150,10 @@
     });
   });
 
-  $('accent').addEventListener('click', (event) => {
-    const button = event.target.closest('button[data-accent]');
-    if (!button) return;
-    setPrefs({ accent: button.dataset.accent }, 'Saved.');
-  });
-
-  $('providers').addEventListener('change', async (event) => {
-    const box = event.target.closest('input[data-id]');
-    if (!box) return;
-    const enabled = new Set(settings.enabled);
-    if (box.checked) enabled.add(box.dataset.id); else enabled.delete(box.dataset.id);
-    const order = ['claude', 'codex'].filter((id) => enabled.has(id));
-    settings.enabled = order;
-    await setPrefs({ enabled: order }, 'Saved.');
-    setTimeout(load, 600);
-  });
-
   $('refresh').addEventListener('click', async () => {
-    $('status').textContent = 'Reading providers…';
-    const snap = await invoke('notch:refresh');
-    snapshot = snap || snapshot;
+    $('status').textContent = 'Refreshing ARGON tasks…';
     await load();
-    $('status').textContent = 'Reading done.';
+    $('status').textContent = 'Task list refreshed.';
   });
 
   $('recenter').addEventListener('click', async () => {

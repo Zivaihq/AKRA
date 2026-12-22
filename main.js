@@ -166,7 +166,6 @@ let notchHideTimer = null;
 let updateTimer = null;
 let isQuitting = false;
 const NOTCH_EDGES = ['top', 'bottom', 'left', 'right'];
-const usageAlerts = new Map();
 let tbServer = null;
 let tbPort = null;
 let callbackServer = null;
@@ -850,29 +849,25 @@ function createTray() {
   return tray;
 }
 
-function readingLabel(provider) {
-  const windows = Array.isArray(provider && provider.windows) ? provider.windows : [];
-  if (provider && provider.state === 'ok' && windows.length) {
-    const top = windows.reduce((a, b) => (a.used >= b.used ? a : b));
-    return provider.name + ' · ' + Math.round(top.used) + '%';
-  }
-  if (provider && provider.state === 'needs-auth') return provider.name + ' · sign in';
-  if (provider && provider.state === 'error') return provider.name + ' · error';
-  return provider && provider.name ? provider.name + ' · no reading' : 'Usage';
+function trayTaskLabel(task) {
+  const waiting = task.state === 'attention' || task.state === 'error';
+  return String(task.title || 'ARGON task') + ' · ' + (waiting ? 'Waiting on you' : 'Working');
 }
 
 function buildTrayMenu() {
-  const snap = notchProviders.snapshot();
-  const readings = (snap.providers || []).map((provider) => ({
-    label: readingLabel(provider),
-    click: () => { if (provider.manageUrl) shell.openExternal(provider.manageUrl); },
+  const tasks = Array.isArray(argonTasksCache.list) ? argonTasksCache.list : [];
+  const readings = tasks.slice(0, 8).map((task) => ({
+    label: trayTaskLabel(task),
+    click: () => { summonWindow(); },
   }));
+  if (tasks.length > 8) readings.push({ label: '+' + (tasks.length - 8) + ' more ARGON tasks', enabled: false });
   return Menu.buildFromTemplate([
+    { label: tasks.length ? `ARGON · ${tasks.length} active task${tasks.length === 1 ? '' : 's'}` : 'ARGON · idle', enabled: false },
     ...readings,
-    ...(readings.length ? [{ type: 'separator' }] : []),
+    { type: 'separator' },
     { label: 'Summon AKRA', click: () => summonWindow() },
     { label: 'Notch settings…', click: () => openNotchSettings() },
-    { label: 'Refresh usage now', click: () => { notchProviders.refresh(true).catch(() => {}); } },
+    { label: 'Refresh ARGON tasks', click: () => { argonActiveTasks().then(updateTrayMenu).catch(() => {}); } },
     { type: 'separator' },
     { label: 'New Board', click: () => mainWindow?.webContents.send('menu:new-board') },
     { label: 'Mute Sounds', type: 'checkbox', checked: false, click: () => mainWindow?.webContents.send('menu:toggle-mute') },
@@ -881,37 +876,11 @@ function buildTrayMenu() {
   ]);
 }
 
-// A provider that crosses 80% or 100% on a limit raises one system
-// notification per crossing, never one per reading.
-function checkUsageAlerts(snap) {
-  if (!snap || !Array.isArray(snap.providers)) return;
-  let Notification = null;
-  try { ({ Notification } = require('electron')); } catch (_) { return; }
-  if (!Notification) return;
-  if (typeof Notification.isSupported === 'function' && !Notification.isSupported()) return;
-  for (const provider of snap.providers) {
-    for (const window of provider.windows || []) {
-      const level = window.used >= 100 ? 100 : window.used >= 80 ? 80 : 0;
-      const key = provider.id + ':' + window.id;
-      const previous = usageAlerts.get(key) || 0;
-      if (level > previous) {
-        try {
-          new Notification({
-            title: provider.name + ' · ' + window.label,
-            body: Math.round(window.used) + '% used' + (level >= 100 ? ' · limit reached' : ''),
-          }).show();
-        } catch (_) {}
-      }
-      usageAlerts.set(key, level);
-    }
-  }
-}
-
 function updateTrayMenu() {
   if (!tray) return;
   try { tray.setContextMenu(buildTrayMenu()); } catch (_) {}
-  const parts = (notchProviders.snapshot().providers || []).map(readingLabel);
-  try { tray.setToolTip(parts.length ? 'AKRA · ' + parts.join(' · ') : 'AKRA'); } catch (_) {}
+  const count = Array.isArray(argonTasksCache.list) ? argonTasksCache.list.length : 0;
+  try { tray.setToolTip(count ? 'AKRA · ARGON · ' + count + ' active task' + (count === 1 ? '' : 's') : 'AKRA · ARGON idle'); } catch (_) {}
 }
 
 function summonWindow() {
@@ -1063,9 +1032,9 @@ async function argonActiveTasks() {
       for (const task of tasks) {
         if (!task || typeof task !== 'object' || task.archivedAt) continue;
         const activity = task.activity || bot.activity;
-        const busy = task.busy !== undefined
-          ? task.busy === true
-          : (activity ? activity === 'working' || activity === 'waiting-on-you' : bot.busy === true);
+        const busy = task.busy === true ||
+          activity === 'working' || activity === 'waiting-on-you' ||
+          (task.busy == null && task.activity == null && bot.busy === true);
         if (!busy) continue;
         const waiting = activity === 'waiting-on-you';
         const actor = String(bot.name || 'ARGON');
@@ -1180,17 +1149,16 @@ ipcMain.handle('notch:focus-widget', async (_event, widgetId) => {
   return { ok: true };
 });
 
-ipcMain.handle('notch:providers', async (_event, force) => notchProviders.refresh(!!force));
+ipcMain.handle('notch:providers', async () => ({ providers: [], updatedAt: Date.now() }));
 
-ipcMain.handle('notch:refresh', async () => notchProviders.refresh(true));
+ipcMain.handle('notch:refresh', async () => { argonTasksCache.at = 0; const tasks = await argonActiveTasks(); updateTrayMenu(); return { ok: true, tasks }; });
 
 ipcMain.handle('notch:settings', async () => {
   const settings = notchProviders.loadSettings();
   // The panel polls this and draws from the answer, so make the window agree
   // with it even when the edge was changed by something other than the panel.
   syncNotchBounds();
-  const snap = notchProviders.snapshot();
-  return { ok: true, settings, providers: snap.providers, updatedAt: snap.updatedAt };
+  return { ok: true, settings };
 });
 
 ipcMain.handle('notch:settings-set', async (_event, patch = {}) => {
@@ -3833,11 +3801,11 @@ app.whenReady().then(async () => {
   createTray();
   createIntroWindows();
 
-  // Notch readings, like Codenotch: the providers already signed in on this Mac.
-  notchProviders.start((snap) => {
-    updateTrayMenu();
-    checkUsageAlerts(snap);
+  // The tray mirrors ARGON's active tasks rather than model/provider usage.
+  notchProviders.start(() => {
+    argonActiveTasks().then(updateTrayMenu).catch(() => {});
   });
+  argonActiveTasks().then(updateTrayMenu).catch(() => {});
   updateTrayMenu();
   applyNotchVisibility();
   watchScreenLock();

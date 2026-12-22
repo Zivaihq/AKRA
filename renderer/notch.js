@@ -2,7 +2,7 @@
 // The Codenotch notch, reproduced from the upstream Windows/WebView2 surface
 // (windows/codenotch/ui/notch.html). The markup, geometry, palette, motion and
 // card are upstream's; this file bridges them to Electron and to AKRA's own
-// provider readings and running tasks.
+// running tasks.
 
 (function () {
   'use strict';
@@ -29,8 +29,8 @@
       case 'carry_revealed':
         return Promise.resolve(null);
       case 'get_state': return Promise.resolve({ clock_24h: false, lang_resolved: 'en', sessions: [] });
-      case 'get_usage': return Promise.resolve(claudeSnap());
-      case 'get_codex': return Promise.resolve(codexSnap());
+      case 'get_usage':
+      case 'get_codex': return Promise.resolve(null);
       case 'get_notch_edge': return Promise.resolve(settings.edge || 'right');
       case 'get_ui_flags': return Promise.resolve(uiFlags());
       case 'get_full_screen': return Promise.resolve(false);
@@ -43,7 +43,7 @@
       case 'get_critical_limit': return Promise.resolve(0.7);
       case 'get_notch_slots': return Promise.resolve(null);
       case 'get_activity': return Promise.resolve([]);
-      case 'get_glyphs': return Promise.resolve(glyphs);
+      case 'get_glyphs': return Promise.resolve({});
       case 'get_claude_auth': return Promise.resolve({ busy: false, message: '' });
       case 'claude_sign_in': return Promise.resolve(null);
       default: return ipc(cmd, args);
@@ -70,95 +70,15 @@
     edge: params.get('edge') || 'right',
     visibility: 'hover',
     keepOpen: false,
-    enabled: ['claude', 'codex'],
   };
-  let akraProviders = [];
   let akraTasks = [];
-  let updatedAt = 0;
-  let notchSlots = null;
 
-  const DEMO_PROVIDERS = [
-    { id: 'claude', name: 'Claude', glyph: 'C', state: 'ok', plan: 'Max 20x',
-      windows: [
-        { id: 'session', label: 'Current session', used: 62, resetsAt: Date.now() + 51 * 60000 },
-        { id: 'seven_day', label: 'Weekly limit', used: 41, resetsAt: Date.now() + 4 * 86400000 },
-      ] },
-    { id: 'codex', name: 'Codex', glyph: 'Cx', state: 'ok', plan: 'Pro',
-      windows: [
-        { id: 'primary', label: '5-hour limit', used: 12, resetsAt: Date.now() + 3 * 60000 },
-        { id: 'secondary', label: 'Weekly limit', used: 73, resetsAt: Date.now() + 3 * 86400000 },
-      ] },
+  // The notch is ARGON's running-task board, not a provider quota meter.
+  // Preview/demo data mirrors the shape main.js returns from notch:tasks.
+  const DEMO_TASKS = [
+    { id: 'argon:demo:1', widgetId: '', title: 'Provision Cloud PC', detail: 'ARGON · Working', state: 'running', startedAt: Date.now() - 4 * 60000 },
+    { id: 'argon:demo:2', widgetId: '', title: 'Review pull request #42', detail: 'ARGON · Waiting on you', state: 'attention', startedAt: Date.now() - 11 * 60000 },
   ];
-
-  function normaliseWindowId(providerId, window, index, all) {
-    const label = String(window.label || '').toLowerCase();
-    const id = String(window.id || '').toLowerCase();
-    if (providerId === 'claude') {
-      if (index === 0) return 'session';
-      if (/opus/.test(label + id)) return 'seven_day_opus';
-      if (/week|seven|all model/.test(label + id)) return 'seven_day';
-      return index === 1 ? 'seven_day' : id || ('window-' + index);
-    }
-    if (providerId === 'codex') {
-      if (/week|secondary|7.?day/.test(label + id)) return 'secondary';
-      return index === 0 ? 'primary' : 'secondary';
-    }
-    return id || ('window-' + index);
-  }
-
-  function claudeSnap() {
-    const provider = akraProviders.find((p) => p.id === 'claude');
-    return provider ? mapProvider(provider) : { status: 'absent', windows: [], fetched_at: 0, note: '' };
-  }
-  function codexSnap() {
-    const provider = akraProviders.find((p) => p.id === 'codex');
-    return provider ? mapProvider(provider) : { status: 'absent', windows: [], fetched_at: 0, note: '' };
-  }
-
-  function mapProvider(provider) {
-    const windows = (Array.isArray(provider.windows) ? provider.windows : []).map((w, i, all) => ({
-      id: normaliseWindowId(provider.id, w, i, all),
-      label: String(w.label || 'Limit'),
-      used: Math.max(0, Math.min(1, Number(w.used) / 100 || 0)),
-      resets_at: Number(w.resetsAt) || null,
-      duration_ms: null,
-    }));
-    const state = provider.state;
-    const status = state === 'ok' ? 'ok'
-      : state === 'needs-auth' ? 'needsAuth'
-        : state === 'stale' ? 'stale'
-          : state === 'error' ? 'error'
-            : state === 'empty' ? 'empty' : 'absent';
-    return {
-      status,
-      windows,
-      fetched_at: updatedAt || 0,
-      note: String(provider.note || ''),
-      plan: String(provider.plan || ''),
-      manageUrl: String(provider.manageUrl || ''),
-    };
-  }
-
-  // One cell per enabled provider, in the upstream order (Claude first).
-  function providers() {
-    const list = akraProviders.map((p, i) => {
-      const base = p.id;
-      return {
-        id: base,
-        base,
-        name: p.name || base,
-        glyph: p.glyph || String(p.name || base).slice(0, 1),
-        snap: mapProvider(p),
-        account: '',
-        manageUrl: p.manageUrl || '',
-      };
-    });
-    if (Array.isArray(notchSlots) && notchSlots.length) {
-      const picked = list.filter((p) => notchSlots.some((s) => s && s.provider === p.base));
-      if (picked.length) return picked;
-    }
-    return list;
-  }
 
   /* ---- Palette and type ------------------------------------------------- */
 
@@ -172,311 +92,70 @@
   }
   readPalette();
 
-  let colorTransition = 'hard_step';
-  let watchLimit = 0.5, criticalLimit = 0.7;
   let borderThickness = 2.5;
   let carried = false;
-  const stepTone = (f) => (f >= criticalLimit ? CRIT : f >= watchLimit ? WATCH : AMPLE);
-  function hex3(c) { const n = parseInt(c.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
-  function lerpHex(a, b, t) {
-    const A = hex3(a), B = hex3(b);
-    const ch = (i) => Math.round(A[i] + (B[i] - A[i]) * t);
-    return `rgb(${ch(0)},${ch(1)},${ch(2)})`;
-  }
-  const rampTone = (f) => {
-    f = Math.max(0, Math.min(1, f));
-    if (f < watchLimit) return lerpHex(AMPLE, WATCH, f / watchLimit);
-    return lerpHex(WATCH, CRIT, (f - watchLimit) / (1 - watchLimit));
-  };
-  const tone = (f) => (colorTransition === 'ramp' ? rampTone(f) : stepTone(f));
 
-  function smallPct(v) {
-    if (v <= 0) return '0';
-    const t = Math.round(v * 10) / 10;
-    if (t < 0.1) return '<0.1';
-    if (t > 99.9) return '>99.9';
-    return t.toFixed(1);
-  }
-  function pctText(f) { const v = f * 100; return v > 0 && v < 1 ? smallPct(v) : String(Math.round(v)); }
-  function leftPctText(f) {
-    const v = f * 100;
-    if ((v > 0 && v < 1) || (v > 99 && v < 100)) { const l = Math.max(0, 100 - v); return l > 99.9 ? '>99.9' : smallPct(l); }
-    return String(Math.max(0, 100 - Math.round(v)));
-  }
-  function meteredFraction(f, showRemaining) { return showRemaining ? 1 - f : f; }
-  function usedHalves(f, derived) {
-    const v = f * 100;
-    let used, left;
-    if ((v > 0 && v < 1) || (v > 99 && v < 100)) { used = smallPct(v); left = 100 - v > 99.9 ? '>99.9' : smallPct(Math.max(0, 100 - v)); }
-    else { const u = Math.round(v); used = String(u); left = String(Math.max(0, 100 - u)); }
-    if (derived) used = '~' + used;
-    return [used, left];
-  }
-  function usedCopy(w) {
-    const [u, l] = usedHalves(w.used, w.derived);
-    return UI.en.usedLeft(u, l);
-  }
-
-  const UI = {
-    en: {
-      locale: 'en-US', title: (n) => n + ' Usage', resetting: 'Resetting…', resetsIn: (m) => `Resets in ${m} min`,
-      resetsAt: (t) => `Resets at ${t}`, resetsOn: (d, t) => `Resets ${d} ${t}`, resetsDate: (d) => `Resets ${d}`,
-      ago: (m) => (m < 60 ? `${m}m ago` : `${Math.round(m / 60)}h ago`),
-      usedLeft: (used, left) => `${used}% Used · ${left}% left`, leftUsed: (left, used) => `${left}% left · ${used}% Used`,
-      deficit: (v) => `${v}% deficit`, andMore: (n) => `and ${n} more`, updated: (a) => `Updated ${a}`,
-    },
-  };
-  function ui() { return UI.en; }
-  function textCopy(value) { return value || ''; }
-
-  /* ---- Reading selectors ------------------------------------------------ */
-
-  function tightestOf(ws) {
-    return ws.filter((w) => w.count == null && w.amount == null)
-      .reduce((a, b) => (!a || b.used > a.used || (b.used === a.used && b.id < a.id) ? b : a), null);
-  }
-  function laneIs(w, limit) {
-    const t = (w.id + ' ' + w.label).toLowerCase();
-    return limit === 'weekly' ? t.includes('weekly') : ['5h', '5-hour', 'five hour', 'five-hour', 'hourly', 'session'].some((k) => t.includes(k));
-  }
-  function laneFamily(w) { const id = w.id.toLowerCase(); return id.startsWith('gemini') ? 'gemini' : (id.startsWith('3p') || id.startsWith('claude')) ? '3p' : ''; }
-  let agPrefs = { limit: 'automatic', model: 'gemini' };
-
-  function headlineOf(snap, id) {
-    const ws = snap.windows; if (!ws.length) return null;
-    const byId = (x) => ws.find((w) => w.id === x) || null;
-    if (id === 'claude') return byId('session') || byId('spend');
-    if (id === 'codex') return byId('primary');
-    if (id === 'cursor') return byId('included') || byId('api');
-    if (id === 'grok') return byId('credits') || ws[0];
-    if (id === 'copilot') return byId('premium_interactions') || ws[0];
-    if (id === 'glm') return byId('session');
-    if (id === 'deepseek') return byId('credits') || byId('balance') || byId('today');
-    if (id === 'opencode') return byId('rolling');
-    if (id === 'commandcode') return byId('monthly');
-    if (id === 'qoder') return byId('quota');
-    if (id === 'mistral') return ws[0];
-    return tightestOf(ws.filter((w) => w.used < 1)) || tightestOf(ws) || ws[0];
-  }
-
-  function weeklyOf(snap, id) {
-    const ws = snap.windows.filter((w) => w.count == null && w.amount == null); if (!ws.length) return null;
-    const byId = (x) => ws.find((w) => w.id === x) || null;
-    if (id === 'claude') return byId('seven_day') || byId('weekly_all') || byId('weekly');
-    if (id === 'codex') return byId('secondary');
-    if (id === 'glm' || id === 'opencode' || id === 'commandcode') return byId('weekly');
-    return null;
-  }
-
-  function staleOf(snap) {
-    if (snap.status === 'stale') return true;
-    return snap.fetched_at > 0 && (Date.now() - snap.fetched_at) > 15 * 60 * 1000;
-  }
-  function claudeQuotaCurrent(snap, w, now = Date.now()) {
-    return snap.status === 'ok' && snap.fetched_at > 0 && !staleOf(snap)
-      && !!w && (w.resets_at == null || w.resets_at > now);
-  }
-  function ringWindow(snap, id, w) {
-    return id !== 'claude' || claudeQuotaCurrent(snap, w) ? w : null;
-  }
-  function quotaResetCopy(snap, id, w) {
-    if (id === 'claude' && !claudeQuotaCurrent(snap, w))
-      return w.resets_at ? textCopy('Last reported reset') + ': ' + new Date(w.resets_at).toLocaleString() : '';
-    return resetCopy(w.resets_at);
-  }
-  function resetCopy(ms) {
-    if (!ms) return '';
-    const diff = ms - Date.now();
-    if (diff <= 0) return ui().resetting;
-    const min = Math.round(diff / 60000);
-    if (min < 60) return ui().resetsIn(Math.max(1, min));
-    const d = new Date(ms), locale = ui().locale;
-    if (daysApart(Date.now(), ms) >= 7) return ui().resetsDate(d.toLocaleDateString(locale, { month: 'short', day: 'numeric' }));
-    const t = d.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit', hourCycle: 'h12' });
-    if (diff < 24 * 60 * 60 * 1000) return ui().resetsAt(t);
-    return ui().resetsOn(d.toLocaleDateString(locale, { weekday: 'short' }), t);
-  }
-  function daysApart(from, to) {
-    const day = (ms) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
-    return Math.round((day(to) - day(from)) / 86400000);
-  }
-  function ago(ms) {
-    const m = Math.round((Date.now() - ms) / 60000);
-    return ui().ago(m);
-  }
-
-  /* ---- Glyphs ----------------------------------------------------------- */
-
-  const GLYPH_FILES = {
-    claude: 'claude', codex: 'codex', cursor: 'cursor', grok: 'grok',
-    copilot: 'copilot', gemini: 'gemini', opencode: 'opencode',
-    deepseek: 'deepseek', qoder: 'qoder', mistral: 'mistral',
-  };
-  let glyphs = {};
-  async function loadGlyphs() {
-    const entries = await Promise.all(Object.entries(GLYPH_FILES).map(async ([id, file]) => {
-      try {
-        const res = await fetch('assets/codenotch/' + file + '.svg');
-        if (!res.ok) return null;
-        return [id, { kind: 'svg', svg: await res.text() }];
-      } catch (_) { return null; }
-    }));
-    glyphs = Object.fromEntries(entries.filter(Boolean));
-    renderRing();
-    if (card.classList.contains('show')) renderCard();
-  }
-
-  function glyphHtml(p, small) {
-    const g = glyphs[p.base || p.id];
-    if (g && g.kind === 'svg' && g.svg) return '<span class="mark">' + g.svg + '</span>';
-    if (g && g.url) return '<img class="' + g.kind + '" src="' + g.url + '" alt="' + esc(p.name) + '"' + (small ? ' style="width:16px;height:16px;border-radius:4px"' : '') + '>';
-    return small ? '' : (p.glyph || '');
-  }
-
-  /* ---- Rings ------------------------------------------------------------ */
+  /* ---- Task ring and card ---------------------------------------------- */
 
   let refreshing = {};
-  let showRemaining = false;
-  let weeklyRing = 'off';
-  let weeklyRingDashed = false;
-
-  function workState(id) {
-    const acts = akraTasks.filter((t) => t.provider === id);
-    if (acts.some((t) => t.state === 'error')) return 'attention';
-    if (acts.some((t) => t.state === 'starting' || t.state === 'running')) return 'running';
-    return 'idle';
-  }
-
-  function svgArc(r, frac, color, width, extra = '') {
-    if (!(frac > 0)) return '';
-    const C = 2 * Math.PI * r;
-    return `<circle cx="28" cy="28" r="${r}" fill="none" stroke="${color}" stroke-width="${width}" stroke-dasharray="${(C * frac).toFixed(2)} ${C.toFixed(2)}" stroke-linecap="round" transform="rotate(-90 28 28)" ${extra}/>`;
-  }
-  function dashedArc(r, frac, color, width, extra = '') {
-    if (!(frac > 0)) return '';
-    const C = 2 * Math.PI * r, len = C * Math.min(frac, 1), seg = 4, gap = 2, parts = [];
-    let pos = 0;
-    for (;;) {
-      const d = Math.min(seg, len - pos); pos += d;
-      if (pos + gap >= len) { parts.push(d, C - pos); break; }
-      parts.push(d, gap); pos += gap;
-    }
-    return `<circle cx="28" cy="28" r="${r}" fill="none" stroke="${color}" stroke-width="${width}" stroke-dasharray="${parts.map((n) => n.toFixed(2)).join(' ')}" stroke-linecap="butt" transform="rotate(-90 28 28)" ${extra}/>`;
-  }
-
-  function renderRing() {
-    const ps = providers();
-    const want = ps.map((p) => p.id + ':' + (glyphs[p.base] ? glyphs[p.base].kind : '-')).join(',');
-    if (pill.dataset.cells !== want) {
-      pill.innerHTML = ps.map((p, i) => `<div class="cell" data-p="${p.id}" style="--i:${i}">
-        <div class="ringwrap"><svg class="ring" viewBox="0 0 56 56"></svg><svg class="reading" viewBox="0 0 56 56"></svg><svg class="activity" viewBox="0 0 56 56"></svg><div class="glyph ${(!glyphs[p.base] && p.glyph.length > 1) ? 'small' : ''}">${glyphHtml(p)}</div></div>
-        <div class="pct">—</div></div>`).join('');
-      pill.dataset.cells = want;
-    }
-    for (const p of ps) {
-      const cell = pill.querySelector(`.cell[data-p="${p.id}"]`); if (!cell) continue;
-      const svg = cell.querySelector('svg.ring'), reading = cell.querySelector('svg.reading'), activity = cell.querySelector('svg.activity'), pct = cell.querySelector('.pct'), glyph = cell.querySelector('.glyph'), wrap = cell.querySelector('.ringwrap');
-      const h = ringWindow(p.snap, p.base, headlineOf(p.snap, p.base));
-      let inner = `<circle cx="28" cy="28" r="22" fill="${HOLE}"/><circle cx="28" cy="28" r="25" fill="none" stroke="${TRACK}" stroke-width="5"/>`;
-      wrap.classList.toggle('pressed', !!refreshing[p.id]);
-      const readingInner = h && h.count == null && h.amount == null ? svgArc(25, Math.min(Math.max(meteredFraction(h.used, showRemaining), 0), 1), tone(h.used), 5) : '';
-      if (reading._inner !== readingInner) { reading._inner = readingInner; reading.innerHTML = readingInner; }
-      if (weeklyRing !== 'off') {
-        const wk = ringWindow(p.snap, p.base, weeklyOf(p.snap, p.base));
-        const taken = weeklyRing === 'inside' && workState(p.base) !== 'idle';
-        if (wk && (!h || wk.id !== h.id) && !taken) {
-          const r = weeklyRing === 'inside' ? 16 : 31;
-          const frac = Math.min(Math.max(meteredFraction(wk.used, showRemaining), 0), 1);
-          const track = weeklyRingDashed
-            ? `<circle cx="28" cy="28" r="${r}" fill="none" stroke="${TRACK}" stroke-width="2.4" stroke-dasharray="4 2" opacity="0.7"/>`
-            : `<circle cx="28" cy="28" r="${r}" fill="none" stroke="${TRACK}" stroke-width="2.4" opacity="0.7"/>`;
-          const arc = weeklyRingDashed
-            ? dashedArc(r, frac, tone(wk.used), 2.4, 'opacity="0.85"')
-            : svgArc(r, frac, tone(wk.used), 2.4, 'opacity="0.85"');
-          inner += track + arc;
-        }
-      }
-      // The poll runs every 3s; rewriting identical SVG forced a repaint in a
-      // transparent always-on-top window and made the desktop stutter.
-      if (svg._inner !== inner) { svg._inner = inner; svg.innerHTML = inner; }
-      {
-        const ws = workState(p.base);
-        const activityInner = ws === 'running' ? `<g class="arc-spin">${svgArc(19, 0.28, INK, 2.5)}</g>`
-          : ws === 'attention' ? `<g class="arc-pulse"><circle cx="28" cy="28" r="19" fill="none" stroke="${WATCH}" stroke-width="2.5"/></g>`
-            : '';
-        if (activity._inner !== activityInner) { activity._inner = activityInner; activity.innerHTML = activityInner; }
-      }
-      if (p.snap.status === 'needsAuth' || p.snap.status === 'none') pct.textContent = '—';
-      else if (h && h.count != null) pct.textContent = '~' + h.count;
-      else if (h && h.amount != null) pct.textContent = h.amount;
-      else if (h) pct.textContent = (h.derived ? '~' : '') + (showRemaining ? leftPctText(h.used) : pctText(h.used)) + '%';
-      else pct.textContent = p.snap.windows.length ? '—' : '…';
-      glyph.classList.toggle('dim', !!(h && h.used >= 1));
-      wrap.classList.toggle('stale', staleOf(p.snap));
-    }
-  }
-
-  /* ---- Card ------------------------------------------------------------- */
-
-  const STATE_DOT = { running: INK, attention: WATCH, done: AMPLE, idle: TRACK };
-
-  let hoverId = 'claude';
 
   function esc(s) { const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
 
-  function renderCard() {
-    const ps = providers();
-    const p = ps.find((x) => x.id === hoverId) || ps[0];
-    if (!p) { card.innerHTML = ''; return; }
-    const snap = p.snap;
-    let html = `<div class="c-head">${glyphHtml(p, true)}<span class="c-title">${esc(ui().title(p.account ? 'Claude' : p.name))}</span></div>`;
-    if (p.account) html += `<div class="c-sub c-account">${esc(p.account)}</div>`;
-    if (staleOf(snap) && snap.fetched_at) html += `<div class="c-sub">${ui().updated(ago(snap.fetched_at))}</div>`;
-    if (snap.status === 'needsAuth') {
-      const who = {
-        claude: 'Sign in to Claude Code to see usage.', codex: 'Sign in to Codex to see usage.',
-        cursor: 'Sign in to Cursor to see usage.', grok: 'Run grok login to see usage.',
-        copilot: 'Run gh auth login to see usage.', opencode: 'Run opencode auth login to see usage.',
-        gemini: 'Sign in to Antigravity to see usage.', qoder: 'Sign in to qodercli to see usage.',
-      }[p.base] || '';
-      html += `<div class="c-note">${textCopy(who)}<br>${esc(textCopy(snap.note || ''))}</div>`;
-    } else if (!snap.windows.length) {
-      html += `<div class="c-note">${esc(textCopy(snap.note || 'Waiting for first reading…'))}</div>`;
-    } else {
-      if (p.base === 'claude' && snap.windows.some((w) => !claudeQuotaCurrent(snap, w)))
-        html += `<div class="c-note">${esc(textCopy('Last known usage — not current.'))}</div>`;
-      let group = null;
-      for (const w of snap.windows) {
-        if ((w.group || null) !== group) {
-          if (group) html += `</div>`;
-          group = w.group || null;
-          if (group) html += `<div class="g-head">${esc(textCopy(group))}</div><div class="g-box">`;
-        }
-        if (w.count != null) {
-          html += `<div class="win"><div class="w-row"><span class="w-label">${esc(textCopy(w.label))}</span></div><div class="w-used">${w.count > 0 ? '~' + w.count + ' requests today' : textCopy('no requests today')}</div></div>`;
-          continue;
-        }
-        if (w.amount != null) {
-          html += `<div class="win"><div class="w-row"><span class="w-label">${esc(textCopy(w.label))}</span></div><div class="w-used">${esc(w.amount)}</div></div>`;
-          continue;
-        }
-        html += `<div class="win">
-          <div class="w-row"><span class="w-label">${esc(textCopy(w.label))}</span><span class="w-reset">${esc(quotaResetCopy(snap, p.base, w))}</span></div>
-          <div class="w-track"><div class="w-fill" style="width:${(Math.min(Math.max(meteredFraction(w.used, showRemaining), 0), 1) * 100).toFixed(0)}%;background:${tone(w.used)}"></div></div>
-          <div class="w-used">${esc(usedCopy(w))}</div>
-        </div>`;
-      }
-      if (group) html += `</div>`;
-      if (snap.note) html += `<div class="c-note">${esc(textCopy(snap.note))}</div>`;
+  const STATE_DOT = { running: INK, attention: WATCH, starting: INK, error: WATCH, paused: TRACK, done: AMPLE, idle: TRACK };
+
+  function taskState() {
+    if (akraTasks.some((t) => t.state === 'error' || t.state === 'attention')) return 'attention';
+    if (akraTasks.some((t) => t.state === 'running' || t.state === 'starting')) return 'running';
+    return 'idle';
+  }
+
+  function renderRing() {
+    const want = 'argon';
+    if (pill.dataset.cells !== want) {
+      pill.innerHTML = `<div class="cell" data-p="argon" style="--i:0">
+        <div class="ringwrap"><svg class="ring" viewBox="0 0 56 56"></svg><svg class="reading" viewBox="0 0 56 56"></svg><svg class="activity" viewBox="0 0 56 56"></svg><div class="glyph">A</div></div>
+        <div class="pct">0</div></div>`;
+      pill.dataset.cells = want;
     }
-    // Every active ARGON / board task, in the card's own session rows.
-    if (akraTasks.length) {
+    const cell = pill.querySelector('.cell[data-p="argon"]');
+    if (!cell) return;
+    const svg = cell.querySelector('svg.ring'), reading = cell.querySelector('svg.reading'), activity = cell.querySelector('svg.activity'),
+      pct = cell.querySelector('.pct'), glyph = cell.querySelector('.glyph'), wrap = cell.querySelector('.ringwrap');
+    const state = taskState();
+    const count = akraTasks.length;
+    const color = state === 'attention' ? WATCH : state === 'running' ? INK : TRACK;
+    wrap.classList.toggle('pressed', !!refreshing.argon);
+    const inner = `<circle cx="28" cy="28" r="22" fill="${HOLE}"/><circle cx="28" cy="28" r="25" fill="none" stroke="${TRACK}" stroke-width="5"/>` +
+      (count > 0 ? `<circle cx="28" cy="28" r="25" fill="none" stroke="${color}" stroke-width="5"/>` : '');
+    if (svg._inner !== inner) { svg._inner = inner; svg.innerHTML = inner; }
+    if (reading._inner !== '') { reading._inner = ''; reading.innerHTML = ''; }
+    const C = 2 * Math.PI * 19;
+    const activityInner = state === 'running'
+      ? `<g class="arc-spin"><circle cx="28" cy="28" r="19" fill="none" stroke="${INK}" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="${(C * 0.28).toFixed(2)} ${C.toFixed(2)}" transform="rotate(-90 28 28)"/></g>`
+      : state === 'attention' ? `<g class="arc-pulse"><circle cx="28" cy="28" r="19" fill="none" stroke="${WATCH}" stroke-width="2.5"/></g>`
+        : '';
+    if (activity._inner !== activityInner) { activity._inner = activityInner; activity.innerHTML = activityInner; }
+    pct.textContent = count === 0 ? 'idle' : count === 1 ? '1 task' : count + ' tasks';
+    pct.classList.toggle('task-count', true);
+    glyph.classList.toggle('dim', state === 'idle');
+  }
+
+  let hoverId = 'argon';
+
+  function renderCard() {
+    const state = taskState();
+    let html = `<div class="c-head"><span class="c-argon-mark">A</span><span class="c-title">ARGON</span><span class="c-count">${akraTasks.length}</span></div>`;
+    html += `<div class="c-sub">${akraTasks.length === 1 ? '1 active task' : akraTasks.length + ' active tasks'} · ${state === 'attention' ? 'needs attention' : state === 'running' ? 'running' : 'idle'}</div>`;
+    if (!akraTasks.length) {
+      html += `<div class="c-note">No tasks running right now.</div>`;
+    } else {
+      const order = { error: 0, attention: 1, starting: 2, running: 3, paused: 4 };
+      const tasks = [...akraTasks].sort((a, b) => (order[a.state] ?? 9) - (order[b.state] ?? 9));
       html += `<div class="c-sessions">`;
-      for (const t of akraTasks) {
-        const col = t.state === 'error' || t.state === 'attention' ? WATCH : t.state === 'starting' || t.state === 'running' ? INK : TRACK;
-        const title = esc(t.title || 'Task');
+      for (const t of tasks) {
+        const col = STATE_DOT[t.state] || TRACK;
         const tip = t.detail ? ` title="${esc(t.detail)}"` : '';
-        html += `<div class="s-row"${tip}><span class="s-dot" style="background:${col}"></span>${title}<span style="color:#808080;margin-left:auto">${esc(elapsed(t.startedAt))}</span></div>`;
+        html += `<div class="s-row"${tip}><span class="s-dot" style="background:${col}"></span><div class="s-main"><div class="s-title">${esc(t.title || 'Task')}</div>${t.detail ? `<div class="s-detail">${esc(t.detail)}</div>` : ''}</div><span class="s-time">${esc(elapsed(t.startedAt))}</span></div>`;
       }
       html += `</div>`;
     }
@@ -1033,22 +712,20 @@
     ipc('notch:menu').catch(() => {}).finally(() => { menuOpen = false; scheduleFold(); });
   });
 
-  /* ---- Rings: click to refresh ----------------------------------------- */
+  /* ---- Click to refresh ARGON tasks ------------------------------------ */
 
   const PRESS_MIN = 380, PRESS_MAX = 6000;
-  function refreshRing(id) {
+  async function refreshRing(id) {
     if (refreshing[id]) return;
     refreshing[id] = { at: Date.now(), timer: setTimeout(() => settle(id), PRESS_MAX) };
     renderRing();
-    turnReading(id);
-    const provider = (providers().find((p) => p.id === id) || {}).base || id;
-    invoke('refresh_ring', { provider }).then((coming) => { if (!coming) settle(id); }).catch(() => settle(id));
-  }
-  function turnReading(id) {
-    const el = pill.querySelector(`.cell[data-p="${id}"] svg.reading`);
-    if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    if (el.getAnimations().some((a) => a.playState === 'running')) return;
-    el.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], { duration: 950, easing: 'cubic-bezier(.32,0,.14,1)' });
+    try {
+      const tasks = await ipc('notch:tasks');
+      if (Array.isArray(tasks)) akraTasks = tasks;
+    } catch (_) {}
+    settle(id);
+    renderRing();
+    if (card.classList.contains('show')) renderCard();
   }
   function settle(id) {
     const r = refreshing[id]; if (!r) return;
@@ -1103,26 +780,22 @@
   async function bootstrap() {
     if (PREVIEW) {
       settings = { edge: params.get('edge') || 'right', visibility: 'always', keepOpen: true };
-      akraProviders = DEMO_PROVIDERS;
-      akraTasks = [];
-      updatedAt = Date.now();
+      akraTasks = DEMO_TASKS;
       applySettings(settings);
       document.body.classList.remove('folded');
       renderRing(); renderCard();
       return;
     }
     try {
-      const [state, snap, tasks] = await Promise.all([
+      const [state, tasks] = await Promise.all([
         ipc('notch:settings'),
-        ipc('notch:providers'),
         ipc('notch:tasks'),
       ]);
       if (state && state.settings) applySettings(state.settings);
-      if (snap && Array.isArray(snap.providers)) { akraProviders = snap.providers; updatedAt = snap.updatedAt || 0; }
       if (Array.isArray(tasks)) akraTasks = tasks;
     } catch (_) {}
     renderRing(); renderCard();
-    if (akraProviders.length) { requestHot(); } else { setIgnore(true); }
+    requestHot();
     scheduleFold();
   }
 
@@ -1133,13 +806,11 @@
     // feel slow while the notch was hidden or the screen was locked.
     if (document.visibilityState === 'hidden') return;
     try {
-      const [state, snap, tasks] = await Promise.all([
+      const [state, tasks] = await Promise.all([
         ipc('notch:settings'),
-        ipc('notch:providers'),
         ipc('notch:tasks'),
       ]);
       if (state && state.settings) applySettings(state.settings);
-      if (snap && Array.isArray(snap.providers)) { akraProviders = snap.providers; updatedAt = snap.updatedAt || 0; }
       if (Array.isArray(tasks)) akraTasks = tasks;
     } catch (_) {}
     renderRing();
@@ -1150,10 +821,8 @@
     window.addEventListener('message', (e) => {
       const data = e.data;
       if (!data || data.type !== 'codenotch-data') return;
-      if (Array.isArray(data.providers)) akraProviders = data.providers;
       if (Array.isArray(data.tasks)) akraTasks = data.tasks;
       if (data.settings) applySettings(data.settings);
-      updatedAt = Date.now();
       renderRing();
       if (card.classList.contains('show')) renderCard();
     });
@@ -1169,7 +838,6 @@
     requestHot();
   });
 
-  loadGlyphs();
   bootstrap();
   if (!PREVIEW) {
     // Fast enough while someone is looking at it (open, or unfolded on hover),

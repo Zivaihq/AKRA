@@ -1,7 +1,7 @@
 {
   "name": "zivai",
   "productName": "AKRA",
-  "version": "1.2.20",
+  "version": "1.2.21",
   "description": "AKRA infinite canvas with a sticky typing bar",
   "main": "main.js",
   "author": "",
@@ -78,7 +78,7 @@
           ]
         }
       ],
-      "icon": "assets/AppIcon.icon",
+      "icon": "assets/icon.icns",
       "gatekeeperAssess": false,
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
