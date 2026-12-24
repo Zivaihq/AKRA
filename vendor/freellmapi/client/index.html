@@ -28,6 +28,49 @@
       }
     </script>
     <title>FreeLLMAPI · Unified LLM Router</title>
+    <style>a[href="/playground"], a[href$="/playground"] { display: none !important; }</style>
+    <script>
+      // Playground is removed from this build: hide its links and send its route home.
+      (function () {
+        try {
+          var isPlayground = function (value) {
+            return /(?:^|\/\/)[^\/]*\/playground(?:\/|$|\?|#)/.test(String(value || '')) || /^\/playground(?:\/|$|\?|#)/.test(String(value || ''));
+          };
+          var home = function () {
+            try { if (isPlayground(location.pathname) || /^\/playground(?:\/|$|\?|#)/.test(location.hash.slice(1))) history.replaceState(null, '', '/'); } catch (_) {}
+          };
+          var wrap = function (fn) {
+            return function (state, title, url) {
+              if (url && isPlayground(url)) url = '/';
+              return fn.call(history, state, title, url);
+            };
+          };
+          if (typeof history !== 'undefined') {
+            history.pushState = wrap(history.pushState);
+            history.replaceState = wrap(history.replaceState);
+          }
+          home();
+          document.addEventListener('click', function (event) {
+            var link = event.target && event.target.closest && event.target.closest('a[href]');
+            if (link && isPlayground(link.getAttribute('href'))) { event.preventDefault(); event.stopPropagation(); }
+          }, true);
+          var hide = function () {
+            document.querySelectorAll('a[href]').forEach(function (link) {
+              if (isPlayground(link.getAttribute('href')) || String(link.textContent || '').trim() === 'Playground') link.style.display = 'none';
+            });
+            document.querySelectorAll('[role="option"], [cmdk-item]').forEach(function (item) {
+              if (String(item.textContent || '').trim() === 'Playground') item.style.display = 'none';
+            });
+          };
+          var start = function () {
+            hide();
+            new MutationObserver(hide).observe(document.documentElement, { childList: true, subtree: true });
+            window.addEventListener('popstate', home);
+          };
+          if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+        } catch (_) {}
+      })();
+    </script>
     <script type="module" crossorigin src="/assets/index-B1dnXElY.js"></script>
     <link rel="modulepreload" crossorigin href="/assets/i18n-ED-ADYLb.js">
     <link rel="modulepreload" crossorigin href="/assets/react-dom-Cz2ke7I0.js">

@@ -180,10 +180,8 @@
       root.innerHTML =
         '<div class="ac-locked">' +
           '<h2>Access &amp; Billing</h2>' +
-          '<p>Only the owner account can see and control other users. You can subscribe here.</p>' +
-          (billingTab()) +
+          '<p>This widget is only available to the owner account.</p>' +
         '</div>';
-      mountCheckout();
       return;
     }
 
@@ -230,16 +228,19 @@
   async function load() {
     S.error = '';
     try {
-      const [list, me] = await Promise.all([
-        invoke('access:list'),
-        invoke('access:me'),
-      ]);
-      if (list && list.ok) {
-        S.users = Array.isArray(list.users) ? list.users : [];
-        S.policy = list.policy || S.policy;
-        S.billing = list.billing || S.billing;
-      }
+      const me = await invoke('access:me');
       if (me && me.ok && me.user) S.me = me.user;
+      const isOwner = !!(S.me && S.me.role === 'owner');
+      if (isOwner) {
+        const list = await invoke('access:list');
+        if (list && list.ok) {
+          S.users = Array.isArray(list.users) ? list.users : [];
+          S.policy = list.policy || S.policy;
+          S.billing = list.billing || S.billing;
+        } else if (list && list.error) {
+          S.error = list.error;
+        }
+      }
     } catch (error) {
       S.error = (error && error.message) || 'Could not load accounts';
     }

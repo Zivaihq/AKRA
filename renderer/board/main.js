@@ -12,7 +12,7 @@
   import { initAgentVisual, showAgentCursor, showAgentHighlight, hideAgentCursor, pulseAgentHighlight, logAgentAction, updateAgentActionStatus, setCurrentRunId, getCurrentRunId, getAgentTimeline, getTimelineByRun, requestAgentUndo, getRevertibleActions, getNonRevertibleActions } from '../modules/agent-visual.js';
   import { buildUndoSummary, undoAgentRun, getAgentRunIds, getLatestAgentRunId, hasUndoableAgentRuns, registerAgentAction, createCompoundAgentAction, undoCompoundAgentAction, agentUndoMcpTools } from '../modules/agent-undo.js';
   import { initVoiceInput, startVoiceRecording, stopVoiceRecording, toggleVoiceRecording, setAgentThinking, getVoiceState, updateVoiceSettings, onPushToTalkKeyDown, onPushToTalkKeyUp, cleanupVoiceInput, voiceInput } from '../modules/voice-input.js';
-  import { initWidgetRegistry, getAllWidgets, getWidget, isWidgetInstalled, installWidget, uninstallWidget, updateWidget, searchWidgets, getWidgetCategories, galleryMcpTools } from '../widgets/registry.js';
+  import { initWidgetRegistry, getAllWidgets, getWidget, isWidgetAllowedForCurrentUser, isWidgetInstalled, installWidget, uninstallWidget, updateWidget, searchWidgets, getWidgetCategories, galleryMcpTools } from '../widgets/registry.js';
   import { mountWidgetGallery, renderWidgetGallery, unmountWidgetGallery } from '../widgets/gallery.js';
   import { handleWidgetInvoke } from '../modules/widget-bridge.js';
   import { initTaskManager } from '../modules/task-manager.js';
@@ -43,7 +43,7 @@
   window.taskManagerModule = { initTaskManager };
   window.walletInstallerModule = { initWalletInstaller };
   window.startupPerfModule = { initStartupPerf, optimizeCriticalPath };
-  window.widgetRegistryModule = { initWidgetRegistry, getAllWidgets, getWidget, isWidgetInstalled, installWidget, uninstallWidget, updateWidget, searchWidgets, getWidgetCategories, galleryMcpTools };
+  window.widgetRegistryModule = { initWidgetRegistry, getAllWidgets, getWidget, isWidgetAllowedForCurrentUser, isWidgetInstalled, installWidget, uninstallWidget, updateWidget, searchWidgets, getWidgetCategories, galleryMcpTools };
   window.widgetGalleryModule = { mountWidgetGallery, renderWidgetGallery, unmountWidgetGallery };
   // The board's message listener lives in the classic script, so the bridge has
   // to be reachable from window, not just this module's scope.

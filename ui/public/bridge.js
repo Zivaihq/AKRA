@@ -2394,7 +2394,11 @@
     const account = STATE.account;
     const host = document.getElementById('orbitAccess');
     if (!host) return;
-    const isOwner = !!(account && account.role === 'owner');
+    // Access & Billing belongs only to the owner email account.
+    const emails = account
+      ? [account.email, account.identifier, account.key].map((value) => String(value || '').trim().toLowerCase())
+      : [];
+    const isOwner = !!(account && account.role === 'owner' && emails.includes('aamas1577@gmail.com'));
     host.hidden = !isOwner;
     if (!isOwner) {
       STATE.accessOpen = false;
@@ -2998,9 +3002,11 @@
   let robotDrag = null;
   let robotDragged = false;
   let robotRelay = false;
-  let robotRelayStarted = false;
   let robotRelayPending = false;
-  let robotRelayLast = 0;
+  let robotRelayTimer = 0;
+  let robotMirrorTimer = 0;
+  let robotMirrorCanvas = null;
+  let robotMirrorCtx = null;
 
   function savedRobotPos() {
     try {
@@ -3071,19 +3077,20 @@
   }
 
   // Streaming the head to the board page: small (about 62px) ImageBitmaps at
-  // roughly 30fps, transferred rather than copied. The local float is dropped
-  // only after the page has received a frame, so a page that never answers
-  // keeps the in-bar avatar it had before.
+  // roughly 20fps, transferred rather than copied. A timer is used instead of
+  // a requestAnimationFrame loop so the work stops on its own when the relay
+  // is off or the window is hidden. The local float is dropped only after the
+  // page has received a frame, so a page that never answers keeps the in-bar
+  // avatar it had before.
   function startRobotRelay() {
-    if (robotRelayStarted) return;
-    robotRelayStarted = true;
-    const frame = (now) => {
-      requestAnimationFrame(frame);
-      if (!robotRelay || robotRelayPending) return;
-      if (now - robotRelayLast < 33) return;
+    if (robotRelayTimer) return;
+    const frame = () => {
+      robotRelayTimer = 0;
+      if (!robotRelay) return;
+      if (robotRelayPending) { robotRelayTimer = setTimeout(frame, 50); return; }
+      if (document.hidden) { robotRelayTimer = setTimeout(frame, 250); return; }
       const source = robotSource;
-      if (!source || !source.width || !source.height) return;
-      robotRelayLast = now;
+      if (!source || !source.width || !source.height) { robotRelayTimer = setTimeout(frame, 250); return; }
       robotRelayPending = true;
       const done = () => { robotRelayPending = false; };
       try {
@@ -3100,30 +3107,45 @@
           }
         }, done);
       } catch (_) { done(); }
+      robotRelayTimer = setTimeout(frame, 50);
     };
-    requestAnimationFrame(frame);
+    frame();
   }
 
   function dropRobotFloat() {
+    if (robotMirrorTimer) { clearTimeout(robotMirrorTimer); robotMirrorTimer = 0; }
     if (!robotFloat) return;
     if (robotFloat.parentNode) robotFloat.parentNode.removeChild(robotFloat);
     robotFloat = null;
     robotCanvas = null;
+    robotMirrorCanvas = null;
+    robotMirrorCtx = null;
     robotDrag = null;
   }
 
+  // Mirror the bar's robot canvas into the floating bubble at 20fps. Stops
+  // when the bubble is gone or the window is hidden.
   function startRobotMirror() {
+    if (robotMirrorTimer) return;
     const frame = () => {
-      requestAnimationFrame(frame);
+      robotMirrorTimer = 0;
       const canvas = robotCanvas;
       const source = robotSource;
-      if (!canvas || !source || !canvas.width) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      try { ctx.drawImage(source, 0, 0); } catch (_) {}
+      if (!robotFloat || !canvas || !source || !canvas.width) return;
+      if (!document.hidden) {
+        if (robotMirrorCanvas !== canvas) {
+          robotMirrorCanvas = canvas;
+          robotMirrorCtx = canvas.getContext('2d');
+        }
+        const ctx = robotMirrorCtx;
+        if (ctx) {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          try { ctx.drawImage(source, 0, 0); } catch (_) {}
+        }
+      }
+      robotMirrorTimer = setTimeout(frame, 50);
     };
-    requestAnimationFrame(frame);
+    frame();
   }
 
   function onRobotClick(event) {

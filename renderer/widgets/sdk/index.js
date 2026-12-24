@@ -41,7 +41,7 @@ export const WidgetSDK = {
     
     set(state) {
       this._cache = state;
-      this.send('argon-widget:set-state', { state });
+      WidgetSDK.send('argon-widget:set-state', { state });
       this._listeners.forEach(fn => fn(state));
     },
     

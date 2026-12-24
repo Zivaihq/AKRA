@@ -8,6 +8,7 @@
       const url = info && info.url ? String(info.url) : '';
       if (!url) return;
       document.querySelectorAll('[data-w-frame]').forEach((frame) => {
+        if (frame.tagName !== 'IFRAME') return;
         if ((frame.getAttribute('src') || '') !== url) return;
         const host = frame.closest('.obj');
         if (!host) return;

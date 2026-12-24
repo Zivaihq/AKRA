@@ -70,6 +70,12 @@ try {
   app.setPath('userData', path.join(app.getPath('appData'), 'ARGON'));
 } catch (_) {}
 
+// Name the app AKRA in dev launches too, so the menu bar and About panel do
+// not show Electron.
+try {
+  app.setName('AKRA');
+} catch (_) {}
+
 loadEnvFile();
 
 const freeLlmApi = require('./services/freellmapi');
@@ -209,6 +215,104 @@ ipcMain.on('board:rpc:result', (_event, message) => {
   clearTimeout(pending.timer);
   if (message.ok) pending.resolve(message.result);
   else pending.reject(new Error(message.error || 'Board request failed.'));
+});
+
+// ============================================================
+// NATIVE PROMPT DIALOG (synchronous for renderer callers)
+// ============================================================
+let dialogPromptSeq = 0;
+const promptPending = new Map();
+
+ipcMain.on('dialog:prompt-sync', (event, opts = {}) => {
+  const requestId = ++dialogPromptSeq;
+  const parent = BrowserWindow.getFocusedWindow() || mainWindow;
+  const message = typeof opts.message === 'string' ? opts.message.slice(0, 400) : '';
+  const defaultValue = typeof opts.defaultValue === 'string' ? opts.defaultValue.slice(0, 400) : '';
+  const win = new BrowserWindow({
+    width: 460,
+    height: 224,
+    parent: parent && !parent.isDestroyed() ? parent : undefined,
+    modal: true,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    show: false,
+    title: 'AKRA',
+    backgroundColor: '#17171b',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.bundle.js'),
+      contextIsolation: true,
+      sandbox: true,
+    },
+  });
+  if (typeof win.setMenuBarVisibility === 'function') win.setMenuBarVisibility(false);
+
+  let settled = false;
+  const finish = (value) => {
+    if (settled) return;
+    settled = true;
+    promptPending.delete(requestId);
+    try { event.returnValue = value == null ? null : String(value); } catch (_) {}
+    try { if (!win.isDestroyed()) win.close(); } catch (_) {}
+  };
+  promptPending.set(requestId, finish);
+
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+    :root{color-scheme:dark}
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0}
+    body{background:#17171b;color:#f4f4f6;font:13px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;display:flex;align-items:center;justify-content:center;padding:16px}
+    .wrap{width:100%;display:flex;flex-direction:column;gap:10px}
+    label{font-size:13px;font-weight:500;color:#e8e8ec;white-space:pre-wrap;overflow-wrap:anywhere}
+    input{width:100%;height:34px;padding:0 10px;border-radius:8px;border:1px solid #3a3a42;background:#232329;color:#fff;font:inherit;outline:none}
+    input:focus{border-color:#8fa7ff;box-shadow:0 0 0 3px rgba(143,167,255,.25)}
+    .row{display:flex;justify-content:flex-end;gap:8px;margin-top:2px}
+    button{height:30px;padding:0 14px;border-radius:8px;border:1px solid #3a3a42;background:#2a2a31;color:#f4f4f6;font:inherit;font-weight:500;cursor:pointer}
+    button:hover{background:#34343d}
+    button.primary{background:#f4f4f6;color:#17171b;border-color:#f4f4f6}
+    button.primary:hover{background:#ffffff}
+  </style></head><body>
+    <div class="wrap">
+      <label id="label"></label>
+      <input id="field" type="text" autocomplete="off" spellcheck="false">
+      <div class="row">
+        <button id="cancel" type="button">Cancel</button>
+        <button id="ok" class="primary" type="button">OK</button>
+      </div>
+    </div>
+    <script>
+      const requestId = ${JSON.stringify(requestId)};
+      const message = ${JSON.stringify(message)};
+      const defaultValue = ${JSON.stringify(defaultValue)};
+      const field = document.getElementById('field');
+      document.getElementById('label').textContent = message || 'Enter a value';
+      field.value = defaultValue;
+      field.focus();
+      field.select();
+      function submit(value) {
+        if (window.promptDialog) window.promptDialog.submit({ requestId, value });
+      }
+      document.getElementById('ok').addEventListener('click', () => submit(field.value));
+      document.getElementById('cancel').addEventListener('click', () => submit(null));
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); submit(field.value); }
+        else if (e.key === 'Escape') { e.preventDefault(); submit(null); }
+      });
+    <\/script>
+  </body></html>`;
+
+  win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).catch(() => finish(null));
+  win.once('ready-to-show', () => {
+    if (settled) return;
+    try { win.show(); win.focus(); } catch (_) {}
+  });
+  win.on('closed', () => finish(null));
+});
+
+ipcMain.on('dialog:prompt-result', (_event, payload) => {
+  if (!payload || typeof payload.requestId !== 'number') return;
+  const finish = promptPending.get(payload.requestId);
+  if (finish) finish(payload.value);
 });
 
 // ============================================================
@@ -542,6 +646,11 @@ function startTypingBarServer() {
     // The AKRA Hub widget became ARGON and moved into its own folder. Boards
     // saved before the rename still ask for the old path, so send it to ARGON.
     server.get('/renderer/widgets/akra-hub*', (_req, res) => res.redirect(302, '/renderer/widgets/argon/index.html'));
+    // Access & Billing is owner-only. Refuse its files for every other account.
+    server.get(['/renderer/widgets/access-control', '/renderer/widgets/access-control/*'], (_req, res, next) => {
+      if (requireAccessOwner()) { next(); return; }
+      res.status(403).type('html').send('<!DOCTYPE html><html><body style="margin:0;display:grid;place-items:center;font:14px system-ui;color:#555;background:#fafafa"><p>Access &amp; Billing is only available to the owner account.</p></body></html>');
+    });
     server.use('/renderer', express.static(rendererDir, { index: 'index.html', extensions: ['html'] }));
     server.use('/assets', express.static(assetsDir));
     server.use('/orbit', express.static(path.join(app.getPath('userData'), 'orbit')));
@@ -1013,38 +1122,69 @@ ipcMain.handle('notch:set-ignore', async (_event, ignore) => {
   }
 });
 
-// Every task ARGON is working on right now, read straight from its local API.
-// A task counts as active when it is busy or its activity is working /
-// waiting-on-you; idle, parked and archived threads are left out.
+// Every task a bot is still answering right now, read from the local
+// OpenMausBot API. A task counts as active when it is busy, working, waiting
+// on the person, waiting on another bot, or parked on the computer. A bot's
+// own main thread also counts when the bot itself is busy. Model usage numbers
+// are never read here, so the notch never shows model limits.
 let argonTasksCache = { at: 0, list: [] };
 let argonTasksInFlight = null;
 async function argonActiveTasks() {
-  if (Date.now() - argonTasksCache.at < 2000) return argonTasksCache.list;
+  if (Date.now() - argonTasksCache.at < 1500) return argonTasksCache.list;
   if (argonTasksInFlight) return argonTasksInFlight;
   argonTasksInFlight = (async () => {
     const base = 'http://127.0.0.1:' + OMB_API_PORT;
     const response = await jsonRequest('GET', base + '/api/bots?messages=0');
     const bots = response.ok && response.json && Array.isArray(response.json.bots) ? response.json.bots : [];
+    const groups = response.ok && response.json && Array.isArray(response.json.groups) ? response.json.groups : [];
+    const ACTIVE = new Set(['working', 'waiting-on-you', 'no-signal', 'parked.computer']);
     const active = [];
+    const botNames = new Map();
     for (const bot of bots) {
       if (!bot || typeof bot !== 'object') continue;
+      const actor = String(bot.name || 'ARGON');
+      botNames.set(String(bot.id || ''), actor);
+      const botActivity = String(bot.activity || '');
+      const botBusy = bot.busy === true || ACTIVE.has(botActivity);
       const tasks = Array.isArray(bot.tasks) ? bot.tasks : [];
       for (const task of tasks) {
         if (!task || typeof task !== 'object' || task.archivedAt) continue;
-        const activity = task.activity || bot.activity;
-        const busy = task.busy === true ||
-          activity === 'working' || activity === 'waiting-on-you' || activity === 'no-signal' ||
-          (task.busy == null && task.activity == null && bot.busy === true);
+        const activity = String(task.activity || '');
+        const onMainThread = task.threadId && bot.threadId && task.threadId === bot.threadId;
+        const busy = task.busy === true
+          || ACTIVE.has(activity)
+          || task.waitingForTeammates === true
+          || (onMainThread && botBusy);
         if (!busy) continue;
-        const waiting = activity === 'waiting-on-you';
-        const actor = String(bot.name || 'ARGON');
+        const waitingOnYou = activity === 'waiting-on-you';
+        const waitingOnTeam = task.waitingForTeammates === true;
+        const status = waitingOnYou ? 'Waiting on you' : waitingOnTeam ? 'Waiting on team' : activity === 'parked.computer' ? 'On your computer' : 'Working';
         active.push({
-          id: 'argon:' + String(bot.id || bot.name || 'bot') + ':' + String(task.threadId || task.title || active.length),
+          id: 'argon:' + String(bot.id || actor) + ':' + String(task.threadId || task.title || active.length),
           widgetId: '',
-          title: String(task.title || bot.name || 'ARGON task'),
-          detail: actor + ' · ' + (waiting ? 'Waiting on you' : 'Working'),
-          state: waiting ? 'attention' : 'running',
+          title: String(task.title || bot.name || 'Bot task'),
+          detail: actor + ' · ' + status,
+          state: waitingOnYou ? 'attention' : 'running',
           startedAt: Number(task.turnStartedAt) || Number(task.updatedAt) || Date.now(),
+        });
+      }
+    }
+    // Team rooms: a room task counts while a bot is answering it or a handoff is open.
+    for (const group of groups) {
+      if (!group || typeof group !== 'object') continue;
+      const rows = (Array.isArray(group.tasks) ? group.tasks : []).filter((task) => task && typeof task === 'object' && !task.archivedAt
+        && (task.working === true || task.busy === true || ACTIVE.has(String(task.activity || ''))));
+      if (group.working === true && !rows.length) rows.push({ threadId: group.threadId, title: group.title || group.name, startedAt: group.turnStartedAt });
+      for (const task of rows) {
+        const actor = botNames.get(String(task.busyBotId || group.busyBotId || '')) || String(group.title || group.name || 'Team');
+        const waitingOnYou = task.activity === 'waiting-on-you';
+        active.push({
+          id: 'argon:group:' + String(group.id || group.threadId || actor) + ':' + String(task.threadId || task.title || active.length),
+          widgetId: '',
+          title: String(task.title || group.title || group.name || 'Team task'),
+          detail: actor + ' · ' + (waitingOnYou ? 'Waiting on you' : 'Working'),
+          state: waitingOnYou ? 'attention' : 'running',
+          startedAt: Number(task.turnStartedAt) || Number(group.turnStartedAt) || Number(task.updatedAt) || Date.now(),
         });
       }
     }
@@ -1063,7 +1203,13 @@ async function argonActiveTasks() {
 ipcMain.handle('notch:tasks', async () => {
   const argon = await argonActiveTasks();
   const byId = new Map();
-  for (const task of notchTasks) if (task && typeof task === 'object') byId.set(task.id || JSON.stringify(task), task);
+  // Only real work shows in the notch: bot tasks, pending agent actions and
+  // tasks a widget reports as working. Idle widgets are not tasks.
+  for (const task of notchTasks) {
+    if (!task || typeof task !== 'object') continue;
+    if (task.state !== 'running' && task.state !== 'attention' && task.state !== 'starting' && task.state !== 'error') continue;
+    byId.set(task.id || JSON.stringify(task), task);
+  }
   for (const task of argon) byId.set(task.id, task);
   return [...byId.values()];
 });
@@ -1377,12 +1523,26 @@ ipcMain.handle('permissions:open-settings', async (_event, key) => {
 // are stored here and the board locks expired accounts until they subscribe.
 // ============================================================
 const DAY_MS = 24 * 60 * 60 * 1000;
+const ACCESS_OWNER_EMAIL = 'aamas1577@gmail.com';
 const ACCESS_DEFAULTS = Object.freeze({
   trialDays: 30,
   planId: 'plan_DD01Ae0Khmy22',
   checkoutUrl: 'https://whop.com/checkout/plan_DD01Ae0Khmy22',
   enforce: true,
 });
+
+function normalizeAccessEmail(value) {
+  return String(value || '').trim().toLowerCase();
+}
+
+function isAccessOwnerEmail(value) {
+  return normalizeAccessEmail(value) === ACCESS_OWNER_EMAIL;
+}
+
+function isAccessOwnerUser(user, key) {
+  if (!user) return false;
+  return [key, user.id, user.key, user.identifier, user.email].some(isAccessOwnerEmail);
+}
 
 const accessFile = () => path.join(app.getPath('userData'), 'access.json');
 const accessPolicyFile = () => path.join(app.getPath('userData'), 'access-policy.json');
@@ -1511,6 +1671,7 @@ function loadAccess() {
   const doc = readAccessDoc();
   const policy = readPolicy();
   let changed = false;
+  let ownerKey = '';
   for (const [key, user] of Object.entries(doc.users)) {
     if (!user.identifier) { user.identifier = user.key || key; changed = true; }
     if (!user.role) { user.role = 'member'; changed = true; }
@@ -1521,11 +1682,18 @@ function loadAccess() {
       changed = true;
     }
     if (!user.createdAt) { user.createdAt = Number(user.firstSeenAt) || Date.now(); changed = true; }
+    // Only the owner email has the owner role. Other accounts are members.
+    if (isAccessOwnerUser(user, key)) {
+      if (user.role !== 'owner') { user.role = 'owner'; changed = true; }
+      if (user.plan !== 'owner') { user.plan = 'owner'; changed = true; }
+      if (user.status !== 'active') { user.status = 'active'; changed = true; }
+      if (!ownerKey) ownerKey = key;
+    } else {
+      if (user.role === 'owner') { user.role = 'member'; changed = true; }
+      if (user.plan === 'owner' || !user.plan) { user.plan = 'trial'; changed = true; }
+    }
   }
-  if (!doc.owner) {
-    const owner = Object.keys(doc.users).find((key) => doc.users[key].role === 'owner');
-    if (owner) { doc.owner = owner; changed = true; }
-  }
+  if (doc.owner !== ownerKey) { doc.owner = ownerKey; changed = true; }
   if (changed) writeAccessDoc(doc);
   return { doc, policy };
 }
@@ -1547,18 +1715,18 @@ function accessUser(account) {
   const id = account.identifier || account.email || account.id || 'local';
   const { doc, policy } = loadAccess();
   const users = doc.users;
+  const ownerAccount = isAccessOwnerEmail(account.email) || isAccessOwnerEmail(id) || isAccessOwnerEmail(account.key);
   let user = users[id];
   if (!user) {
-    const hasOwner = Object.keys(users).some((key) => users[key].role === 'owner');
     user = {
       id,
       identifier: id,
       key: id,
       name: account.name || id,
       email: account.email || (String(id).includes('@') ? id : ''),
-      role: hasOwner ? 'member' : 'owner',
+      role: ownerAccount ? 'owner' : 'member',
       status: 'active',
-      plan: hasOwner ? 'trial' : 'owner',
+      plan: ownerAccount ? 'owner' : 'trial',
       trialDays: policy.trialDays,
       trialStartedAt: Date.now(),
       createdAt: Date.now(),
@@ -1567,17 +1735,26 @@ function accessUser(account) {
       signIns: 1,
     };
     users[id] = user;
-    if (user.role === 'owner' && !doc.owner) doc.owner = id;
     recordEvent(doc, 'signup', user);
   } else {
     if (account.name && account.name !== id) user.name = account.name;
+    if (!user.email && account.email) user.email = account.email;
     if (!user.trialStartedAt) user.trialStartedAt = Date.now();
     if (!user.trialDays) user.trialDays = policy.trialDays;
-    if (!user.plan) user.plan = user.role === 'owner' ? 'owner' : 'trial';
+    if (!user.plan) user.plan = ownerAccount ? 'owner' : 'trial';
     user.lastSeenAt = Date.now();
     user.signIns = (Number(user.signIns) || 0) + 1;
     recordEvent(doc, 'signin', user);
   }
+  if (ownerAccount) {
+    user.role = 'owner';
+    user.plan = 'owner';
+    user.status = 'active';
+  } else if (user.role === 'owner') {
+    user.role = 'member';
+    user.plan = user.plan === 'paid' ? 'paid' : 'trial';
+  }
+  doc.owner = accessOwnerId(doc) || '';
   currentAccessId = id;
   writeAccessDoc(doc);
   return presentUser(user, policy);
@@ -1585,8 +1762,7 @@ function accessUser(account) {
 
 function accessOwnerId(doc) {
   const source = doc && doc.users ? doc.users : readAccessDoc().users;
-  if (doc && doc.owner && source[doc.owner]) return doc.owner;
-  return Object.keys(source).find((key) => source[key].role === 'owner') || null;
+  return Object.keys(source).find((key) => isAccessOwnerUser(source[key], key)) || null;
 }
 
 function accessPayload(identifier) {
@@ -1647,6 +1823,7 @@ ipcMain.handle('access:me', async () => {
 });
 
 ipcMain.handle('access:list', async () => {
+  if (!requireAccessOwner()) return { ok: false, error: 'Only the owner can view accounts.' };
   const { doc, policy } = loadAccess();
   const users = Object.values(doc.users)
     .map((user) => presentUser(user, policy))
@@ -1667,10 +1844,15 @@ ipcMain.handle('access:list', async () => {
 });
 
 function requireAccessOwner() {
-  const doc = readAccessDoc();
-  const key = currentAccessId || doc.owner || accessOwnerId(doc);
-  const me = key ? doc.users[key] : null;
-  return !!me && me.role === 'owner';
+  const { doc } = loadAccess();
+  const users = doc.users;
+  let key = currentAccessId;
+  if (!key || !users[key]) {
+    // Startup before the board reports its account: use the last-seen account.
+    key = Object.keys(users).sort((a, b) => (Number(users[b].lastSeenAt) || 0) - (Number(users[a].lastSeenAt) || 0))[0];
+  }
+  const me = key ? users[key] : null;
+  return !!(me && me.role === 'owner' && isAccessOwnerUser(me, key));
 }
 
 ipcMain.handle('access:add', async (_event, payload = {}) => {
@@ -1743,6 +1925,7 @@ ipcMain.handle('access:update', async (_event, payload = {}) => {
 });
 
 ipcMain.handle('access:set-status', async (_event, payload = {}) => {
+  if (!requireAccessOwner()) return { ok: false, error: 'Only the owner can change access.' };
   const { doc } = loadAccess();
   const key = payload.key || payload.identifier || payload.id;
   const user = key ? doc.users[key] : null;
@@ -1777,7 +1960,10 @@ ipcMain.handle('access:policy', async (_event, patch = null) => {
   return { ok: true, policy };
 });
 
-ipcMain.handle('access:sync-now', async () => ({ ok: true, syncedAt: Date.now(), sheet: { configured: false, pending: 0 } }));
+ipcMain.handle('access:sync-now', async () => {
+  if (!requireAccessOwner()) return { ok: false, error: 'Only the owner can sync accounts.' };
+  return { ok: true, syncedAt: Date.now(), sheet: { configured: false, pending: 0 } };
+});
 ipcMain.handle('access:sync-status', async () => ({
   ok: true,
   lastSync: 0,
@@ -2007,9 +2193,19 @@ function startRakazoStack() {
     OMB_UI_PORT: String(OMB_UI_PORT),
     OMB_DEV_TRUST_LOCAL_BROWSER: '1',
   });
+  // Debug flags make the stack log every request and parser step, which once
+  // filled the disk with a 25 GB log. Never pass them to the spawned stack.
+  for (const key of Object.keys(env)) {
+    if (/(^|_)DEBUG($|_)/i.test(key)) delete env[key];
+  }
   let logFd = 'ignore';
+  const stackLog = path.join(app.getPath('userData'), 'akra-stack.log');
   try {
-    logFd = fs.openSync(path.join(app.getPath('userData'), 'akra-stack.log'), 'a');
+    const stat = fs.statSync(stackLog);
+    if (stat.size > 5 * 1024 * 1024) fs.truncateSync(stackLog, 0);
+  } catch (_) {}
+  try {
+    logFd = fs.openSync(stackLog, 'a');
   } catch (_) {}
 
   const launch = (script) => {
@@ -3764,6 +3960,12 @@ app.whenReady().then(async () => {
     try {
       app.setActivationPolicy('regular');
       app.dock?.show();
+      // A dev launch runs inside Electron.app, so the Dock tile gets Electron's
+      // atom icon. Put the AKRA icon on it.
+      if (!app.isPackaged && app.dock) {
+        const devIcon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'AppIcon.png'));
+        if (!devIcon.isEmpty()) app.dock.setIcon(devIcon);
+      }
     } catch (error) {
       console.warn('Could not set activation policy:', error.message);
     }
@@ -3785,6 +3987,21 @@ app.whenReady().then(async () => {
   
   // Start servers
   await startTypingBarServer();
+
+  // Bring the local bot stack up at launch so the notch can list the tasks
+  // the bots are still answering right away.
+  if (rakazoInstalled()) refreshRakazoStatus(true).catch(() => {});
+
+  // The bot stack logs every local request. Trim its log so it never fills the disk.
+  try {
+    const stackLog = path.join(app.getPath('userData'), 'akra-stack.log');
+    const timer = setInterval(() => {
+      try {
+        if (fs.statSync(stackLog).size > 10 * 1024 * 1024) fs.truncateSync(stackLog, 0);
+      } catch (_) {}
+    }, 10000);
+    if (typeof timer.unref === 'function') timer.unref();
+  } catch (_) {}
   
   // The notch reads its edge and visibility from this file, so it must be
   // known before the notch window is created: creating the window first used
@@ -3835,12 +4052,8 @@ app.whenReady().then(async () => {
     console.warn('MCP HTTP server not started:', error.message);
   }
 
-  // Embedded FreeLLMAPI engine: starts hidden on loopback, in-process. The
-  // ARGON sidebar and widget ask for its status over IPC, which waits for
-  // this in-flight start. Never block the rest of launch on it.
-  freeLlmApi.start().catch((error) => {
-    console.warn('FreeLLMAPI not started:', error.message);
-  });
+  // FreeLLMAPI is now part of OpenMausBot: its server starts inside the
+  // OpenMausBot stack and its dashboard lives in the OpenMausBot AI settings.
 
   // Embedded ComfyUI, voicebox, hyperframes and OpenWhispr: same pattern.
   // First launch installs external runtimes in the background; later launches

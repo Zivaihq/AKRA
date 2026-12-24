@@ -15,7 +15,6 @@
     '  <button data-tab="feed">Unified Feed</button>',
     '  <button data-tab="inbox">Unified Inbox</button>',
     '  <button data-tab="cloudpool">Cloud Pool</button>',
-    '  <button data-tab="freellmapi">FreeLLMAPI</button>',
     '  <div class="spacer"></div>',
     '  <div class="hint">Drag this widget anywhere on the board.</div>',
     '</nav>',

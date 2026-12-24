@@ -86,5 +86,55 @@
     } catch (_) {}
   }
 
-  window.AKRAWidgetBridge = { invoke, boot, task };
+  // Shared app bus: widgets know each other, focus or open one another and
+  // share events through the board.
+  function appRequest(type, payload) {
+    return new Promise((resolve, reject) => {
+      const requestId = 'app-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+      let timer = null;
+      function onMessage(event) {
+        const data = event.data || {};
+        if (data.requestId !== requestId || data.type !== 'akra-app:reply') return;
+        clearTimeout(timer);
+        window.removeEventListener('message', onMessage);
+        if (data.ok) resolve(data);
+        else reject(new Error(data.error || 'The board refused the request'));
+      }
+      window.addEventListener('message', onMessage);
+      timer = setTimeout(() => {
+        window.removeEventListener('message', onMessage);
+        reject(new Error('The board did not answer'));
+      }, 5000);
+      parent.postMessage({ type, requestId, ...(payload || {}) }, '*');
+    });
+  }
+
+  function appEvent(topic, data) {
+    try { parent.postMessage({ type: 'akra-app:event', topic: String(topic || ''), data: data === undefined ? null : data }, '*'); } catch (_) {}
+  }
+
+  function appOn(handler) {
+    if (typeof handler !== 'function') return function () {};
+    function onMessage(event) {
+      const data = event.data || {};
+      if (data.type === 'akra-app:widgets') {
+        handler('widgets', data.widgets || [], 'board');
+        return;
+      }
+      if (data.type !== 'akra-app:event') return;
+      handler(data.topic, data.data, data.from || '');
+    }
+    window.addEventListener('message', onMessage);
+    return function () { window.removeEventListener('message', onMessage); };
+  }
+
+  const app = {
+    listWidgets: () => appRequest('akra-app:list').then((reply) => reply.widgets || []),
+    focusWidget: (id) => appRequest('akra-app:focus', { id: String(id || '') }),
+    openWidget: (widgetId, name, size) => appRequest('akra-app:open', { widgetId: String(widgetId || ''), name: name || '', size: size || null }),
+    emit: appEvent,
+    on: appOn,
+  };
+
+  window.AKRAWidgetBridge = { invoke, boot, task, app };
 })();

@@ -1246,9 +1246,16 @@ function escapeHtml(value){
     .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
 }
 
+// The board repeats this message on a timer. Redraw only when the account
+// really changed, so the home view is not rebuilt every few seconds.
+let lastArgonAccountSig = "";
 window.addEventListener("message", (event) => {
   const data = event.data;
   if (!data || data.type !== "argon-account") return;
+  let sig = "";
+  try { sig = data.account ? JSON.stringify(data.account) : ""; } catch (_) {}
+  if (sig === lastArgonAccountSig) return;
+  lastArgonAccountSig = sig;
   if (state.activeTab === "home") renderContent();
 });
 
@@ -2063,7 +2070,7 @@ window.buildCoinRack = (root, books) => {
   const statusEl = caption.querySelector(".coin-rack-status");
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setClearColor(0x000000, 0);
 
   const scene = new THREE.Scene();
@@ -2240,8 +2247,19 @@ window.buildCoinRack = (root, books) => {
 
   const clock = new THREE.Clock();
   let frame = 0;
-  function animate() {
-    frame = requestAnimationFrame(animate);
+  let lastDraw = 0;
+  let visible = true;
+  let disposed = false;
+
+  function step(now) {
+    frame = 0;
+    if (disposed || document.hidden || !visible) return;
+    // The bob is slow, so 30 fps looks the same and costs half the GPU time.
+    if (now - lastDraw < 33) {
+      frame = requestAnimationFrame(step);
+      return;
+    }
+    lastDraw = now;
     const t = clock.getElapsedTime();
     const target = -index * spacing;
     group.position.x += (target - group.position.x) * 0.14;
@@ -2259,11 +2277,39 @@ window.buildCoinRack = (root, books) => {
       pivot.scale.z += (scale - pivot.scale.z) * 0.12;
     });
     renderer.render(scene, camera);
+    frame = requestAnimationFrame(step);
   }
-  animate();
+
+  function startLoop() {
+    if (frame || disposed || document.hidden || !visible) return;
+    lastDraw = 0;
+    frame = requestAnimationFrame(step);
+  }
+
+  function stopLoop() {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+  }
+
+  function syncLoop() {
+    if (document.hidden || !visible) stopLoop();
+    else startLoop();
+  }
+
+  // Do not render while the rack is scrolled away or the window is hidden.
+  const intersection = new IntersectionObserver((entries) => {
+    visible = entries.some((entry) => entry.isIntersecting);
+    syncLoop();
+  });
+  intersection.observe(root);
+  document.addEventListener("visibilitychange", syncLoop);
+  startLoop();
 
   rackDispose = () => {
-    cancelAnimationFrame(frame);
+    disposed = true;
+    stopLoop();
+    intersection.disconnect();
+    document.removeEventListener("visibilitychange", syncLoop);
     observer.disconnect();
     textures.forEach((texture) => texture.dispose());
     faceGeometry.dispose();
@@ -2281,6 +2327,7 @@ window.buildCoinRack = (root, books) => {
     shadow.geometry.dispose();
     shadow.material.dispose();
     renderer.dispose();
+    try { renderer.forceContextLoss(); } catch (_) {}
   };
 };
 

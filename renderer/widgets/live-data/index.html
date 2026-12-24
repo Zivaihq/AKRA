@@ -227,7 +227,7 @@ class LiveDataWidget extends BaseWidget {
 
   updateRefreshIndicator(state) {
     const el = document.getElementById('refreshIndicator');
-    const textEl = document.getElementById('lastUpdate');
+    if (!el) return;
     
     if (state === 'syncing') {
       el.classList.add('syncing');
@@ -235,7 +235,6 @@ class LiveDataWidget extends BaseWidget {
     } else {
       el.classList.remove('syncing');
       const now = new Date();
-      textEl.textContent = `Last update: ${now.toLocaleTimeString()}`;
       el.innerHTML = `<span id="lastUpdate">Last update: ${now.toLocaleTimeString()}</span>`;
     }
   }

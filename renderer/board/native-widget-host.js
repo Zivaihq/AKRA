@@ -1,0 +1,1493 @@
+/* ============================================================
+   NATIVE WIDGET HOST
+   Runs a first-party widget's complete HTML/CSS/JS inside a Shadow DOM
+   card on the board instead of an iframe. The widget keeps its own DOM,
+   window, document, timers, script/module loading and bridge messaging.
+   ============================================================ */
+(function () {
+  'use strict';
+
+  const HOSTS = new WeakMap();
+  const SOURCE_CACHE = new Map();
+  const HEAD_TAGS = { SCRIPT: 1, LINK: 1, STYLE: 1 };
+  const INLINE_EVENT_RE = /^on[a-z]+$/i;
+
+  function realFetch(url, init) {
+    return window.fetch.call(window, url, init);
+  }
+
+  async function fetchText(url, cache) {
+    if (cache !== false && SOURCE_CACHE.has(url)) return SOURCE_CACHE.get(url);
+    const res = await realFetch(url, { cache: 'no-cache' });
+    if (!res.ok) throw new Error('HTTP ' + res.status + ' for ' + url);
+    const text = await res.text();
+    if (cache !== false) SOURCE_CACHE.set(url, text);
+    return text;
+  }
+
+  function dispatchCustom(target, type, detail) {
+    try { target.dispatchEvent(new CustomEvent(type, { detail })); } catch (_) {}
+  }
+
+  /* ---------- CSS rewriting ---------- */
+  function splitCssTokens(css) {
+    // Mask comments and strings so selector/unit rewriting never touches them.
+    let out = '';
+    let i = 0;
+    while (i < css.length) {
+      const c = css[i];
+      const n = css[i + 1];
+      if (c === '/' && n === '*') {
+        const end = css.indexOf('*/', i + 2);
+        const stop = end < 0 ? css.length : end + 2;
+        out += ' '.repeat(stop - i);
+        i = stop;
+        continue;
+      }
+      if (c === '"' || c === "'") {
+        let j = i + 1;
+        while (j < css.length) {
+          if (css[j] === '\\') { j += 2; continue; }
+          if (css[j] === c) { j += 1; break; }
+          j += 1;
+        }
+        out += ' '.repeat(j - i);
+        i = j;
+        continue;
+      }
+      out += c;
+      i += 1;
+    }
+    return out;
+  }
+
+  function rewriteSelector(selector) {
+    return selector
+      .replace(/(^|[\s>+~,(])(?:html|:root)(?=$|[\s>+~,.#:[\]()])/g, '$1.w-root')
+      .replace(/(^|[\s>+~,(])body(?=$|[\s>+~,.#:[\]()])/g, '$1.w-body');
+  }
+
+  function convertUnits(css, cssUrl, baseUrl) {
+    // Convert viewport-relative units to percentages of the card.
+    let out = '';
+    let i = 0;
+    const isStringStart = (c) => c === '"' || c === "'";
+    while (i < css.length) {
+      const c = css[i];
+      const n = css[i + 1];
+      if (c === '/' && n === '*') {
+        const end = css.indexOf('*/', i + 2);
+        const stop = end < 0 ? css.length : end + 2;
+        out += css.slice(i, stop);
+        i = stop;
+        continue;
+      }
+      if (isStringStart(c)) {
+        let j = i + 1;
+        while (j < css.length) {
+          if (css[j] === '\\') { j += 2; continue; }
+          if (css[j] === c) { j += 1; break; }
+          j += 1;
+        }
+        out += css.slice(i, j);
+        i = j;
+        continue;
+      }
+      if ((c === 'u' || c === 'U') && css.slice(i, i + 4).toLowerCase() === 'url(') {
+        const end = css.indexOf(')', i + 4);
+        if (end > 0) {
+          const raw = css.slice(i, end + 1);
+          const inner = css.slice(i + 4, end).trim().replace(/^['"]|['"]$/g, '');
+          if (inner && !/^(data:|https?:|#|\/\/|\/)/i.test(inner) && /\.(png|jpe?g|gif|svg|webp|woff2?|ttf|otf|eot|mp3|wav|ogg|mp4|webm)(\?|#|$)/i.test(inner)) {
+            try {
+              const abs = new URL(inner, cssUrl || baseUrl).href;
+              out += 'url("' + abs + '")';
+            } catch (_) { out += raw; }
+          } else {
+            out += raw;
+          }
+          i = end + 1;
+          continue;
+        }
+      }
+      const rest = css.slice(i);
+      const m = rest.match(/^(\d*\.?\d+)(dvh|svh|lvh|vh|dvw|svw|lvw|vw)(?![\w-])/i);
+      if (m && (i === 0 || !/[\w-]/.test(css[i - 1]))) {
+        out += m[1] + '%';
+        i += m[0].length;
+        continue;
+      }
+      out += c;
+      i += 1;
+    }
+    return out;
+  }
+
+  function rewriteCssBlock(css, cssUrl, baseUrl, mode) {
+    let out = '';
+    let i = 0;
+    let preludeStart = 0;
+    let depth = 0;
+    let state = 'prelude';
+    const n = css.length;
+
+    function findBlockEnd(start) {
+      let d = 0;
+      let j = start;
+      while (j < n) {
+        if (css[j] === '/' && css[j + 1] === '*') {
+          const e = css.indexOf('*/', j + 2);
+          j = e < 0 ? n : e + 2;
+          continue;
+        }
+        const ch = css[j];
+        if (ch === '"' || ch === "'") {
+          let k = j + 1;
+          while (k < n) {
+            if (css[k] === '\\') { k += 2; continue; }
+            if (css[k] === ch) { k += 1; break; }
+            k += 1;
+          }
+          j = k;
+          continue;
+        }
+        if (ch === '{') d += 1;
+        else if (ch === '}') {
+          d -= 1;
+          if (d === 0) return j + 1;
+        }
+        j += 1;
+      }
+      return n;
+    }
+
+    while (i < n) {
+      const c = css[i];
+      const c2 = css[i + 1];
+      if (c === '/' && c2 === '*') {
+        const e = css.indexOf('*/', i + 2);
+        const stop = e < 0 ? n : e + 2;
+        out += css.slice(i, stop);
+        i = stop;
+        preludeStart = i;
+        continue;
+      }
+      if (state === 'prelude') {
+        if (c === '"' || c === "'") {
+          let j = i + 1;
+          while (j < n) {
+            if (css[j] === '\\') { j += 2; continue; }
+            if (css[j] === c) { j += 1; break; }
+            j += 1;
+          }
+          out += css.slice(i, j);
+          i = j;
+          continue;
+        }
+        if (c === '{') {
+          const prelude = out.slice(preludeStart);
+          const trimmed = prelude.trim();
+          const lower = trimmed.toLowerCase();
+          if (lower.startsWith('@') && !/^@(media|supports|container|layer|document|scope|starting-style)\b/.test(lower)) {
+            // Keyframes, font-face, page, property: keep body as-is (units in
+            // keyframes still need conversion below, so use the regular path).
+            out += '{';
+            i += 1;
+            const end = findBlockEnd(i - 1);
+            const body = css.slice(i, end - 1);
+            out += convertUnits(body, cssUrl, baseUrl) + '}';
+            i = end;
+            preludeStart = out.length;
+            continue;
+          }
+          if (lower.startsWith('@')) {
+            out = out.slice(0, preludeStart) + prelude + '{';
+            i += 1;
+            preludeStart = out.length;
+            depth += 1;
+            continue;
+          }
+          // Selector rule: rewrite only the prelude, then convert its body.
+          out = out.slice(0, preludeStart) + rewriteSelector(prelude) + '{';
+          i += 1;
+          const end = findBlockEnd(i - 1);
+          // Handle nested at-rules inside this declaration block conservatively:
+          // no nesting exists in widget CSS, so process units directly.
+          const body = css.slice(i, end - 1);
+          out += convertUnits(body, cssUrl, baseUrl) + '}';
+          i = end;
+          preludeStart = out.length;
+          continue;
+        }
+        if (c === '}') {
+          out += c;
+          i += 1;
+          if (depth > 0) depth -= 1;
+          preludeStart = out.length;
+          continue;
+        }
+        out += c;
+        i += 1;
+        continue;
+      }
+      out += c;
+      i += 1;
+    }
+    return out;
+  }
+
+  function rewriteCss(css, cssUrl, baseUrl) {
+    css = convertUnits(css, cssUrl, baseUrl);
+    return rewriteCssBlock(css, cssUrl, baseUrl);
+  }
+
+  /* ---------- top-level declaration collection ---------- */
+  function findTopLevelNames(code) {
+    const names = [];
+    const seen = new Set();
+    let i = 0;
+    let depth = 0;
+    let lastSig = '';
+    const n = code.length;
+    const isIdStart = (c) => /[A-Za-z_$]/.test(c);
+    const isId = (c) => /[A-Za-z0-9_$]/.test(c);
+    function add(name) { if (name && !seen.has(name)) { seen.add(name); names.push(name); } }
+    function regexAllowed() {
+      if (!lastSig) return true;
+      if (/[)\]}]/.test(lastSig)) return false;
+      if (/^[A-Za-z_$][\w$]*$/.test(lastSig)) {
+        return /^(return|case|typeof|instanceof|in|of|new|delete|void|throw|do|else|yield|await)$/.test(lastSig);
+      }
+      return true;
+    }
+    function skipTemplate(pos) {
+      // pos points right after the opening backtick.
+      let j = pos;
+      while (j < n) {
+        const ch = code[j];
+        if (ch === '\\') { j += 2; continue; }
+        if (ch === '`') return j + 1;
+        if (ch === '$' && code[j + 1] === '{') {
+          j += 2;
+          let brace = 1;
+          while (j < n && brace > 0) {
+            const c2 = code[j];
+            if (c2 === '\\') { j += 2; continue; }
+            if (c2 === '"' || c2 === "'") {
+              const q = c2; j += 1;
+              while (j < n) { if (code[j] === '\\') { j += 2; continue; } if (code[j] === q) { j += 1; break; } j += 1; }
+              continue;
+            }
+            if (c2 === '`') { j = skipTemplate(j + 1); continue; }
+            if (c2 === '{') brace += 1;
+            else if (c2 === '}') brace -= 1;
+            j += 1;
+          }
+          continue;
+        }
+        j += 1;
+      }
+      return n;
+    }
+    function skipRegex(pos) {
+      let j = pos + 1;
+      let inClass = false;
+      while (j < n) {
+        const ch = code[j];
+        if (ch === '\\') { j += 2; continue; }
+        if (ch === '\n') return j;
+        if (ch === '[') inClass = true;
+        else if (ch === ']') inClass = false;
+        else if (ch === '/' && !inClass) { j += 1; while (j < n && /[a-z]/i.test(code[j])) j += 1; return j; }
+        j += 1;
+      }
+      return j;
+    }
+    while (i < n) {
+      const c = code[i];
+      const c2 = code[i + 1];
+      if (c === ' ' || c === '\t' || c === '\r' || c === '\n') { i += 1; continue; }
+      if (c === '/' && c2 === '/') { const e = code.indexOf('\n', i + 2); i = e < 0 ? n : e; continue; }
+      if (c === '/' && c2 === '*') { const e = code.indexOf('*/', i + 2); i = e < 0 ? n : e + 2; continue; }
+      if (c === '"' || c === "'") {
+        let j = i + 1;
+        while (j < n) {
+          if (code[j] === '\\') { j += 2; continue; }
+          if (code[j] === c) { j += 1; break; }
+          j += 1;
+        }
+        i = j; lastSig = '"'; continue;
+      }
+      if (c === '`') { i = skipTemplate(i + 1); lastSig = '"'; continue; }
+      if (c === '/' && regexAllowed()) { i = skipRegex(i); lastSig = '"'; continue; }
+      if (c === '{' || c === '(' || c === '[') { depth += 1; lastSig = c; i += 1; continue; }
+      if (c === '}' || c === ')' || c === ']') { depth = Math.max(0, depth - 1); lastSig = c; i += 1; continue; }
+      if (isIdStart(c) && (i === 0 || !isId(code[i - 1]))) {
+        if (depth === 0) {
+          const tail = code.slice(i);
+          let m = tail.match(/^(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)/);
+          if (m) { add(m[1]); i += m[0].length; lastSig = 'function'; continue; }
+          m = tail.match(/^class\s+([A-Za-z_$][\w$]*)/);
+          if (m) { add(m[1]); i += m[0].length; lastSig = 'class'; continue; }
+          m = tail.match(/^(?:var|let|const)\s+([A-Za-z_$][\w$]*)/);
+          if (m) {
+            add(m[1]);
+            let j = i + m[0].length;
+            // Walk additional comma declarations at top level.
+            let d = 0;
+            while (j < n) {
+              const ch = code[j];
+              if (ch === '"' || ch === "'" || ch === '`') {
+                j += 1;
+                while (j < n) {
+                  if (code[j] === '\\') { j += 2; continue; }
+                  if (code[j] === ch) { j += 1; break; }
+                  j += 1;
+                }
+                continue;
+              }
+              if (ch === '/' && code[j + 1] === '/') { const e = code.indexOf('\n', j + 2); j = e < 0 ? n : e + 1; continue; }
+              if (ch === '/' && code[j + 1] === '*') { const e = code.indexOf('*/', j + 2); j = e < 0 ? n : e + 2; continue; }
+              if (ch === '(' || ch === '[' || ch === '{') { d += 1; j += 1; continue; }
+              if (ch === ')' || ch === ']' || ch === '}') { if (d === 0) break; d -= 1; j += 1; continue; }
+              if (d === 0 && ch === ';') { j += 1; break; }
+              if (d === 0 && ch === ',') {
+                const mm = code.slice(j + 1).match(/^\s*([A-Za-z_$][\w$]*)/);
+                if (mm) add(mm[1]);
+                j += 1; continue;
+              }
+              if (d === 0 && ch === '\n') {
+                // A newline without a continuation ends a simple declaration.
+                const before = code[j - 1];
+                if (before !== ',' && before !== '=' && before !== '(' && before !== '[' && before !== '{' && before !== '+' && before !== '-' && before !== '&' && before !== '|') { j += 1; break; }
+              }
+              j += 1;
+            }
+            i = j; lastSig = 'value'; continue;
+          }
+        }
+        const wm = code.slice(i).match(/^[A-Za-z_$][\w$]*/);
+        const word = wm ? wm[0] : c;
+        lastSig = word;
+        i += word.length;
+        continue;
+      }
+      lastSig = c;
+      i += 1;
+    }
+    return names;
+  }
+
+  /* ---------- module transform ---------- */
+  function parseSpecList(list) {
+    return list.split(',').map((part) => part.trim()).filter(Boolean).map((part) => {
+      const m = part.match(/^([A-Za-z_$][\w$]*|\*|"[^"]+"|'[^']+')(?:\s+as\s+([A-Za-z_$][\w$]*))?$/);
+      if (!m) return null;
+      return { local: m[1].replace(/^['"]|['"]$/g, ''), exported: (m[2] || m[1]).replace(/^['"]|['"]$/g, '') };
+    }).filter(Boolean);
+  }
+
+  function transformModule(code, baseUrl) {
+    let out = code;
+    const exportedNames = [];
+    const seenExports = new Set();
+    function addExport(name) { if (name && !seenExports.has(name)) { seenExports.add(name); exportedNames.push(name); } }
+    const imp = '__nf_import__';
+    let re;
+
+    // export { ... } from "..." (including minified no-space forms)
+    re = /(?<![\w$])export\s*\{([^}]*)\}\s*from\s*(['"])([^'"]+)\2\s*;?/g;
+    out = out.replace(re, (_m, list, _q, spec) => {
+      const items = parseSpecList(list);
+      const tmp = '__nf_re_' + Math.random().toString(36).slice(2);
+      return 'const ' + tmp + ' = await ' + imp + '(' + JSON.stringify(spec) + ');\n' +
+        items.map((it) => '__exports[' + JSON.stringify(it.exported) + '] = ' + tmp + '[' + JSON.stringify(it.local) + '];').join('\n');
+    });
+
+    // export * from "..."
+    re = /(?<![\w$])export\s*\*\s*from\s*(['"])([^'"]+)\1\s*;?/g;
+    out = out.replace(re, (_m, _q, spec) => 'Object.assign(__exports, await ' + imp + '(' + JSON.stringify(spec) + '));');
+
+    // import ... from "..." (also minified `import{a}from"..."`)
+    re = /(?<![\w$])import\s*([^;'"`]+?)\s*from\s*(['"])([^'"]+)\2\s*;?/g;
+    out = out.replace(re, (_m, clause, _q, spec) => {
+      const modExpr = '(await ' + imp + '(' + JSON.stringify(spec) + '))';
+      const c = clause.trim();
+      let result = '';
+      if (c.startsWith('{') && c.endsWith('}')) {
+        const items = parseSpecList(c.slice(1, -1));
+        result += 'const {' + items.map((it) => it.local === it.exported ? it.exported : (it.local + ': ' + it.exported)).join(', ') + '} = ' + modExpr + ';';
+      } else if (c.startsWith('*')) {
+        const nm = c.match(/^\*\s+as\s+([A-Za-z_$][\w$]*)$/);
+        if (nm) result += 'const ' + nm[1] + ' = ' + modExpr + ';';
+      } else {
+        // default import, possibly followed by named imports
+        const comma = c.indexOf(',');
+        const defName = (comma < 0 ? c : c.slice(0, comma)).trim();
+        result += 'const ' + defName + ' = ' + modExpr + '.default;';
+        if (comma >= 0) {
+          const rest = c.slice(comma + 1).trim();
+          if (rest.startsWith('{') && rest.endsWith('}')) {
+            const items = parseSpecList(rest.slice(1, -1));
+            result += '\nconst {' + items.map((it) => it.local === it.exported ? it.exported : (it.local + ': ' + it.exported)).join(', ') + '} = ' + modExpr + ';';
+          }
+        }
+      }
+      return result;
+    });
+
+    // bare import "..."
+    re = /(?<![\w$])import\s*(['"])([^'"]+)\1\s*;?/g;
+    out = out.replace(re, (_m, _q, spec) => 'await ' + imp + '(' + JSON.stringify(spec) + ');');
+
+    // export declarations
+    re = /(?<![\w$])export\s+(default\s+)?(const|let|var|function\s*\*?|async\s+function\s*\*?|class)\s+([A-Za-z_$][\w$]*)/g;
+    out = out.replace(re, (m, def, kw, name) => {
+      if (def) return 'const ' + name + ' = ';
+      addExport(name);
+      return kw.replace(/\s+/g, ' ') + ' ' + name;
+    });
+
+    // export default <expression>
+    re = /(?<![\w$])export\s+default\s+/g;
+    out = out.replace(re, '__exports["default"] = ');
+
+    // export { a, b as c }
+    re = /(?<![\w$])export\s*\{([^}]*)\}\s*;?/g;
+    out = out.replace(re, (_m, list) => {
+      const items = parseSpecList(list);
+      return items.map((it) => '__exports[' + JSON.stringify(it.exported) + '] = ' + it.local + ';').join('\n');
+    });
+
+    // export const a = 1, b = 2; -- additional comma names need exporting too
+    // (already exported first name; scan unminified declarations for extras)
+    re = /(?:^|\n)\s*(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=[^;\n]*?(?:,\s*([A-Za-z_$][\w$]*)\s*=)/g;
+    // Not needed for first-party modules; keep transformer conservative.
+
+    if (exportedNames.length) {
+      out += '\n' + exportedNames.map((name) => '__exports[' + JSON.stringify(name) + '] = ' + name + ';').join('\n');
+    }
+    return out.replace(/import\.meta\.url/g, JSON.stringify(baseUrl));
+  }
+
+  /* ---------- host state ---------- */
+  function createState(frameEl, opts) {
+    const widgetId = String(opts.widgetId || '');
+    const baseUrl = new URL('widgets/' + encodeURIComponent(widgetId) + '/index.html', window.location.href).href;
+    const origin = new URL(baseUrl).origin;
+    const state = {
+      frame: frameEl,
+      widgetId,
+      widgetName: opts.widgetName || widgetId,
+      baseUrl,
+      origin,
+      title: opts.widgetName || widgetId,
+      readyState: 'loading',
+      destroyed: false,
+      timers: new Set(),
+      intervals: new Set(),
+      rafs: new Set(),
+      realListeners: [],
+      docListeners: new Map(),
+      windowMessageListeners: [],
+      customDocListeners: new Map(),
+      overlay: Object.create(null),
+      moduleCache: new Map(),
+      importMap: Object.create(null),
+      dynamicNodes: [],
+      currentScript: null,
+      inlineMap: new WeakMap(),
+      inlineBound: new WeakMap(),
+      errors: [],
+      headEl: null,
+      bodyEl: null,
+      rootEl: null,
+      shadow: null,
+      onReload: opts.onReload || null,
+      windowTarget: typeof EventTarget !== 'undefined' ? new EventTarget() : null,
+    };
+    return state;
+  }
+
+  function cleanupState(state) {
+    if (!state || state.destroyed) return;
+    state.destroyed = true;
+    state.timers.forEach((id) => { try { clearTimeout(id); } catch (_) {} });
+    state.intervals.forEach((id) => { try { clearInterval(id); } catch (_) {} });
+    state.rafs.forEach((id) => { try { cancelAnimationFrame(id); } catch (_) {} });
+    state.realListeners.forEach(({ target, type, fn, opts }) => {
+      try { target.removeEventListener(type, fn, opts); } catch (_) {}
+    });
+    state.timers.clear();
+    state.intervals.clear();
+    state.rafs.clear();
+    state.realListeners.length = 0;
+    state.windowMessageListeners.length = 0;
+    try { state.docListeners && state.docListeners.clear(); } catch (_) {}
+    try { state.customDocListeners && state.customDocListeners.clear(); } catch (_) {}
+    try { state.dynamicNodes && state.dynamicNodes.forEach((n) => { try { n.remove(); } catch (_) {} }); } catch (_) {}
+    try { state.observer && state.observer.disconnect(); } catch (_) {}
+  }
+
+  function stateOf(frameEl) {
+    return HOSTS.get(frameEl) || null;
+  }
+
+  function makeProxies(state) {
+    const realWin = window;
+    const realDoc = document;
+    const frameEl = state.frame;
+    const rootEl = state.rootEl;
+    const bodyEl = state.bodyEl;
+    const headEl = state.headEl;
+    const shadow = state.shadow;
+
+    function reportError(err, extra) {
+      const message = err && err.message ? err.message : String(err || 'Script error');
+      try { state.errors.push({ message, stack: err && err.stack ? String(err.stack) : '' }); if (state.errors.length > 40) state.errors.shift(); } catch (_) {}
+      try { console.error('[native widget ' + state.widgetId + ']', message, err); } catch (_) {}
+      sendToBoard(state, { type: 'argon-widget:error', message, line: err && err.lineNumber, column: err && err.columnNumber, ...(extra || {}) });
+    }
+    state.reportError = reportError;
+
+    /* ----- virtual location ----- */
+    const locUrl = new URL(state.baseUrl);
+    const locationProxy = {
+      href: locUrl.href,
+      origin: locUrl.origin,
+      protocol: locUrl.protocol,
+      host: locUrl.host,
+      hostname: locUrl.hostname,
+      port: locUrl.port,
+      pathname: locUrl.pathname,
+      search: '',
+      hash: '',
+      toString() { return this.href; },
+      reload() {
+        if (typeof state.onReload === 'function') { try { state.onReload(); return; } catch (_) {} }
+        state.frame.dispatchEvent(new CustomEvent('akra:native-reload', { detail: state.widgetId }));
+      },
+      assign(url) { try { const u = new URL(String(url), state.baseUrl); if (realWin.electronAPI && realWin.electronAPI.invoke) realWin.electronAPI.invoke('orbit:open-external', u.href); } catch (_) {} },
+      replace(url) { this.assign(url); },
+    };
+    state.locationProxy = locationProxy;
+
+    /* ----- parent/top proxy ----- */
+    const parentProxy = new Proxy({}, {
+      get(_t, prop) {
+        if (prop === 'postMessage') return (msg, _origin) => sendToBoard(state, msg);
+        if (prop === 'window' || prop === 'self' || prop === 'globalThis') return parentProxy;
+        if (prop === 'top' || prop === 'parent') return parentProxy;
+        if (prop === 'electronAPI') return realWin.electronAPI;
+        if (prop === 'location') return realWin.location;
+        if (prop === 'document') return realDoc;
+        if (prop === 'addEventListener' || prop === 'removeEventListener') return () => {};
+        if (prop === Symbol.toStringTag) return 'Window';
+        try { const v = realWin[prop]; return typeof v === 'function' ? v.bind(realWin) : v; } catch (_) { return undefined; }
+      },
+      set(_t, prop, value) { if (prop === 'electronAPI') { try { realWin.electronAPI = value; } catch (_) {} } return true; },
+      has() { return true; },
+    });
+    state.parentProxy = parentProxy;
+
+    function scopedPrompt(message, defaultValue) {
+      try {
+        const api = realWin.electronAPI;
+        if (api && api.dialog && typeof api.dialog.promptSync === 'function') {
+          const value = api.dialog.promptSync(
+            message == null ? '' : String(message),
+            defaultValue == null ? '' : String(defaultValue)
+          );
+          return value == null ? null : String(value);
+        }
+      } catch (_) {}
+      try { return realWin.prompt(message, defaultValue); } catch (_) { return null; }
+    }
+
+    /* ----- virtual window ----- */
+    const windowProxy = new Proxy({}, {
+      get(_t, prop) {
+        if (prop === Symbol.toStringTag) return 'Window';
+        if (prop === 'window' || prop === 'self' || prop === 'globalThis' || prop === 'frames') return windowProxy;
+        if (prop === 'parent' || prop === 'top' || prop === 'opener') return prop === 'opener' ? null : parentProxy;
+        if (prop === 'document') return documentProxy;
+        if (prop === 'location') return locationProxy;
+        if (prop === 'frameElement') return frameEl;
+        if (prop === 'innerWidth' || prop === 'outerWidth') return frameEl.clientWidth || 320;
+        if (prop === 'innerHeight' || prop === 'outerHeight') return frameEl.clientHeight || 240;
+        if (prop === 'name') return state.overlay.__windowName || '';
+        if (prop === 'onload' || prop === 'onerror' || prop === 'onunhandledrejection') return state.overlay[prop];
+        if (prop === 'localStorage') return realWin.localStorage;
+        if (prop === 'sessionStorage') return realWin.sessionStorage;
+        if (prop === 'fetch') return scopedFetch;
+        if (prop === 'XMLHttpRequest') return realWin.XMLHttpRequest;
+        if (prop === 'setTimeout') return trackedSetTimeout;
+        if (prop === 'setInterval') return trackedSetInterval;
+        if (prop === 'clearTimeout') return trackedClearTimeout;
+        if (prop === 'clearInterval') return trackedClearInterval;
+        if (prop === 'requestAnimationFrame') return trackedRaf;
+        if (prop === 'cancelAnimationFrame') return trackedCancelRaf;
+        if (prop === 'addEventListener') return addWindowListener;
+        if (prop === 'removeEventListener') return removeWindowListener;
+        if (prop === 'dispatchEvent') return dispatchWindowEvent;
+        if (prop === 'postMessage') return (msg) => deliverWindowMessage(msg, parentProxy, origin);
+        if (prop === 'prompt') return scopedPrompt;
+        if (prop === 'error' && state.overlay.error) return state.overlay.error;
+        if (prop in state.overlay) return state.overlay[prop];
+        try {
+          const v = realWin[prop];
+          if (typeof v === 'function') {
+            const bound = WINDOW_BOUND_METHODS.has(prop) ? v.bind(realWin) : v;
+            return bound;
+          }
+          return v;
+        } catch (_) { return undefined; }
+      },
+      set(_t, prop, value) {
+        if (prop === 'location') { try { locationProxy.assign(value); } catch (_) {} return true; }
+        if (prop === 'onload' || prop === 'onerror' || prop === 'onunhandledrejection') { state.overlay[prop] = value; return true; }
+        if (prop === 'name') { state.overlay.__windowName = String(value); return true; }
+        state.overlay[prop] = value;
+        return true;
+      },
+      has(_t, prop) {
+        if (prop === Symbol.unscopables) return false;
+        return true;
+      },
+      deleteProperty(_t, prop) { delete state.overlay[prop]; return true; },
+      ownKeys() { return Reflect.ownKeys(state.overlay); },
+      getOwnPropertyDescriptor(_t, prop) {
+        if (prop in state.overlay) return { configurable: true, enumerable: true, writable: true, value: state.overlay[prop] };
+        return undefined;
+      },
+    });
+    state.windowProxy = windowProxy;
+
+    const WINDOW_BOUND_METHODS = new Set([
+      'alert', 'confirm', 'prompt', 'open', 'getComputedStyle', 'matchMedia', 'scrollTo', 'scrollBy',
+      'focus', 'blur', 'atob', 'btoa', 'queueMicrotask', 'structuredClone', 'reportError', 'getSelection',
+      'requestIdleCallback', 'cancelIdleCallback', 'postMessage',
+    ]);
+
+    /* ----- timers ----- */
+    function trackedSetTimeout(fn, ms, ...args) {
+      const id = realWin.setTimeout(() => {
+        state.timers.delete(id);
+        if (state.destroyed) return;
+        try {
+          if (typeof fn === 'function') fn.apply(windowProxy, args);
+          else (0, eval)(String(fn));
+        } catch (err) { reportError(err); }
+      }, ms);
+      state.timers.add(id);
+      return id;
+    }
+    function trackedClearTimeout(id) { state.timers.delete(id); return realWin.clearTimeout(id); }
+    function trackedSetInterval(fn, ms, ...args) {
+      const id = realWin.setInterval(() => {
+        if (state.destroyed) return;
+        try {
+          if (typeof fn === 'function') fn.apply(windowProxy, args);
+          else (0, eval)(String(fn));
+        } catch (err) { reportError(err); }
+      }, ms);
+      state.intervals.add(id);
+      return id;
+    }
+    function trackedClearInterval(id) { state.intervals.delete(id); return realWin.clearInterval(id); }
+    function trackedRaf(fn) {
+      const id = realWin.requestAnimationFrame((ts) => {
+        state.rafs.delete(id);
+        if (state.destroyed) return;
+        try { fn.call(windowProxy, ts); } catch (err) { reportError(err); }
+      });
+      state.rafs.add(id);
+      return id;
+    }
+    function trackedCancelRaf(id) { state.rafs.delete(id); return realWin.cancelAnimationFrame(id); }
+
+    /* ----- event listeners ----- */
+    // Each widget gets a private window event target so custom events never
+    // leak between cards. Only real browser-global events are relayed in.
+    const GLOBAL_WINDOW_EVENTS = ['resize', 'orientationchange', 'online', 'offline', 'focus', 'blur', 'beforeunload', 'pagehide', 'pageshow', 'storage', 'popstate', 'hashchange'];
+    if (state.windowTarget) {
+      GLOBAL_WINDOW_EVENTS.forEach((type) => {
+        const relay = function () {
+          if (state.destroyed) return;
+          try { state.windowTarget.dispatchEvent(new Event(type)); } catch (_) {}
+        };
+        state.realListeners.push({ target: realWin, type, fn: relay, opts: undefined });
+        try { realWin.addEventListener(type, relay); } catch (_) {}
+      });
+    }
+
+    function addWindowListener(type, fn, opts) {
+      if (!fn) return;
+      if (type === 'message') {
+        state.windowMessageListeners.push({ fn, opts });
+        return;
+      }
+      const target = state.windowTarget || realWin;
+      const wrapped = function (event) {
+        if (state.destroyed) return;
+        try {
+          if (typeof fn === 'function') fn.call(windowProxy, event);
+          else if (fn && typeof fn.handleEvent === 'function') fn.handleEvent(event);
+        } catch (err) { reportError(err); }
+      };
+      wrapped._orig = fn;
+      state.realListeners.push({ target, type, fn: wrapped, opts });
+      try { target.addEventListener(type, wrapped, opts); } catch (_) {}
+    }
+    function removeWindowListener(type, fn, opts) {
+      if (type === 'message') {
+        state.windowMessageListeners = state.windowMessageListeners.filter((l) => l.fn !== fn);
+        return;
+      }
+      for (let i = state.realListeners.length - 1; i >= 0; i -= 1) {
+        const l = state.realListeners[i];
+        if (l.fn && l.fn._orig === fn && l.type === type) {
+          try { l.target.removeEventListener(type, l.fn, l.opts); } catch (_) {}
+          state.realListeners.splice(i, 1);
+        }
+      }
+    }
+
+    function dispatchWindowEvent(event) {
+      if (event && event.type === 'message') {
+        deliverWindowMessage(event.data, event.source || parentProxy, event.origin || origin, event);
+        return true;
+      }
+      const target = state.windowTarget || realWin;
+      try { return target.dispatchEvent(event); } catch (_) { return false; }
+    }
+
+    function deliverWindowMessage(data, source, msgOrigin, originalEvent) {
+      if (state.destroyed) return;
+      const evt = originalEvent || new MessageEvent('message', {
+        data,
+        origin: msgOrigin || origin,
+        source: source || parentProxy,
+        ports: [],
+      });
+      const list = state.windowMessageListeners.slice();
+      list.forEach(({ fn }) => {
+        realWin.setTimeout(() => {
+          if (state.destroyed) return;
+          try {
+            if (typeof fn === 'function') fn.call(windowProxy, evt);
+            else if (fn && typeof fn.handleEvent === 'function') fn.handleEvent(evt);
+          } catch (err) { reportError(err); }
+        }, 0);
+      });
+    }
+    state.deliverWindowMessage = deliverWindowMessage;
+
+    /* ----- fetch ----- */
+    const scopedFetch = (input, init) => {
+      try {
+        if (typeof input === 'string' || input instanceof URL) {
+          const resolved = new URL(String(input), state.baseUrl).href;
+          return realFetch(resolved, init);
+        }
+        if (input && typeof input === 'object' && typeof input.url === 'string') {
+          const resolved = new URL(input.url, state.baseUrl).href;
+          try {
+            const req = new Request(resolved, input);
+            return realFetch(req, init);
+          } catch (_) { return realFetch(resolved, init); }
+        }
+      } catch (_) {}
+      return realFetch(input, init);
+    };
+
+    /* ----- document proxy ----- */
+    function wrapDocListener(type, fn, opts) {
+      const wrapped = function (event) {
+        if (state.destroyed) return;
+        try {
+          if (typeof fn === 'function') fn.call(documentProxy, event);
+          else if (fn && typeof fn.handleEvent === 'function') fn.handleEvent(event);
+        } catch (err) { reportError(err); }
+      };
+      wrapped._orig = fn;
+      return wrapped;
+    }
+
+    function addDocListener(type, fn, opts) {
+      if (!fn) return;
+      if (type === 'DOMContentLoaded' || type === 'readystatechange') {
+        const arr = state.customDocListeners.get(type) || [];
+        arr.push({ fn, opts });
+        state.customDocListeners.set(type, arr);
+        return;
+      }
+      const target = (type === 'visibilitychange' || type === 'selectionchange' || type === 'fullscreenchange') ? realDoc : rootEl;
+      const wrapped = wrapDocListener(type, fn, opts);
+      const arr = state.docListeners.get(type) || [];
+      arr.push({ fn, wrapped, opts, target });
+      state.docListeners.set(type, arr);
+      try { target.addEventListener(type, wrapped, opts); } catch (_) {}
+    }
+    function removeDocListener(type, fn, opts) {
+      const arr = state.docListeners.get(type);
+      if (!arr) return;
+      for (let i = arr.length - 1; i >= 0; i -= 1) {
+        if (arr[i].fn === fn) {
+          try { arr[i].target.removeEventListener(type, arr[i].wrapped, arr[i].opts); } catch (_) {}
+          arr.splice(i, 1);
+        }
+      }
+    }
+    function dispatchSyntheticDoc(type) {
+      const list = (state.customDocListeners.get(type) || []).slice();
+      if (!list.length && type === 'DOMContentLoaded') return;
+      const evt = new Event(type);
+      list.forEach(({ fn }) => {
+        try {
+          if (typeof fn === 'function') fn.call(documentProxy, evt);
+          else if (fn && typeof fn.handleEvent === 'function') fn.handleEvent(evt);
+        } catch (err) { reportError(err); }
+      });
+    }
+    state.dispatchSyntheticDoc = dispatchSyntheticDoc;
+
+    const documentProxy = new Proxy({}, {
+      get(_t, prop) {
+        if (prop === Symbol.toStringTag) return 'HTMLDocument';
+        if (prop === 'documentElement') return rootEl;
+        if (prop === 'body') return bodyProxy;
+        if (prop === 'head') return headProxy;
+        if (prop === 'title') return state.title;
+        if (prop === 'readyState') return state.readyState;
+        if (prop === 'currentScript') return state.currentScript;
+        if (prop === 'defaultView') return windowProxy;
+        if (prop === 'location') return locationProxy;
+        if (prop === 'URL' || prop === 'documentURI' || prop === 'baseURI') return state.baseUrl;
+        if (prop === 'referrer') return '';
+        if (prop === 'activeElement') {
+          try {
+            if (realDoc.activeElement === frameEl) {
+              return state.shadow.activeElement || bodyEl;
+            }
+            return realDoc.activeElement;
+          } catch (_) { return bodyEl; }
+        }
+        if (prop === 'hidden') return realDoc.hidden;
+        if (prop === 'visibilityState') return realDoc.visibilityState;
+        if (prop === 'hasFocus') return () => realDoc.hasFocus() && (realDoc.activeElement === frameEl || frameEl.contains(realDoc.activeElement));
+        if (prop === 'addEventListener') return addDocListener;
+        if (prop === 'removeEventListener') return removeDocListener;
+        if (prop === 'dispatchEvent') return (evt) => dispatchSyntheticDoc(evt && evt.type);
+        if (prop === 'querySelector') return (sel) => {
+          try { return shadow.querySelector(rewriteSelector(String(sel))); } catch (_) { return null; }
+        };
+        if (prop === 'querySelectorAll') return (sel) => {
+          try { return shadow.querySelectorAll(rewriteSelector(String(sel))); } catch (_) { return []; }
+        };
+        if (prop === 'getElementById') return (id) => {
+          try { return shadow.getElementById(String(id)); } catch (_) { return null; }
+        };
+        if (prop === 'getElementsByTagName') return (tag) => {
+          const lower = String(tag || '').toLowerCase();
+          if (lower === 'head') return [headProxy];
+          if (lower === 'body') return [bodyProxy];
+          if (lower === 'html') return [rootEl];
+          try { return shadow.getElementsByTagName(tag); } catch (_) { return []; }
+        };
+        if (prop === 'getElementsByClassName') return (cls) => { try { return shadow.getElementsByClassName(cls); } catch (_) { return []; } };
+        if (prop === 'getElementsByName') return (name) => { try { return shadow.querySelectorAll('[name="' + String(name).replace(/"/g, '\\"') + '"]'); } catch (_) { return []; } };
+        if (prop === 'createElement') return (tag, options) => realDoc.createElement(tag, options);
+        if (prop === 'createElementNS') return (ns, tag, options) => realDoc.createElementNS(ns, tag, options);
+        if (prop === 'createTextNode') return (text) => realDoc.createTextNode(text);
+        if (prop === 'createComment') return (text) => realDoc.createComment(text);
+        if (prop === 'createDocumentFragment') return () => realDoc.createDocumentFragment();
+        if (prop === 'createEvent') return (type) => realDoc.createEvent(type);
+        if (prop === 'createRange') return () => realDoc.createRange();
+        if (prop === 'createTreeWalker') return (...args) => realDoc.createTreeWalker(...args);
+        if (prop === 'importNode') return (node, deep) => realDoc.importNode(node, deep);
+        if (prop === 'adoptNode') return (node) => realDoc.adoptNode(node);
+        if (prop === 'write' || prop === 'writeln') return () => {};
+        if (prop === 'close' || prop === 'open') return () => {};
+        try {
+          const v = realDoc[prop];
+          if (typeof v === 'function') return v.bind(realDoc);
+          return v;
+        } catch (_) { return undefined; }
+      },
+      set(_t, prop, value) {
+        if (prop === 'title') {
+          state.title = String(value);
+          try { state.frame.dispatchEvent(new CustomEvent('akra:native-title', { detail: { title: state.title, widgetId: state.widgetId } })); } catch (_) {}
+          return true;
+        }
+        if (prop === 'cookie') { try { realDoc.cookie = value; } catch (_) {} return true; }
+        try { realDoc[prop] = value; } catch (_) {}
+        return true;
+      },
+      has() { return true; },
+    });
+    state.documentProxy = documentProxy;
+
+    /* ----- head/body wrappers with dynamic script/link interception ----- */
+    function makeContainerProxy(el, kind) {
+      return new Proxy(el, {
+        get(target, prop) {
+          if (prop === 'appendChild') return (node) => appendToContainer(state, target, node, kind);
+          if (prop === 'append') return (...nodes) => { nodes.forEach((n) => appendToContainer(state, target, n, kind)); };
+          if (prop === 'prepend') return (...nodes) => { nodes.forEach((n) => appendToContainer(state, target, n, kind, true)); };
+          if (prop === 'insertBefore') return (node, ref) => appendToContainer(state, target, node, kind, false, ref);
+          if (prop === 'insertAdjacentHTML') return (pos, html) => {
+            const result = target.insertAdjacentHTML(pos, html);
+            stripInlineInTree(target, state);
+            return result;
+          };
+          const value = target[prop];
+          if (typeof value === 'function') return value.bind(target);
+          return value;
+        },
+        set(target, prop, value) {
+          try { target[prop] = value; } catch (_) {}
+          if (prop === 'innerHTML') stripInlineInTree(target, state);
+          return true;
+        },
+      });
+    }
+    const bodyProxy = makeContainerProxy(bodyEl, 'body');
+    const headProxy = makeContainerProxy(headEl, 'head');
+    state.bodyProxy = bodyProxy;
+    state.headProxy = headProxy;
+
+    /* ----- element creation for scoped script element src resolution ----- */
+    state.scopedWindow = windowProxy;
+    state.renderRoot = rootEl;
+    state.appendToContainer = appendToContainer;
+
+    function deliverBoardMessage(data) {
+      deliverWindowMessage(data, parentProxy, origin);
+    }
+    state.deliverBoardMessage = deliverBoardMessage;
+    state.deliverWindowMessage = deliverWindowMessage;
+
+    return windowProxy;
+  }
+
+  const WINDOW_BOUND_METHODS = new Set([
+    'alert', 'confirm', 'prompt', 'open', 'getComputedStyle', 'matchMedia', 'scrollTo', 'scrollBy',
+    'focus', 'blur', 'atob', 'btoa', 'queueMicrotask', 'structuredClone', 'reportError', 'getSelection',
+    'requestIdleCallback', 'cancelIdleCallback', 'postMessage',
+  ]);
+
+  /* ---------- board messaging ---------- */
+  function sendToBoard(state, message) {
+    if (state.destroyed) return;
+    let cloned = message;
+    try { cloned = structuredClone(message); } catch (_) {}
+    const detail = { data: cloned, source: state.windowProxy, widgetId: state.widgetId, state };
+    queueMicrotask(() => {
+      try { window.dispatchEvent(new CustomEvent('akra:native-widget-message', { detail })); } catch (_) {}
+    });
+  }
+
+  /* ---------- head/body dynamic loading ---------- */
+  function stripInlineAttrs(el, state) {
+    if (!el || el.nodeType !== 1) return;
+    const attrs = Array.from(el.attributes || []);
+    let handlers = state.inlineMap.get(el);
+    for (const attr of attrs) {
+      if (!INLINE_EVENT_RE.test(attr.name)) continue;
+      if (!handlers) { handlers = Object.create(null); state.inlineMap.set(el, handlers); }
+      handlers[attr.name.slice(2).toLowerCase()] = attr.value;
+      el.removeAttribute(attr.name);
+    }
+    if (handlers) bindInlineElement(el, state);
+  }
+
+  function stripInlineInTree(root, state) {
+    if (!root) return;
+    if (root.nodeType === 1) stripInlineAttrs(root, state);
+    if (!root.querySelectorAll) return;
+    root.querySelectorAll('*').forEach((el) => stripInlineAttrs(el, state));
+  }
+
+  function bindInlineElement(el, state) {
+    const handlers = state.inlineMap.get(el);
+    if (!handlers) return;
+    let bound = state.inlineBound.get(el);
+    if (!bound) { bound = Object.create(null); state.inlineBound.set(el, bound); }
+    Object.keys(handlers).forEach((type) => {
+      const code = handlers[type];
+      if (bound[type] === code) return;
+      bound[type] = code;
+      if (!el.__nfInline) el.__nfInline = Object.create(null);
+      const prev = el.__nfInline[type];
+      if (prev) el.removeEventListener(type, prev);
+      const handler = function (event) {
+        try {
+          // Compile against the widget's scope with this = element.
+          const fn = new Function('__scope', 'event', 'with(__scope){ return (function(event){\n' + code + '\n}).call(this, event); }');
+          fn.call(el, state.scopeProxy, event);
+        } catch (err) {
+          state.reportError && state.reportError(err);
+        }
+      };
+      el.__nfInline[type] = handler;
+      el.addEventListener(type, handler);
+    });
+  }
+
+  function bindAllInline(root, state) {
+    if (!root) return;
+    if (root.nodeType === 1) bindInlineElement(root, state);
+    if (root.querySelectorAll) root.querySelectorAll('*').forEach((el) => bindInlineElement(el, state));
+  }
+
+  function rewriteSrcSet(el, baseUrl) {
+    try {
+      if (el.tagName === 'IMG' && el.getAttribute('src')) {
+        const src = el.getAttribute('src');
+        if (src && !/^(data:|https?:|blob:|\/\/|\/|#)/i.test(src)) el.setAttribute('src', new URL(src, baseUrl).href);
+      }
+    } catch (_) {}
+  }
+
+  function prepareTree(root, state) {
+    if (!root || !root.querySelectorAll) return;
+    root.querySelectorAll('*').forEach((el) => {
+      stripInlineAttrs(el, state);
+      rewriteSrcSet(el, state.baseUrl);
+    });
+  }
+
+  function loadDynamicScript(scriptEl, state) {
+    const srcAttr = scriptEl.getAttribute('src');
+    const src = srcAttr ? new URL(srcAttr, state.baseUrl).href : '';
+    const type = String(scriptEl.getAttribute('type') || '').trim().toLowerCase();
+    const isModule = type === 'module';
+    const finish = (ok, err) => {
+      if (state.destroyed) return;
+      if (ok) {
+        try { scriptEl.dispatchEvent(new Event('load')); } catch (_) {}
+      } else {
+        try { scriptEl.dispatchEvent(new Event('error')); } catch (_) {}
+        state.reportError && state.reportError(err || new Error('Failed to load script ' + src));
+      }
+    };
+    const runCode = async (code, url) => {
+      state.currentScript = makeCurrentScriptStub(url);
+      try {
+        if (isModule) await runModuleCode(code, url, state);
+        else runClassicCode(code, url, state);
+      } finally { state.currentScript = null; }
+    };
+    if (src) {
+      fetchText(src, false).then((code) => {
+        // Fetch succeeded: any failure below is an execution error in the script.
+        Promise.resolve().then(() => runCode(code, src)).then(() => finish(true)).catch((err) => {
+          finish(false, err);
+        });
+      }, (fetchErr) => {
+        // Cross-origin script without CORS headers (e.g. Whop checkout loader):
+        // let the browser load it for real, then report load/error to the widget.
+        let crossOrigin = false;
+        try { crossOrigin = new URL(src, window.location.href).origin !== window.location.origin; } catch (_) {}
+        if (crossOrigin) {
+          try {
+            state.dynamicNodes.push(scriptEl);
+            scriptEl.addEventListener('error', () => {
+              state.reportError && state.reportError(new Error('Failed to load script ' + src));
+            });
+            document.head.appendChild(scriptEl);
+          } catch (injectErr) { finish(false, injectErr); }
+          return;
+        }
+        finish(false, fetchErr);
+      });
+    } else {
+      const code = scriptEl.textContent || '';
+      Promise.resolve().then(() => runCode(code, state.baseUrl)).then(() => finish(true)).catch((err) => finish(false, err));
+    }
+    return scriptEl;
+  }
+
+  function loadDynamicLink(linkEl, state) {
+    const hrefAttr = linkEl.getAttribute('href') || '';
+    const href = new URL(hrefAttr, state.baseUrl).href;
+    fetchText(href, false).then((css) => {
+      if (state.destroyed) return;
+      const style = document.createElement('style');
+      style.setAttribute('data-nf-href', href);
+      style.textContent = rewriteCss(css, href, state.baseUrl);
+      state.shadow.appendChild(style);
+      try { linkEl.dispatchEvent(new Event('load')); } catch (_) {}
+    }).catch((err) => {
+      try { linkEl.dispatchEvent(new Event('error')); } catch (_) {}
+      state.reportError && state.reportError(err);
+    });
+    return linkEl;
+  }
+
+  function appendToContainer(state, target, node, kind, prepend, ref) {
+    if (!node) return node;
+    if (node.nodeType === 11) {
+      const kids = Array.from(node.childNodes);
+      kids.forEach((k) => appendToContainer(state, target, k, kind, prepend, ref));
+      return node;
+    }
+    if (node.nodeType === 1) {
+      const tag = node.tagName;
+      if (tag === 'SCRIPT') {
+        stripInlineAttrs(node, state);
+        state.dynamicNodes.push(node);
+        loadDynamicScript(node, state);
+        return node;
+      }
+      if (tag === 'LINK') {
+        const rel = String(node.getAttribute('rel') || '').toLowerCase();
+        if (rel.split(/\s+/).includes('stylesheet')) {
+          state.dynamicNodes.push(node);
+          loadDynamicLink(node, state);
+          return node;
+        }
+        state.dynamicNodes.push(node);
+        return node;
+      }
+      if (tag === 'STYLE') {
+        rewriteStyleElement(node, state);
+        state.shadow.appendChild(node);
+        return node;
+      }
+      prepareTree(node, state);
+    }
+    try {
+      if (prepend) target.prepend(node);
+      else if (ref) target.insertBefore(node, ref);
+      else target.appendChild(node);
+    } catch (err) { state.reportError && state.reportError(err); }
+    return node;
+  }
+
+  function rewriteStyleElement(styleEl, state) {
+    const css = styleEl.textContent || '';
+    styleEl.textContent = rewriteCss(css, null, state.baseUrl);
+  }
+
+  /* ---------- script execution ---------- */
+  function makeCurrentScriptStub(url, type) {
+    const attrs = { src: url };
+    if (type) attrs.type = type;
+    return {
+      src: url,
+      tagName: 'SCRIPT',
+      nodeName: 'SCRIPT',
+      dataset: {},
+      getAttribute(name) { return Object.prototype.hasOwnProperty.call(attrs, name) ? attrs[name] : null; },
+      hasAttribute(name) { return Object.prototype.hasOwnProperty.call(attrs, name); },
+      getAttributeNames() { return Object.keys(attrs); },
+    };
+  }
+
+  function makeImportFunction(state, importerUrl) {
+    const importFn = async (spec) => {
+      let specStr = String(spec);
+      // First-party widgets live one folder deeper than the SDK file they import.
+      let url;
+      if (specStr === 'three') {
+        url = new URL('/renderer/vendor/three.module.min.js', window.location.origin).href;
+      } else if (state.importMap && Object.prototype.hasOwnProperty.call(state.importMap, specStr)) {
+        url = new URL(state.importMap[specStr], state.baseUrl).href;
+      } else {
+        // Relative specifiers resolve against the importing module, not the HTML page.
+        const base = /^\.{1,2}\//.test(specStr) && importerUrl ? importerUrl : state.baseUrl;
+        url = new URL(specStr, base).href;
+        if (/\/sdk\/index\.js(?:[?#].*)?$/.test(url) && !/\/renderer\/widgets\/sdk\//.test(url)) {
+          url = new URL('/renderer/widgets/sdk/index.js', window.location.origin).href;
+        }
+      }
+      if (state.moduleCache.has(url)) return state.moduleCache.get(url);
+      const code = await fetchText(url, true);
+      return runModuleCode(code, url, state);
+    };
+    return importFn;
+  }
+
+  async function runModuleCode(code, url, state) {
+    if (state.moduleCache.has(url)) return state.moduleCache.get(url);
+    const exportsObj = {};
+    state.moduleCache.set(url, exportsObj);
+    const transformed = transformModule(code, url);
+    const factory = new Function('__scope', '__nf_import__', '__exports',
+      'with(__scope){ return (async function(){\n' + transformed + '\nreturn __exports;\n}).call(__scope.window); }');
+    await factory(state.scopeProxy, makeImportFunction(state, url), exportsObj);
+    return exportsObj;
+  }
+
+  function runClassicCode(code, url, state, extraSetup) {
+    const names = findTopLevelNames(code);
+    const exportsCode = names.length
+      ? '\n;' + names.map((n) => 'try{__scope[' + JSON.stringify(n) + ']=' + n + '}catch(__e){}').join('') + '\n'
+      : '';
+    state.currentScript = makeCurrentScriptStub(url);
+    // UMD bundles (e.g. xterm) check `define.amd` and register with an
+    // already-loaded AMD loader (Monaco) instead of exposing their globals.
+    // Temporarily hide the AMD flag while a classic script evaluates so UMD
+    // libraries attach to the widget window as the widget expects.
+    let amdHost = null;
+    let hiddenAmd = null;
+    const isMonacoScript = /monaco-editor/i.test(url || '');
+    try {
+      const d = state.overlay && state.overlay.define;
+      if (!isMonacoScript && d && typeof d === 'function' && d.amd) { amdHost = d; hiddenAmd = d.amd; d.amd = undefined; }
+    } catch (_) {}
+    try {
+      const factory = new Function('__scope',
+        'with(__scope){ return (function(){\n' + code + exportsCode + '\n}).call(__scope.window); }');
+      const result = factory(state.scopeProxy);
+      if (result && typeof result.then === 'function') {
+        result.catch((err) => { state.reportError && state.reportError(err); });
+      }
+      return result;
+    } finally {
+      state.currentScript = null;
+      if (amdHost && hiddenAmd) { try { amdHost.amd = hiddenAmd; } catch (_) {} }
+    }
+  }
+
+  function makeScopeProxy(state, windowProxy) {
+    return new Proxy({}, {
+      get(_t, prop) {
+        if (prop === Symbol.unscopables) return undefined;
+        if (prop === 'window' || prop === 'self' || prop === 'globalThis') return windowProxy;
+        return windowProxy[prop];
+      },
+      set(_t, prop, value) { windowProxy[prop] = value; return true; },
+      has(_t, prop) {
+        // Internal wrapper names must resolve to the real function scope, not
+        // to properties on the virtual window.
+        return !(prop === '__scope' || prop === '__nf_import__' || prop === '__exports' || prop === '__e');
+      },
+      deleteProperty(_t, prop) { delete state.overlay[prop]; return true; },
+    });
+  }
+
+  /* ---------- mount ---------- */
+  async function mount(frameEl, opts) {
+    unmount(frameEl);
+    const state = createState(frameEl, opts || {});
+    HOSTS.set(frameEl, state);
+
+    let shadow = frameEl.shadowRoot;
+    if (!shadow) shadow = frameEl.attachShadow({ mode: 'open' });
+    shadow.innerHTML = '';
+    state.shadow = shadow;
+
+    const baseStyle = document.createElement('style');
+    baseStyle.setAttribute('data-nf-base', '1');
+    baseStyle.textContent = [
+      ':host{all:initial;display:block;position:relative;width:100%;height:100%;overflow:hidden;contain:layout paint;}',
+      '.w-root{position:relative;width:100%;height:100%;overflow:hidden;contain:layout paint;}',
+      '.w-body{width:100%;min-height:100%;margin:0;}',
+      '.w-head{display:none;}',
+    ].join('\n');
+    shadow.appendChild(baseStyle);
+
+    const rootEl = document.createElement('div');
+    rootEl.className = 'w-root';
+    const bodyEl = document.createElement('div');
+    bodyEl.className = 'w-body';
+    const headEl = document.createElement('div');
+    headEl.className = 'w-head';
+    rootEl.appendChild(headEl);
+    rootEl.appendChild(bodyEl);
+    shadow.appendChild(rootEl);
+    state.rootEl = rootEl;
+    state.bodyEl = bodyEl;
+    state.headEl = headEl;
+
+    const windowProxy = makeProxies(state);
+    state.scopeProxy = makeScopeProxy(state, windowProxy);
+
+    // The board reuses frame.contentWindow === source to identify messages.
+    try {
+      Object.defineProperty(frameEl, 'contentWindow', {
+        configurable: true,
+        get() { return state.windowProxy; },
+      });
+    } catch (_) {}
+    try {
+      frameEl.contentWindow = windowProxy;
+    } catch (_) {}
+
+    let htmlText = '';
+    try {
+      htmlText = await fetchText(state.baseUrl, false);
+    } catch (err) {
+      if (!state.destroyed) {
+        state.reportError(err);
+        throw err;
+      }
+      return;
+    }
+    if (state.destroyed) return;
+
+    const parsed = new DOMParser().parseFromString(htmlText, 'text/html');
+    if (parsed.title) state.title = parsed.title;
+    // Apply html/body attributes from the widget document.
+    const htmlEl = parsed.documentElement;
+    const bodySource = parsed.body;
+    if (htmlEl) {
+      Array.from(htmlEl.attributes || []).forEach((a) => {
+        if (a.name === 'class') {
+          a.value.split(/\s+/).filter(Boolean).forEach((c) => rootEl.classList.add(c));
+        } else if (a.name === 'style') {
+          rootEl.style.cssText += a.value;
+        } else if (a.name.startsWith('data-')) {
+          rootEl.setAttribute(a.name, a.value);
+        }
+      });
+    }
+    if (bodySource) {
+      Array.from(bodySource.attributes || []).forEach((a) => {
+        if (a.name === 'class') {
+          a.value.split(/\s+/).filter(Boolean).forEach((c) => bodyEl.classList.add(c));
+        } else if (a.name === 'style') {
+          bodyEl.style.cssText += a.value;
+        } else if (a.name.startsWith('data-')) {
+          bodyEl.setAttribute(a.name, a.value);
+        }
+      });
+    }
+
+    // Import map (kept for compatibility; three is resolved to the vendored copy).
+    parsed.querySelectorAll('script[type="importmap"]').forEach((im) => {
+      try {
+        const json = JSON.parse(im.textContent || '{}');
+        if (json && json.imports) Object.assign(state.importMap, json.imports);
+      } catch (_) {}
+    });
+
+    // Initial stylesheets in document order.
+    const styleNodes = Array.from(parsed.querySelectorAll('style, link[rel~="stylesheet"]'));
+    for (const node of styleNodes) {
+      if (state.destroyed) return;
+      if (node.tagName === 'STYLE') {
+        const style = document.createElement('style');
+        if (node.getAttribute('media')) style.setAttribute('media', node.getAttribute('media'));
+        style.textContent = rewriteCss(node.textContent || '', null, state.baseUrl);
+        shadow.appendChild(style);
+      } else if (node.tagName === 'LINK') {
+        const hrefAttr = node.getAttribute('href') || '';
+        if (!hrefAttr) continue;
+        const href = new URL(hrefAttr, state.baseUrl).href;
+        try {
+          const css = await fetchText(href, false);
+          if (state.destroyed) return;
+          const style = document.createElement('style');
+          style.setAttribute('data-nf-href', href);
+          style.textContent = rewriteCss(css, href, state.baseUrl);
+          shadow.appendChild(style);
+        } catch (err) {
+          state.reportError(err);
+        }
+      }
+    }
+
+    // Mount body content without script tags.
+    const fragment = document.createDocumentFragment();
+    Array.from(bodySource.childNodes).forEach((child) => {
+      if (child.nodeType === 1 && (child.tagName === 'SCRIPT')) return;
+      fragment.appendChild(document.importNode(child, true));
+    });
+    rootEl.classList.add('nf-root');
+    bodyEl.appendChild(fragment);
+    // Remove any script elements nested inside body content just in case.
+    bodyEl.querySelectorAll('script').forEach((s) => s.remove());
+    prepareTree(bodyEl, state);
+    prepareTree(rootEl, state);
+
+    // Execute initial scripts in document order.
+    const scripts = Array.from(parsed.querySelectorAll('script'));
+    for (const script of scripts) {
+      if (state.destroyed) return;
+      const type = String(script.getAttribute('type') || '').trim().toLowerCase();
+      if (type === 'importmap') continue;
+      if (type && !['text/javascript', 'application/javascript', 'module', 'text/ecmascript', 'application/ecmascript'].includes(type)) continue;
+      const srcAttr = script.getAttribute('src');
+      const src = srcAttr ? new URL(srcAttr, state.baseUrl).href : state.baseUrl;
+      try {
+        let code = script.textContent || '';
+        if (srcAttr) code = await fetchText(src, true);
+        if (state.destroyed) return;
+        state.currentScript = makeCurrentScriptStub(src, type);
+        try {
+          if (type === 'module') {
+            await runModuleCode(code, src, state);
+          } else {
+            runClassicCode(code, src, state);
+          }
+        } finally {
+          state.currentScript = null;
+        }
+      } catch (err) {
+        state.reportError(err);
+      }
+    }
+    if (state.destroyed) return;
+
+    // Bind inline handlers now that top-level functions exist.
+    bindAllInline(rootEl, state);
+
+    // Observe dynamically inserted inline handlers.
+    try {
+      state.observer = new MutationObserver((mutations) => {
+        for (const m of mutations) {
+          if (m.type === 'attributes' && m.attributeName && INLINE_EVENT_RE.test(m.attributeName)) {
+            stripInlineAttrs(m.target, state);
+          } else if (m.type === 'childList') {
+            m.addedNodes.forEach((node) => {
+              if (node.nodeType === 1) {
+                stripInlineAttrs(node, state);
+                if (node.querySelectorAll) node.querySelectorAll('*').forEach((el) => stripInlineAttrs(el, state));
+              }
+            });
+          }
+        }
+      });
+      state.observer.observe(rootEl, { childList: true, subtree: true, attributes: true, attributeFilter: ['onclick', 'onerror', 'onload', 'oninput', 'onchange', 'onsubmit', 'onkeydown', 'onkeyup', 'onmousedown', 'onmouseup', 'onmouseover', 'onmouseout', 'onfocus', 'onblur', 'onpointerdown', 'onpointerup', 'onpointermove', 'onwheel', 'onscroll', 'ondragstart', 'ondragover', 'ondrop', 'ondragleave', 'ondragend'] });
+    } catch (_) {}
+
+    // Complete the document lifecycle.
+    state.readyState = 'interactive';
+    state.dispatchSyntheticDoc('readystatechange');
+    state.readyState = 'complete';
+    state.dispatchSyntheticDoc('DOMContentLoaded');
+    state.dispatchSyntheticDoc('readystatechange');
+    state.dispatchSyntheticDoc('load');
+    // Window onload handlers, if any.
+    if (typeof state.overlay.onload === 'function') {
+      try { state.overlay.onload.call(windowProxy, new Event('load')); } catch (err) { state.reportError(err); }
+    }
+    // Let the board's account sync reach this widget.
+    try { window.__argonAuth && typeof window.__argonAuth.syncWidgets === 'function' && window.__argonAuth.syncWidgets(true); } catch (_) {}
+    if (opts && typeof opts.onReady === 'function') {
+      try { opts.onReady(frameEl, state); } catch (_) {}
+    }
+    try { frameEl.dispatchEvent(new CustomEvent('akra:native-ready', { detail: { widgetId: state.widgetId } })); } catch (_) {}
+    return state;
+  }
+
+  function unmount(frameEl) {
+    const state = HOSTS.get(frameEl);
+    if (!state) return;
+    cleanupState(state);
+    HOSTS.delete(frameEl);
+    try { delete frameEl.contentWindow; } catch (_) { try { frameEl.contentWindow = undefined; } catch (__) {} }
+    try { if (frameEl.shadowRoot) frameEl.shadowRoot.innerHTML = ''; } catch (_) {}
+  }
+
+  function get(frameEl) { return HOSTS.get(frameEl) || null; }
+
+  // Mark inline attributes before the browser compiles them when possible.
+  window.NF = window.NF || {};
+  window.NF.NativeWidgetHost = { mount, unmount, get, stateOf };
+})();

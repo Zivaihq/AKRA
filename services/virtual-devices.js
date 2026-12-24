@@ -12,6 +12,7 @@ const fs = require('fs');
 const fsp = require('fs/promises');
 const { execFile, spawn } = require('child_process');
 const http = require('http');
+const net = require('net');
 
 const HOME = os.homedir();
 const TMP = path.join(app.getPath('temp'), 'argon-services');
@@ -1387,6 +1388,31 @@ async function ensureWalletDbConfig(dir) {
   }
 }
 
+/* The wallet backend needs the local Postgres server. Start the Homebrew
+   service when it is down, so the wallet still opens after a restart. */
+async function ensureWalletDbServer() {
+  const listening = () => new Promise((resolve) => {
+    const socket = net.connect(5432, '127.0.0.1');
+    const done = (value) => { socket.destroy(); resolve(value); };
+    socket.setTimeout(1500);
+    socket.once('connect', () => done(true));
+    socket.once('timeout', () => done(false));
+    socket.once('error', () => done(false));
+  });
+  if (await listening()) return;
+  const brew = ['/opt/homebrew/bin/brew', '/usr/local/bin/brew'].find((file) => fs.existsSync(file));
+  if (!brew) return;
+  const listed = await run(brew, ['services', 'list'], { timeout: 10000 });
+  if (!listed.ok) return;
+  const service = ['postgresql@17', 'postgresql@16', 'postgresql@15', 'postgresql'].find((name) => listed.stdout.includes(name));
+  if (!service) return;
+  await run(brew, ['services', 'start', service], { timeout: 30000 });
+  for (let i = 0; i < 15; i++) {
+    if (await listening()) return;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+}
+
 async function walletStartBackend() {
   if (await probeWallet(walletBackendUrl())) return true;
   const java = await walletJava();
@@ -1397,6 +1423,7 @@ async function walletStartBackend() {
   const now = Date.now();
   if (services.wallet.lastStartAt && now - services.wallet.lastStartAt < 15000) return true;
   services.wallet.lastStartAt = now;
+  await ensureWalletDbServer();
   await ensureWalletDbConfig(walletDir());
   const logPath = path.join(app.getPath('userData'), 'wallet-backend.log');
   let log = null;

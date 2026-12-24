@@ -180,6 +180,21 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // OpenWhispr embedded panel bridge (invoke-based; returns result directly).
   owIpcRequest: (payload) => invoke('ow-ipc:call', payload),
 
+  // Native modal prompt for widgets running inside the board renderer
+  // (Electron's window.prompt() throws "prompt() is not supported").
+  dialog: {
+    promptSync: (message, defaultValue) => {
+      try {
+        return ipcRenderer.sendSync('dialog:prompt-sync', {
+          message: message == null ? '' : String(message),
+          defaultValue: defaultValue == null ? '' : String(defaultValue),
+        });
+      } catch (_) {
+        return null;
+      }
+    },
+  },
+
   // Legacy compatibility - direct invoke for platform info (handled in shim)
   invoke: (channel, ...args) => invoke(channel, ...args),
 
@@ -211,4 +226,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 contextBridge.exposeInMainWorld('safeStorage', {
   encryptString: (str) => ipcRenderer.invoke('safe-storage:encrypt', str),
   decryptString: (encrypted) => ipcRenderer.invoke('safe-storage:decrypt', encrypted),
+});
+
+// Used only by the native prompt modal window created in main.js.
+contextBridge.exposeInMainWorld('promptDialog', {
+  submit: (payload) => ipcRenderer.send('dialog:prompt-result', payload),
 });

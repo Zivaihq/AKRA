@@ -7,6 +7,29 @@ const REGISTRY_KEY = 'wb:v1:widget-registry';
 const INSTALLED_KEY = 'wb:v1:installed-widgets';
 const REGISTRY_URL = 'https://raw.githubusercontent.com/Zivaihq/AKRA/main/registry/index.json';
 const LOCAL_REGISTRY_URL = '/registry/index.json';
+const OWNER_EMAIL = 'aamas1577@gmail.com';
+const OWNER_ONLY_WIDGETS = new Set(['access-control']);
+
+function currentAccount() {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('argon:account:v1') : '';
+    const account = raw ? JSON.parse(raw) : null;
+    return account && typeof account === 'object' ? account : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+// Access & Billing belongs to the owner account only. Every other account
+// never sees it, installs it or opens it.
+export function isWidgetAllowedForCurrentUser(id) {
+  if (!OWNER_ONLY_WIDGETS.has(String(id || '').toLowerCase())) return true;
+  const account = currentAccount();
+  if (!account) return false;
+  const emails = [account.email, account.identifier, account.key]
+    .map((value) => String(value || '').trim().toLowerCase());
+  return account.role === 'owner' && emails.includes(OWNER_EMAIL);
+}
 
 let widgetRegistry = {}; // All known widgets from registry
 let installedWidgets = {}; // User-installed widgets
@@ -378,11 +401,17 @@ export function getAllWidgets() {
     all[id] = widget;
   }
   
+  // Owner-only cards stay hidden for every other account.
+  for (const id of Object.keys(all)) {
+    if (!isWidgetAllowedForCurrentUser(id)) delete all[id];
+  }
+  
   return all;
 }
 
 // Get widget by ID
 export function getWidget(id) {
+  if (!isWidgetAllowedForCurrentUser(id)) return null;
   return installedWidgets[id] || widgetRegistry.widgets[id];
 }
 
@@ -393,6 +422,9 @@ export function isWidgetInstalled(id) {
 
 // Install widget
 export async function installWidget(widget) {
+  if (!widget || !isWidgetAllowedForCurrentUser(widget.id)) {
+    throw new Error('This widget is only available to the owner account.');
+  }
   // Validate manifest
   const validation = validateManifest(widget);
   if (!validation.valid) {
@@ -454,6 +486,9 @@ export async function uninstallWidget(id) {
 
 // Update widget
 export async function updateWidget(id, newWidget) {
+  if (!isWidgetAllowedForCurrentUser(id)) {
+    return { success: false, error: 'This widget is only available to the owner account.' };
+  }
   if (!installedWidgets[id] && !widgetRegistry.widgets[id]) {
     return { success: false, error: 'Widget not found' };
   }
@@ -650,6 +685,7 @@ if (typeof window !== 'undefined') {
     init: initWidgetRegistry,
     getAllWidgets,
     getWidget,
+    isWidgetAllowedForCurrentUser,
     isWidgetInstalled,
     installWidget,
     uninstallWidget,

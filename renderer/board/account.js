@@ -98,14 +98,29 @@
     if (wallet.firstName.length < 3) wallet.firstName = 'AKRA';
     if (wallet.lastName.length < 3) wallet.lastName = 'AKRA';
     account.wallet = wallet;
+    // Keep the generated password: without this every sync made a new one.
+    try { localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account)); } catch (_) {}
     return wallet;
   }
 
   /* ---------- widget hand-off ---------- */
-  function syncWidgets() {
+  let lastSyncKey = '';
+
+  function syncWidgets(force) {
     const account = current();
-    if (!account) return;
+    if (!account) {
+      lastSyncKey = '';
+      return;
+    }
     const wallet = walletFor(account);
+    // Post only when the account data changed, or when a frame just loaded
+    // and missed the earlier message. This stops the 2.5 s rebuild loop.
+    const key = JSON.stringify([
+      account.id, account.name, account.role, account.status,
+      wallet.username, wallet.password, wallet.email, wallet.firstName, wallet.lastName,
+    ]);
+    if (!force && key === lastSyncKey) return;
+    lastSyncKey = key;
     const walletPayload = {
       type: 'argon-auth',
       username: wallet.username,
@@ -116,6 +131,7 @@
       name: account.name,
     };
     document.querySelectorAll('iframe').forEach((frame) => {
+      if (frame.id === 'celesteFrame') return;
       let origin = '';
       try {
         const parsed = new URL(frame.src);
@@ -129,14 +145,17 @@
     if (celeste && celeste.contentWindow) {
       try { celeste.contentWindow.postMessage({ type: 'argon-account', account }, '*'); } catch (_) {}
     }
+    document.querySelectorAll('[data-w-frame].native-w-frame').forEach((frame) => {
+      try { if (frame.contentWindow) frame.contentWindow.postMessage({ type: 'argon-account', account }, '*'); } catch (_) {}
+    });
   }
 
-  setInterval(syncWidgets, 2500);
+  setInterval(() => syncWidgets(false), 10000);
   document.addEventListener('load', (event) => {
-    if (event.target && event.target.tagName === 'IFRAME') syncWidgets();
+    if (event.target && event.target.tagName === 'IFRAME') syncWidgets(true);
   }, true);
   window.addEventListener('message', (event) => {
-    if (event.data && event.data.type === 'argon-auth-ok') syncWidgets();
+    if (event.data && event.data.type === 'argon-auth-ok') syncWidgets(false);
   });
 
   /* ---------- covers on every other widget ---------- */
@@ -215,6 +234,7 @@
 
   function signOut() {
     localStorage.removeItem(ACCOUNT_KEY);
+    lastSyncKey = '';
     // Sign the wallet out too, and let Celeste drop its greeting. Both live in
     // iframes on other origins, so a message is the only way to reach them.
     document.querySelectorAll('iframe').forEach((frame) => {
@@ -229,6 +249,9 @@
     if (celeste && celeste.contentWindow) {
       try { celeste.contentWindow.postMessage({ type: 'argon-account', account: null }, '*'); } catch (_) {}
     }
+    document.querySelectorAll('[data-w-frame].native-w-frame').forEach((frame) => {
+      try { if (frame.contentWindow) frame.contentWindow.postMessage({ type: 'argon-account', account: null }, '*'); } catch (_) {}
+    });
     window.dispatchEvent(new CustomEvent('argon:account', { detail: null }));
     applyCovers();
   }

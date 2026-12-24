@@ -1,39 +1,13 @@
 // renderer/modules/notch-tasks.js
-// Collects the work that is running on the board (widgets and agent actions)
-// and sends it to the notch panel in the main process.
+// Collects the running work the notch shows: pending agent actions and tasks
+// widgets report as working. Bot tasks (ARGON / OpenMausBot) come straight
+// from the local bot API in the main process. Idle widgets are never tasks.
 
 const SEND_MS = 1200;
 
 let sendTimer = 0;
 let lastJson = '';
 const explicit = new Map();
-
-function widgetState(el) {
-  if (!el) return 'paused';
-  if (el.querySelector('[data-w-error].on')) return 'error';
-  // The loader keeps its "on" class and adds "off" when the frame is ready.
-  const loading = el.querySelector('[data-w-loading]');
-  if (loading && !loading.classList.contains('off')) return 'starting';
-  const frame = el.querySelector('[data-w-frame]');
-  if (frame && frame.getAttribute('src') === 'about:blank') return 'starting';
-  return 'running';
-}
-
-const STATE_TEXT = {
-  running: 'Working',
-  starting: 'Starting',
-  error: 'Needs a reload',
-  paused: 'Paused',
-};
-
-function kindLabel(widget) {
-  if (!widget) return 'Widget';
-  if (widget.kind === 'widget') return 'Widget';
-  if (widget.kind === 'url') return 'Website';
-  if (widget.kind === 'html') return 'HTML';
-  if (widget.kind === 'page') return 'AKRA page';
-  return widget.kind || 'Widget';
-}
 
 export function initNotchTasks(options = {}) {
   if (!window.electronAPI || typeof window.electronAPI.invoke !== 'function') return;
@@ -44,22 +18,6 @@ export function initNotchTasks(options = {}) {
 
   function collect() {
     const tasks = [];
-    const widgets = getWidgets() || {};
-
-    for (const [id, widget] of Object.entries(widgets)) {
-      if (!widget) continue;
-      const el = document.getElementById(id);
-      if (!el) continue;
-      const state = widgetState(el);
-      tasks.push({
-        id: 'widget:' + id,
-        widgetId: widget.widgetId || '',
-        title: widget.name || kindLabel(widget),
-        detail: kindLabel(widget) + ' · ' + (STATE_TEXT[state] || state),
-        state,
-        startedAt: 0,
-      });
-    }
 
     // Agent actions that are still pending, newest first — every active one,
     // not just the most recent few.

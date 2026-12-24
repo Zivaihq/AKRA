@@ -4037,6 +4037,22 @@
       '<div class="rz" data-rz></div>';
   }
 
+  function ownerWidgetAllowed(widgetId) {
+    if (String(widgetId || '').toLowerCase() !== 'access-control') return true;
+    const registry = window.widgetRegistryModule;
+    if (registry && typeof registry.isWidgetAllowedForCurrentUser === 'function') {
+      return registry.isWidgetAllowedForCurrentUser(widgetId);
+    }
+    try {
+      const saved = JSON.parse(localStorage.getItem('argon:account:v1') || 'null');
+      if (!saved || saved.role !== 'owner') return false;
+      return [saved.email, saved.identifier, saved.key]
+        .some((value) => String(value || '').trim().toLowerCase() === 'aamas1577@gmail.com');
+    } catch (_) {
+      return false;
+    }
+  }
+
   function buildWidgetElement(id) {
     const widget = widgets[id];
     if (!widget) return null;
@@ -4056,6 +4072,7 @@
       if (nativeBody) nativeBody.insertAdjacentHTML('afterbegin', lodCardMarkup(widget));
       return el;
     }
+    const nativeHost = widget.kind === 'widget' && !!(window.NF && window.NF.NativeWidgetHost);
     const sandbox = (widget.kind === 'url' || widget.kind === 'widget')
       ? 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-pointer-lock allow-presentation allow-storage-access-by-user-activation'
       : 'allow-scripts allow-forms allow-popups allow-modals allow-downloads';
@@ -4087,7 +4104,9 @@
           '<div class="error-message" data-error-message></div>' +
           '<button type="button" class="app-retry" data-w-retry>Retry</button>' +
         '</div>' +
-        '<iframe data-w-frame sandbox="' + sandbox + '" allow="' + allowFeatures + '" allowfullscreen title="' + escapeHtml(widget.name || 'Widget') + '"></iframe>' +
+        (nativeHost
+          ? '<div data-w-frame class="native-w-frame" role="group" aria-label="' + escapeHtml(widget.name || 'Widget') + '"></div>'
+          : '<iframe data-w-frame sandbox="' + sandbox + '" allow="' + allowFeatures + '" allowfullscreen title="' + escapeHtml(widget.name || 'Widget') + '"></iframe>') +
       '</div>' +
       '<div class="app-grab" aria-hidden="true">' +
         '<i class="gt" data-drag></i><i class="gb" data-drag></i><i class="gl" data-drag></i><i class="gr" data-drag></i>' +
@@ -4110,7 +4129,7 @@
     return el;
   }
 
-  function mountWidgetFrame(id) {
+  function mountWidgetFrame(id, force) {
     const widget = widgets[id];
     const el = document.getElementById(id);
     if (!widget || !el) return;
@@ -4120,6 +4139,22 @@
       return;
     }
     const frame = el.querySelector('[data-w-frame]');
+    const ownerOnlyCard = widget.kind === 'widget' && String(widget.widgetId || '').toLowerCase() === 'access-control';
+    if (ownerOnlyCard && !ownerWidgetAllowed(widget.widgetId)) {
+      // Another account must not see this card at all, not even an owner-only note.
+      if (window.NF && window.NF.NativeWidgetHost) window.NF.NativeWidgetHost.unmount(frame);
+      if (frame.tagName === 'IFRAME') {
+        frame.removeAttribute('srcdoc');
+        if (frame.getAttribute('src') !== 'about:blank') frame.src = 'about:blank';
+      }
+      el.style.display = 'none';
+      el.setAttribute('data-owner-hidden', '1');
+      return;
+    }
+    if (ownerOnlyCard && el.getAttribute('data-owner-hidden') === '1') {
+      el.style.display = '';
+      el.removeAttribute('data-owner-hidden');
+    }
     const loading = el.querySelector('[data-w-loading]');
     const empty = el.querySelector('[data-w-empty]');
     const errorEl = el.querySelector('[data-w-error]');
@@ -4143,6 +4178,28 @@
     if (widget.kind === 'widget') {
       if (!widget.widgetId) { showEmpty('Widget missing', 'Install this widget again from the Widget Gallery.'); return; }
       clearLoading();
+      if (window.NF && window.NF.NativeWidgetHost && frame.tagName !== 'IFRAME') {
+        const existingHost = window.NF.NativeWidgetHost.get(frame);
+        if (!force && existingHost && !existingHost.destroyed && String(existingHost.widgetId || '') === String(widget.widgetId || '')) {
+          return;
+        }
+        window.NF.NativeWidgetHost.mount(frame, {
+          widgetId: widget.widgetId,
+          widgetName: widget.name || '',
+          onReload: () => { if (widgets[id]) refreshWidget(id); },
+          onReady: () => {
+            clearLoading();
+            const w = widgets[id];
+            if (w) { w.lastSeen = Date.now(); saveWidgets(); }
+          },
+        }).catch((err) => {
+          if (!widgets[id] || !document.getElementById(id)) return;
+          const message = err && err.message ? err.message : String(err || 'Widget failed to load');
+          showWidgetError(id, message);
+        });
+        setTimeout(clearLoading, 8000);
+        return;
+      }
       frame.removeAttribute('srcdoc');
       frame.src = 'widgets/' + encodeURIComponent(widget.widgetId) + '/index.html';
       frame.addEventListener('load', clearLoading, { once: true });
@@ -4220,7 +4277,7 @@
       if (errorEl) errorEl.classList.remove('on');
     }
     stopNativeLoop(id);
-    mountWidgetFrame(id);
+    mountWidgetFrame(id, true);
   }
 
   /* LOD: when the camera is below the threshold, suspend live content for a
@@ -5088,6 +5145,8 @@
     if (notes[id]) deleteNote(id, { skipAction: true });
     const el = document.getElementById(id);
     if (el) {
+      const nativeFrame = el.querySelector && el.querySelector('[data-w-frame].native-w-frame');
+      if (nativeFrame && window.NF && window.NF.NativeWidgetHost) window.NF.NativeWidgetHost.unmount(nativeFrame);
       el.remove();
       const idx = objectEls.indexOf(el);
       if (idx >= 0) objectEls.splice(idx, 1);
@@ -5125,7 +5184,7 @@
   function refreshWidget(id) {
     if (!widgets[id]) return false;
     stopNativeLoop(id);
-    mountWidgetFrame(id);
+    mountWidgetFrame(id, true);
     return true;
   }
 
@@ -5489,10 +5548,82 @@
     }
   }, true);
 
+  function appWidgetList() {
+    return Object.values(widgets || {})
+      .filter((w) => w && w.id !== 'orbit' && w.id !== 'celeste')
+      .map((w) => ({ id: w.id, name: w.name || '', kind: w.kind || '', widgetId: w.widgetId || '' }));
+  }
+
+  function broadcastAppEvent(topic, data, from, exceptSource) {
+    const payload = { type: 'akra-app:event', topic: String(topic || ''), data: data === undefined ? null : data, from: String(from || 'board') };
+    try { window.dispatchEvent(new CustomEvent('akra:widget-event', { detail: payload })); } catch (_) {}
+    (objectEls || []).forEach((node) => {
+      const frame = node && node.querySelector && node.querySelector('[data-w-frame]');
+      const win = frame && frame.contentWindow;
+      if (!win || win === exceptSource) return;
+      try { win.postMessage(payload, '*'); } catch (_) {}
+    });
+  }
+
   // Widget pages report copy/link requests (AKRA's page runtime protocol).
-  window.addEventListener('message', (e) => {
+  // Native (non-iframe) widgets deliver through the same handler.
+  function handleBoardWidgetMessage(e) {
     const d = e.data;
     if (!d || typeof d !== 'object') return;
+    if (d.type === 'argon-widget:ready' && e.source) {
+      const target = objectEls.find((node) => {
+        const frame = node.querySelector && node.querySelector('[data-w-frame]');
+        return frame && frame.contentWindow === e.source;
+      });
+      if (!target) return;
+      const widget = widgets[target.dataset.id];
+      if (widget) { widget.lastSeen = Date.now(); saveWidgets(); }
+      try { e.source.postMessage({ type: 'argon-widget:state', state: (widget && widget.sdkState) || {} }, '*'); } catch (_) {}
+      try { e.source.postMessage({ type: 'akra-app:widgets', requestId: '', widgets: appWidgetList() }, '*'); } catch (_) {}
+      broadcastAppEvent('widget:ready', { id: target.dataset.id, name: widget ? widget.name : '' }, target.dataset.id, e.source);
+      return;
+    }
+    if (typeof d.type === 'string' && d.type.startsWith('akra-app:') && e.source) {
+      const target = objectEls.find((node) => {
+        const frame = node.querySelector && node.querySelector('[data-w-frame]');
+        return frame && frame.contentWindow === e.source;
+      });
+      if (!target) return;
+      const fromId = target.dataset.id;
+      const requestId = typeof d.requestId === 'string' ? d.requestId : '';
+      const reply = (payload) => {
+        if (!requestId) return;
+        try { e.source.postMessage({ type: 'akra-app:reply', requestId, ...payload }, '*'); } catch (_) {}
+      };
+      if (d.type === 'akra-app:list') {
+        reply({ ok: true, widgets: appWidgetList() });
+        return;
+      }
+      if (d.type === 'akra-app:focus') {
+        const id = String(d.id || '');
+        if (state[id]) { focusObject(id); reply({ ok: true, id }); }
+        else reply({ ok: false, error: 'Widget not found' });
+        return;
+      }
+      if (d.type === 'akra-app:open') {
+        const widgetId = String(d.widgetId || '').toLowerCase();
+        if (!widgetId || typeof window.akraAddWidget !== 'function') {
+          reply({ ok: false, error: 'Cannot open that widget' });
+          return;
+        }
+        if (widgetId === 'access-control' && !ownerWidgetAllowed(widgetId)) {
+          reply({ ok: false, error: 'That widget is only available to the owner account.' });
+          return;
+        }
+        const id = window.akraAddWidget(widgetId, d.name || widgetId, d.size || null);
+        reply(id ? { ok: true, id } : { ok: false, error: 'Could not open the widget' });
+        return;
+      }
+      if (d.type === 'akra-app:event') {
+        broadcastAppEvent(d.topic, d.data, fromId, e.source);
+        return;
+      }
+    }
     if (d.type === 'rakazo-page:open-link' && typeof d.url === 'string') {
       try {
         if (window.electronAPI && window.electronAPI.invoke) {
@@ -5640,6 +5771,16 @@
         saveWidgets();
       }
     }
+  }
+  window.addEventListener('message', handleBoardWidgetMessage);
+  window.addEventListener('akra:native-widget-message', (event) => {
+    const detail = event && event.detail;
+    if (!detail) return;
+    handleBoardWidgetMessage({
+      data: detail.data,
+      source: detail.source,
+      origin: detail.origin || window.location.origin,
+    });
   });
 
   function focusObject(id) {
@@ -5670,6 +5811,22 @@
     }, 260);
   });
   window.addEventListener('argon:account', postOrbitState);
+  // Access & Billing follows the signed-in account: load it for the owner and
+  // remove it for every other account.
+  window.addEventListener('argon:account', (event) => {
+    Object.keys(widgets || {}).forEach((id) => {
+      const widget = widgets[id];
+      if (widget && widget.kind === 'widget' && String(widget.widgetId || '').toLowerCase() === 'access-control') {
+        mountWidgetFrame(id, true);
+      }
+    });
+    const account = event && event.detail ? event.detail : null;
+    if (typeof broadcastAppEvent === 'function') {
+      broadcastAppEvent('account', account ? {
+        name: account.name || '', identifier: account.identifier || '', role: account.role || 'member', status: account.status || 'active',
+      } : null, 'board');
+    }
+  });
 
   function findObjectRef(name) {
     let q = String(name || '').toLowerCase().trim().replace(/\s+(?:note|panel|card|widget|object)$/i, '');
