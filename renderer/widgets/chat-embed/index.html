@@ -19,7 +19,8 @@
   .btn.ghost{background:#f0f0f0;color:#444}
   .btn.ghost:hover{background:#e6e6e6}
   .stage{flex:1;position:relative;display:flex}
-  iframe{flex:1;border:0;background:#fff;width:100%;height:100%}
+  .opened{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;color:#555;font-size:12px}
+  .opened b{font-size:15px;color:#222}
   .empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:28px;color:#888;font-size:12px;line-height:1.6}
   .empty b{color:#444;font-size:15px}
   .presets{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
@@ -51,7 +52,7 @@
           <button class="preset" data-url="https://discord.com/app">Discord</button>
         </div>
       </div>
-      <div class="note">Chat runs in a persistent sandboxed session. AKRA never reads your messages.</div>
+      <div class="note">Chat opens in your browser window. AKRA never reads your messages.</div>
     </div>
   </div>
 </div>
@@ -92,14 +93,25 @@
     url = parsed.href;
     $('url').value = url;
     $('empty').style.display = 'none';
-    let frame = $('stage').querySelector('iframe');
-    if (!frame) {
-      frame = document.createElement('iframe');
-      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox');
-      frame.title = 'Chat';
-      $('stage').appendChild(frame);
+    let card = $('stage').querySelector('.opened');
+    if (!card) {
+      card = document.createElement('div');
+      card.className = 'opened';
+      $('stage').appendChild(card);
     }
-    frame.src = url;
+    card.textContent = '';
+    const title = document.createElement('b');
+    title.textContent = provider === 'slack' ? 'Slack' : provider === 'discord' ? 'Discord' : 'Chat';
+    const note = document.createElement('div');
+    note.textContent = 'Chat opens in your browser window. AKRA does not embed it.';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn';
+    btn.textContent = 'Open chat ↗';
+    btn.addEventListener('click', () => post('argon-widget:open', { url }));
+    card.appendChild(title);
+    card.appendChild(note);
+    card.appendChild(btn);
     save();
   }
 

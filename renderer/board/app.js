@@ -8,9 +8,12 @@
      ============================================================ */
   const tbParams = new URLSearchParams(window.location.search);
   const tbPort = tbParams.get('tbport') || '54321';
-  const tbFrame = document.getElementById('typingBar');
   const tbWrap = document.getElementById('typing-bar-wrap');
-  if (tbFrame) tbFrame.src = 'http://localhost:' + tbPort + '/';
+  const tbFrame = tbWrap;
+  // The typing bar runs in this same window, so messages go straight to window.
+  function tbPost(message) {
+    try { window.postMessage(message, '*'); } catch (_) {}
+  }
 
   /* ============================================================
      DRAGGABLE ROBOT AVATAR (page level)
@@ -124,13 +127,11 @@
       event.preventDefault();
       return;
     }
-    if (!tbFrame || !tbFrame.contentWindow) return;
-    try { tbFrame.contentWindow.postMessage({ type: 'tb-robot-click' }, '*'); } catch (_) {}
+        try { tbPost({ type: 'tb-robot-click' }, '*'); } catch (_) {}
   }
 
   function requestRobotHost() {
-    if (!tbFrame || !tbFrame.contentWindow) return;
-    try { tbFrame.contentWindow.postMessage({ type: 'tb-robot-takeover' }, '*'); } catch (_) {}
+        try { tbPost({ type: 'tb-robot-takeover' }, '*'); } catch (_) {}
   }
 
   window.addEventListener('resize', () => {
@@ -156,9 +157,8 @@
   }
 
   function sendConfig() {
-    if (!tbFrame || !tbFrame.contentWindow) return;
-    try {
-      tbFrame.contentWindow.postMessage({
+        try {
+      tbPost({
         type: 'tb-config',
         sound: !!settings.sound,
         amberCaret: !!settings.amber,
@@ -177,19 +177,20 @@
     persistSettings();
   });
 
-  if (tbFrame) tbFrame.addEventListener('load', sendConfig);
-  if (tbFrame) {
-    tbFrame.addEventListener('load', requestRobotHost);
+  function bootBarLink() {
+    sendConfig();
     requestRobotHost();
   }
+  if (document.readyState === 'complete') setTimeout(bootBarLink, 0);
+  else window.addEventListener('load', () => setTimeout(bootBarLink, 0));
 
   /* ============================================================
      INFINITE CANVAS + WORLD CAMERA
      ============================================================ */
   const CONFIG = {
-    background: '#f2f2f4',
-    dotColor: 'rgba(24, 24, 27, 0.16)',
-    gridBase: 32,
+    background: '#f2ede3',
+    dotColor: 'rgba(31, 28, 22, 0.16)',
+    gridBase: 30,
     minScale: 0.08,
     maxScale: 24,
     lodThreshold: 0.35,
@@ -997,8 +998,8 @@
     const prompt = el.getAttribute('data-prompt');
     if (!prompt) return;
     try {
-      if (tbFrame && tbFrame.contentWindow) {
-        tbFrame.contentWindow.postMessage({ type: 'tb-prompt', prompt }, '*');
+      {
+        tbPost({ type: 'tb-prompt', prompt }, '*');
       }
     } catch (_) {}
   }
@@ -1032,9 +1033,8 @@
   // Draw lives in the typing-bar drawer now. The board only mirrors the
   // drawing state to the bar and toggles drawing when the bar asks.
   function renderDrawBtn(enabled) {
-    if (!tbFrame || !tbFrame.contentWindow) return;
-    try {
-      tbFrame.contentWindow.postMessage({ type: 'tb-draw-state', enabled: !!enabled }, '*');
+        try {
+      tbPost({ type: 'tb-draw-state', enabled: !!enabled }, '*');
     } catch (_) {}
   }
   window.addEventListener('akra:drawing-toggle', (e) => {
@@ -1457,8 +1457,8 @@
     callPanel.classList.toggle('on', callActive);
     if (ovVoice) ovVoice.textContent = callActive ? 'Live Stream' : 'Voice Standby';
     // The typing bar's call button follows this state.
-    if (tbFrame && tbFrame.contentWindow) {
-      try { tbFrame.contentWindow.postMessage({ type: 'orbit-call', active: callActive }, '*'); } catch (_) {}
+    {
+      try { tbPost({ type: 'orbit-call', active: callActive }, '*'); } catch (_) {}
     }
   }
 
@@ -2426,10 +2426,22 @@
       audio.autoplay = true;
       orbViewerStage.appendChild(audio);
     } else if (item.kind === 'pdf' && item.url) {
-      const frame = document.createElement('iframe');
-      frame.src = orbMediaUrl(item.url);
-      frame.title = item.title || item.name || 'PDF preview';
-      orbViewerStage.appendChild(frame);
+      const card = document.createElement('div');
+      card.className = 'viewer-note';
+      const mediaUrl = orbMediaUrl(item.url);
+      const title = document.createElement('div');
+      title.textContent = item.title || item.name || 'PDF document';
+      const note = document.createElement('div');
+      note.textContent = 'PDFs open in your default viewer.';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'orb-cta dark';
+      btn.textContent = 'Open PDF';
+      btn.addEventListener('click', () => orbOpenExternal(mediaUrl));
+      card.appendChild(title);
+      card.appendChild(note);
+      card.appendChild(btn);
+      orbViewerStage.appendChild(card);
     } else {
       const note = document.createElement('div');
       note.className = 'viewer-note';
@@ -3181,7 +3193,23 @@
     } catch (_) {}
   }
   refreshCelestePill();
-  if (celesteFrame) celesteFrame.addEventListener('load', refreshCelestePill);
+  if (celesteFrame) {
+    // Celeste is a first-party widget: mount its full HTML/CSS/JS natively in
+    // a Shadow DOM card instead of loading it in an iframe.
+    const host = window.NF && window.NF.NativeWidgetHost;
+    if (host && celesteFrame.tagName !== 'IFRAME') {
+      host.mount(celesteFrame, {
+        widgetId: 'celeste',
+        widgetName: 'Celeste',
+        onReady: () => refreshCelestePill(),
+      }).catch((err) => {
+        console.error('[celeste]', err && err.message ? err.message : err);
+        try { refreshCelestePill(); } catch (_) {}
+      });
+    } else {
+      celesteFrame.addEventListener('load', refreshCelestePill);
+    }
+  }
   window.addEventListener('storage', (e) => {
     if (!e.key || e.key === 'celeste-v9') refreshCelestePill();
   });
@@ -3192,7 +3220,9 @@
      `pnpm dev:server` + `pnpm dev`); the main process keeps it alive and
      reports status. Its bots create canvas widgets through AKRA's MCP.
      ============================================================ */
-  const rakazoFrame = document.getElementById('rakazoFrame');
+  const rakazoAgentStage = document.getElementById('rakazoAgentStage');
+  let rakazoFrame = null;
+  const rakazoOpenBtn = document.getElementById('rakazoOpenBtn');
 
   const rakazoState = document.getElementById('rakazoState');
   const rakazoStateTitle = document.getElementById('rakazoStateTitle');
@@ -3203,13 +3233,67 @@
   let rakazoLoadedUrl = '';
   let rakazoFrameLoaded = false;
   let rakazoNavigatingUrl = '';
+  let rakazoNativeUrl = '';
+
+  // The ARGON app's UI code ships inside AKRA (vendor/openmausbot). The local
+  // server serves it on 127.0.0.1:5199; AKRA mounts it natively in Shadow DOM
+  // inside the ARGON pane, so no iframe and no separate window are needed.
+  function clearRakazoNative() {
+    rakazoNativeUrl = '';
+    rakazoFrameLoaded = false;
+    rakazoFrame = null;
+    if (!rakazoAgentStage) return;
+    try { if (window.NF && window.NF.NativeWidgetHost) window.NF.NativeWidgetHost.unmount(rakazoAgentStage); } catch (_) {}
+    rakazoAgentStage.hidden = true;
+  }
+
+  function mountRakazoNative(rawUrl) {
+    if (!rakazoAgentStage || !window.NF || !window.NF.NativeWidgetHost || !rawUrl) return false;
+    const base = String(rawUrl).replace(/\/*$/, '/');
+    if (rakazoNativeUrl === base) return true;
+    rakazoNativeUrl = base;
+    rakazoFrame = rakazoAgentStage;
+    rakazoAgentStage.hidden = false;
+    try { window.NF.NativeWidgetHost.unmount(rakazoAgentStage); } catch (_) {}
+    fetch(base, { cache: 'no-cache' })
+      .then((res) => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.text(); })
+      .then((html) => {
+        if (rakazoNativeUrl !== base) return null;
+        return window.NF.NativeWidgetHost.mountHtml(rakazoAgentStage, html, {
+          baseUrl: base,
+          widgetId: 'argon',
+          widgetName: 'ARGON',
+          fill: true,
+          onReady: () => { if (rakazoNativeUrl === base) rakazoFrameLoaded = true; },
+        });
+      })
+      .catch(() => {
+        if (rakazoNativeUrl !== base) return;
+        clearRakazoNative();
+        try { rakazoState.style.display = ''; } catch (_) {}
+        rakazoStateTitle.textContent = 'ARGON is not running';
+        rakazoStateSub.textContent = 'The ARGON interface could not be loaded from the local server.';
+      });
+    // If the native mount stays empty (for example a broken build), fall back
+    // to the ready card with its Open in window button so ARGON stays usable.
+    setTimeout(() => {
+      if (rakazoNativeUrl !== base) return;
+      try {
+        const body = rakazoAgentStage.shadowRoot && rakazoAgentStage.shadowRoot.querySelector('.w-body');
+        if (body && body.children.length) return;
+        clearRakazoNative();
+        rakazoState.style.display = '';
+        rakazoStateTitle.textContent = 'ARGON is ready';
+        rakazoStateSub.textContent = 'ARGON runs in its own window. Open it to chat.';
+        if (rakazoOpenBtn) rakazoOpenBtn.hidden = false;
+      } catch (_) {}
+    }, 9000);
+    return true;
+  }
 
   function rakazoNavigate(url) {
-    rakazoFrameLoaded = false;
-    const sep = url.includes('?') ? '&' : '?';
-    // The board's main typing bar is AKRA's input while it is embedded
-    // (`argon=1` hides the in-app composer).
-    rakazoFrame.src = url + sep + 't=' + Date.now() + '&argon=1';
+    rakazoLoadedUrl = url;
+    rakazoNavigatingUrl = '';
   }
 
   // Hand a prompt (and any picked files) to the live AKRA app. It runs its
@@ -3231,39 +3315,36 @@
     const state = rakazoStatus.state || 'idle';
     rakazoState.classList.remove('off');
     rakazoRetry.style.display = 'none';
+    if (rakazoOpenBtn) rakazoOpenBtn.hidden = true;
 
     if (state === 'ready' && rakazoStatus.url) {
-      if (!rakazoFrameLoaded && rakazoNavigatingUrl !== rakazoStatus.url) {
-        rakazoNavigatingUrl = rakazoStatus.url;
-        rakazoLoadedUrl = rakazoStatus.url;
-        rakazoNavigate(rakazoStatus.url);
+      rakazoLoadedUrl = rakazoStatus.url;
+      if (mountRakazoNative(rakazoStatus.url)) {
+        rakazoState.style.display = 'none';
+        rakazoStateTitle.textContent = 'ARGON is ready';
+        rakazoStateSub.textContent = '';
+        return;
       }
+      rakazoState.style.display = '';
+      rakazoStateTitle.textContent = 'ARGON is ready';
+      rakazoStateSub.textContent = 'Open this board in AKRA to use ARGON here.';
       return;
     }
 
+    clearRakazoNative();
+    rakazoState.style.display = '';
     if (state === 'starting') {
-      rakazoFrameLoaded = false;
       rakazoNavigatingUrl = '';
       rakazoStateTitle.textContent = 'Starting ARGON…';
       rakazoStateSub.textContent = 'Booting the agent app and its web interface';
       return;
     }
 
-    rakazoFrameLoaded = false;
     rakazoNavigatingUrl = '';
     rakazoStateTitle.textContent = state === 'failed' ? 'ARGON is not running' : 'Connecting to ARGON…';
     rakazoStateSub.textContent = rakazoStatus.error || 'Looking for the local stack on this Mac';
     rakazoRetry.style.display = state === 'failed' ? '' : 'none';
   }
-
-  rakazoFrame.addEventListener('load', () => {
-    if (!rakazoLoadedUrl) return;
-    rakazoFrameLoaded = true;
-    rakazoNavigatingUrl = '';
-    if (rakazoStatus.state === 'ready') rakazoState.classList.add('off');
-    // Tell the bar that Enter now goes to AKRA (it retitles its hint).
-    postOrbitState();
-  });
 
   function rakazoApply(status) {
     if (!status) return;
@@ -3286,12 +3367,22 @@
   rakazoSync();
 
   rakazoRetry.addEventListener('click', () => {
+    clearRakazoNative();
     rakazoStatus = { state: 'starting', url: '', error: '' };
     rakazoSync();
     try {
       if (window.electronAPI) window.electronAPI.invoke('restart-rakazo').then(rakazoApply).catch(() => {});
     } catch (_) {}
   });
+  if (rakazoOpenBtn) {
+    rakazoOpenBtn.addEventListener('click', () => {
+      if (!rakazoStatus.url) return;
+      try {
+        if (window.electronAPI && window.electronAPI.invoke) window.electronAPI.invoke('orbit:open-external', rakazoStatus.url);
+        else window.open(rakazoStatus.url, '_blank', 'noopener');
+      } catch (_) {}
+    });
+  }
 
   /* ARGON sidebar: the agent app, plus the FreeLLMAPI router dashboard as a
      section of the same card. */
@@ -3368,7 +3459,7 @@
     comfyui: { label: 'ComfyUI', hint: 'ComfyUI installs its Python runtime on first use.' },
     voicebox: { label: 'voicebox', hint: 'voicebox installs its Python and web runtime on first use.' },
     hyperframes: { label: 'hyperframes', hint: 'hyperframes installs its Bun workspace on first use.' },
-    openwhispr: { label: 'Zivai', hint: 'Zivai starts with AKRA.', path: '/?panel=true' },
+    openwhispr: { label: 'Zivai', hint: 'Zivai starts with AKRA.', path: '/?panel=true', widgetId: 'zivai' },
   };
   const rkServiceState = {};
   Object.keys(RK_SERVICES).forEach((id) => {
@@ -3379,12 +3470,15 @@
       label: RK_SERVICES[id].label,
       hint: RK_SERVICES[id].hint,
       status: pane.querySelector('[data-rk-status]'),
-      frame: pane.querySelector('[data-rk-frame]'),
+      open: pane.querySelector('[data-rk-open]'),
+      url: '',
       empty: pane.querySelector('[data-rk-empty]'),
       emptyTitle: pane.querySelector('[data-rk-empty-title]'),
       emptyText: pane.querySelector('[data-rk-empty-text]'),
       reload: pane.querySelector('[data-rk-reload]'),
       retry: pane.querySelector('[data-rk-retry]'),
+      native: pane.querySelector('[data-rk-native]'),
+      mountedUrl: '',
       timer: 0,
       active: false,
       last: null,
@@ -3404,6 +3498,42 @@
       if (st.emptyTitle) st.emptyTitle.textContent = title;
       if (st.emptyText) st.emptyText.textContent = text;
     };
+    const clearNative = () => {
+      st.mountedUrl = '';
+      if (!st.native) return;
+      try { if (window.NF && window.NF.NativeWidgetHost) window.NF.NativeWidgetHost.unmount(st.native); } catch (_) {}
+      st.native.innerHTML = '';
+      st.native.hidden = true;
+    };
+    // Services whose client code ships inside AKRA (Zivai / OpenWhispr) mount
+    // natively in a Shadow DOM card instead of an iframe or a separate window.
+    const mountNative = (url) => {
+      if (!st.native || !url || !window.NF || !window.NF.NativeWidgetHost) return false;
+      if (st.mountedUrl === url) return true;
+      st.mountedUrl = url;
+      st.native.hidden = false;
+      try { window.NF.NativeWidgetHost.unmount(st.native); } catch (_) {}
+      fetch(url, { cache: 'no-cache' })
+        .then((res) => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.text(); })
+        .then((html) => {
+          if (st.mountedUrl !== url) return null;
+          return window.NF.NativeWidgetHost.mountHtml(st.native, html, {
+            baseUrl: url,
+            widgetId: RK_SERVICES[id].widgetId || id,
+            widgetName: st.label,
+            fill: true,
+          });
+        })
+        .then(() => { if (st.mountedUrl === url && st.empty) st.empty.hidden = true; })
+        .catch((err) => {
+          if (st.mountedUrl !== url) return;
+          clearNative();
+          setStatus('off', 'Unavailable');
+          setEmpty(st.label + ' could not open', String((err && err.message) || err));
+        });
+      return true;
+    };
+    st.clearNative = clearNative;
     const poll = () => {
       clearTimeout(st.timer);
       st.timer = setTimeout(async () => {
@@ -3422,15 +3552,22 @@
       if (!result) return;
       const base = result.url ? String(result.url).replace(/\/+$/, '') : '';
       const url = base ? base + (RK_SERVICES[id].path || '/') : '';
+      st.url = url;
+      if (st.open) { st.open.dataset.url = url; st.open.hidden = !(result.running && result.healthy && url); }
       if (result.running && result.healthy) {
         clearTimeout(st.timer);
         setStatus('on', 'Running');
-        setFrame(true);
-        if (url && st.frame && st.frame.getAttribute('src') !== url) st.frame.src = url;
+        if (st.native && window.NF && window.NF.NativeWidgetHost && url) {
+          if (st.open) st.open.hidden = true;
+          if (st.empty) st.empty.hidden = true;
+          mountNative(url);
+          return;
+        }
+        if (st.empty) { st.empty.hidden = false; if (url) setEmpty(st.label + ' is running', 'It runs in its own window. Choose Open in window.'); }
         return;
       }
-      setFrame(false);
-      if (st.frame && st.frame.getAttribute('src')) st.frame.removeAttribute('src');
+      if (st.clearNative) st.clearNative();
+      if (st.empty) st.empty.hidden = false;
       if (result.installing) {
         const pct = Math.max(0, Math.min(100, Number(result.installProgress) || 0));
         setStatus('', 'Installing ' + pct + '%');
@@ -3460,6 +3597,7 @@
       clearTimeout(st.timer);
       setStatus('', restart ? 'Restarting…' : 'Starting…');
       setFrame(false);
+      if (restart && st.clearNative) st.clearNative();
       setEmpty(restart ? 'Restarting ' + st.label + '…' : 'Starting ' + st.label + '…', st.hint);
       try {
         const invoke = window.electronAPI && window.electronAPI.invoke;
@@ -3476,9 +3614,16 @@
       }
     };
     if (st.reload) {
-      st.reload.addEventListener('click', () => {
-        if (st.frame) st.frame.removeAttribute('src');
-        st.kick(false);
+      st.reload.addEventListener('click', () => { if (st.clearNative) st.clearNative(); st.kick(false); });
+    }
+    if (st.open) {
+      st.open.addEventListener('click', () => {
+        const target = st.open.dataset.url;
+        if (!target) return;
+        try {
+          if (window.electronAPI && window.electronAPI.invoke) window.electronAPI.invoke('orbit:open-external', target);
+          else window.open(target, '_blank', 'noopener');
+        } catch (_) {}
       });
     }
     if (st.retry) {
@@ -4022,8 +4167,7 @@
               '<button type="button" data-n-open>Open</button>';
 
     const stage = kind === 'wallet'
-      ? '<div class="native-stage" data-n-stage><iframe class="native-wallet" data-n-wallet allow="cross-origin-isolated; clipboard-read; clipboard-write; fullscreen" src="about:blank" title="Wallet"></iframe>' +
-          '<div class="native-overlay" data-n-overlay></div></div>'
+      ? '<div class="native-stage" data-n-stage><div class="native-overlay" data-n-overlay></div></div>'
       : '<div class="native-stage empty" data-n-stage tabindex="0">' +
           '<img data-n-frame alt="' + title + ' screen" draggable="false" />' +
           '<div class="native-overlay" data-n-overlay></div>' +
@@ -4104,9 +4248,7 @@
           '<div class="error-message" data-error-message></div>' +
           '<button type="button" class="app-retry" data-w-retry>Retry</button>' +
         '</div>' +
-        (nativeHost
-          ? '<div data-w-frame class="native-w-frame" role="group" aria-label="' + escapeHtml(widget.name || 'Widget') + '"></div>'
-          : '<iframe data-w-frame sandbox="' + sandbox + '" allow="' + allowFeatures + '" allowfullscreen title="' + escapeHtml(widget.name || 'Widget') + '"></iframe>') +
+        '<div data-w-frame class="native-w-frame" role="group" aria-label="' + escapeHtml(widget.name || 'Widget') + '"></div>' +
       '</div>' +
       '<div class="app-grab" aria-hidden="true">' +
         '<i class="gt" data-drag></i><i class="gb" data-drag></i><i class="gl" data-drag></i><i class="gr" data-drag></i>' +
@@ -4143,10 +4285,6 @@
     if (ownerOnlyCard && !ownerWidgetAllowed(widget.widgetId)) {
       // Another account must not see this card at all, not even an owner-only note.
       if (window.NF && window.NF.NativeWidgetHost) window.NF.NativeWidgetHost.unmount(frame);
-      if (frame.tagName === 'IFRAME') {
-        frame.removeAttribute('srcdoc');
-        if (frame.getAttribute('src') !== 'about:blank') frame.src = 'about:blank';
-      }
       el.style.display = 'none';
       el.setAttribute('data-owner-hidden', '1');
       return;
@@ -4178,7 +4316,7 @@
     if (widget.kind === 'widget') {
       if (!widget.widgetId) { showEmpty('Widget missing', 'Install this widget again from the Widget Gallery.'); return; }
       clearLoading();
-      if (window.NF && window.NF.NativeWidgetHost && frame.tagName !== 'IFRAME') {
+      if (window.NF && window.NF.NativeWidgetHost) {
         const existingHost = window.NF.NativeWidgetHost.get(frame);
         if (!force && existingHost && !existingHost.destroyed && String(existingHost.widgetId || '') === String(widget.widgetId || '')) {
           return;
@@ -4200,40 +4338,35 @@
         setTimeout(clearLoading, 8000);
         return;
       }
-      frame.removeAttribute('srcdoc');
-      frame.src = 'widgets/' + encodeURIComponent(widget.widgetId) + '/index.html';
-      frame.addEventListener('load', clearLoading, { once: true });
-      setTimeout(clearLoading, 8000);
+      show('This widget needs the AKRA desktop app.');
       return;
     }
     if (widget.kind === 'url') {
       if (!widget.url) { showEmpty('No website set', 'Add a URL in Widget Studio to fill this widget.'); return; }
       clearLoading();
-      let done = false;
-      const clear = () => {
-        if (done) return;
-        done = true;
-        clearLoading();
-      };
-      frame.addEventListener('load', clear, { once: true });
-      // Some sites never fire a useful load event inside an embed; show the
-      // frame anyway instead of leaving a spinner on top forever.
-      setTimeout(clear, 8000);
-      frame.removeAttribute('srcdoc');
-      frame.src = widget.url;
+      let hostName = '';
+      try { hostName = new URL(widget.url).hostname.replace(/^www\./, ''); } catch (_) { hostName = widget.url; }
+      frame.innerHTML = '<div class="widget-url-card">' +
+        '<div class="widget-url-host">' + escapeHtml(hostName) + '</div>' +
+        '<div class="widget-url-note">Websites open in their own window. AKRA does not embed them.</div>' +
+        '<button type="button" class="orb-cta dark" data-w-open>Open website</button>' +
+        '</div>';
       return;
     }
     if (widget.kind === 'html') {
       if (!String(widget.html || '').trim()) { showEmpty('Nothing to show', 'Add some HTML in Widget Studio.'); return; }
       clearLoading();
-      frame.removeAttribute('src');
-      frame.srcdoc = widgetHtmlDocument(widget.html);
+      if (window.NF && window.NF.NativeWidgetHost) {
+        window.NF.NativeWidgetHost.mountHtml(frame, widgetHtmlDocument(widget.html), {
+          onReady: () => clearLoading(),
+        }).catch((err) => show(err && err.message ? err.message : String(err || 'Widget failed to load')));
+        setTimeout(clearLoading, 8000);
+        return;
+      }
+      show('HTML widgets need the AKRA desktop app.');
       return;
     }
     if (widget.kind === 'page') {
-      frame.removeAttribute('src');
-      frame.srcdoc = '<!DOCTYPE html><html><body style="margin:0;height:100%;display:grid;place-items:center;' +
-        'font:12px ui-sans-serif,system-ui;color:#71717a;background:#fafafc">Zivai</body></html>';
       if (!widget.pageId) { showEmpty('No page linked', 'Pick an AKRA page in Widget Studio.'); return; }
       if (!window.electronAPI || !window.electronAPI.invoke) {
         show('AKRA is only available in the desktop app.');
@@ -4246,8 +4379,13 @@
           return;
         }
         if (errorEl) errorEl.classList.remove('on');
-        frame.srcdoc = res.document;
-        clearLoading();
+        if (window.NF && window.NF.NativeWidgetHost) {
+          window.NF.NativeWidgetHost.mountHtml(frame, res.document, {
+            onReady: () => clearLoading(),
+          }).catch(() => show('This AKRA page could not be loaded.'));
+        } else {
+          show('AKRA pages need the AKRA desktop app.');
+        }
       }).catch(() => show('This AKRA page could not be loaded.'));
       return;
     }
@@ -4943,7 +5081,6 @@
   }
 
   async function mountWalletWidget(id, host, widget) {
-    const frame = host.querySelector('[data-n-wallet]');
     const controls = nativeActionsFor(host);
     const loop = { timer: null };
     nativeLoops.set(id, loop);
@@ -4963,11 +5100,12 @@
     const showFrame = (on) => {
       if (on && !running) {
         running = true;
-        frame.src = 'http://localhost:3100/';
-        nativeClearOverlay(host);
+        nativeOverlay(host,
+          '<div class="n-card"><strong>Wallet is running</strong>' +
+          '<span>The local wallet opens in its own window.</span>' +
+          '<button type="button" data-n-open>Open wallet</button></div>');
       } else if (!on && running) {
         running = false;
-        frame.src = 'about:blank';
       }
     };
 
@@ -5332,9 +5470,14 @@
   function wsPreviewHtml() {
     if (!wsHtmlPreview) return;
     const text = String(document.getElementById('wsHtmlValue').value || '').trim();
-    wsHtmlPreview.srcdoc = text
+    const html = text
       ? widgetHtmlDocument(text)
       : '<!DOCTYPE html><html><body style="margin:0;height:100%;display:grid;place-items:center;font:12px ui-sans-serif,system-ui;color:#a1a1aa;background:#fcfcfb">Your widget preview appears here.</body></html>';
+    if (window.NF && window.NF.NativeWidgetHost && window.NF.NativeWidgetHost.mountHtml) {
+      window.NF.NativeWidgetHost.mountHtml(wsHtmlPreview, html, {}).catch(() => {});
+    } else {
+      wsHtmlPreview.textContent = 'Preview needs the AKRA desktop app.';
+    }
   }
 
   async function loadAKRAPages() {
@@ -5448,8 +5591,8 @@
         ? 'Build me a board widget: ' + wsBriefText + '. Use the AKRA widgets_create tool to put it on the canvas in this same turn, then tell me it is ready.'
         : 'Build me a widget. Ask what it should do, then use the AKRA widgets_create tool to put it on the canvas.';
       try {
-        if (tbFrame && tbFrame.contentWindow) {
-          tbFrame.contentWindow.postMessage({ type: 'tb-prompt', prompt: brief }, '*');
+        {
+          tbPost({ type: 'tb-prompt', prompt: brief }, '*');
         }
       } catch (_) {}
       renderAgent({ reply: 'AKRA is focused. Describe the widget there, then reopen Widget Studio and refresh the page list.' });
@@ -5647,7 +5790,7 @@
     }
     if (d.type === 'argon-widget:open' && typeof d.url === 'string') {
       try {
-        if (window.electronAPI && window.electronAPI.invoke) {
+        if (/^https?:\/\//i.test(d.url) && window.electronAPI && window.electronAPI.invoke) {
           window.electronAPI.invoke('orbit:open-external', d.url);
         } else {
           window.open(d.url, '_blank', 'noopener');
@@ -5748,8 +5891,8 @@
     }
     if (d.type === 'argon-widget:ask') {
       try {
-        if (tbFrame && tbFrame.contentWindow) {
-          tbFrame.contentWindow.postMessage({ type: 'tb-prompt', prompt: String(d.prompt || '') }, '*');
+        {
+          tbPost({ type: 'tb-prompt', prompt: String(d.prompt || '') }, '*');
         }
       } catch (_) {}
       return;
@@ -6254,18 +6397,15 @@
     // If the window is too short to show the whole drawer, tell the bar how
     // much room it has so it can scroll the controls instead of clipping the
     // input row at the bottom.
-    if (limit !== barLimit && tbFrame.contentWindow) {
+    if (limit !== barLimit) {
       barLimit = limit;
-      try { tbFrame.contentWindow.postMessage({ type: 'tb-limit', max: limit }, '*'); } catch (_) {}
+      try { tbPost({ type: 'tb-limit', max: limit }, '*'); } catch (_) {}
     }
   }
 
-  // A reloaded bar starts with no limit; hand it the current one again.
-  if (tbFrame) tbFrame.addEventListener('load', () => { barLimit = 0; applyBarHeight(); });
 
   function postOrbitState() {
-    if (!tbFrame || !tbFrame.contentWindow) return;
-    try { drawMiniMap(); } catch (_) {}
+        try { drawMiniMap(); } catch (_) {}
     let map = '';
     try {
       if (miniCanvas.width && miniCanvas.height) map = miniCanvas.toDataURL('image/png');
@@ -6284,7 +6424,7 @@
       }
     } catch (_) {}
     try {
-      tbFrame.contentWindow.postMessage({
+      tbPost({
         type: 'orbit-state',
         zoom: Math.round(camera.scale * 100),
         zoomLocked,
@@ -6318,9 +6458,8 @@
   let lastUpdateStatus = null;
 
   function postUpdateStatus(busy) {
-    if (!tbFrame || !tbFrame.contentWindow) return;
-    try {
-      tbFrame.contentWindow.postMessage({
+        try {
+      tbPost({
         type: 'update-status',
         update: lastUpdateStatus,
         busy: !!busy,
@@ -6511,17 +6650,15 @@
   }
 
   function postPaletteResults(query) {
-    if (!tbFrame || !tbFrame.contentWindow) return;
-    try {
-      tbFrame.contentWindow.postMessage({ type: 'tb-palette-results', query: String(query || ''), groups: buildPaletteGroups(query) }, '*');
+        try {
+      tbPost({ type: 'tb-palette-results', query: String(query || ''), groups: buildPaletteGroups(query) }, '*');
     } catch (_) {}
   }
 
   function openBarPalette() {
-    if (!tbFrame || !tbFrame.contentWindow) return;
-    try {
-      tbFrame.contentWindow.postMessage({ type: 'tb-open-drawer' }, '*');
-      tbFrame.contentWindow.postMessage({ type: 'tb-palette-open' }, '*');
+        try {
+      tbPost({ type: 'tb-open-drawer' }, '*');
+      tbPost({ type: 'tb-palette-open' }, '*');
     } catch (_) {}
   }
 
@@ -6597,7 +6734,7 @@
     if (action === 'arrange') {
       autoArrangeWidgets();
       // Reveal the tidy board: the drawer is no longer needed.
-      try { tbFrame.contentWindow.postMessage({ type: 'tb-close-drawer' }, '*'); } catch (_) {}
+      try { tbPost({ type: 'tb-close-drawer' }, '*'); } catch (_) {}
     }
     else if (action === 'zoom-in') click('zoomIn');
     else if (action === 'zoom-out') click('zoomOut');
@@ -6611,7 +6748,7 @@
       Object.keys(widgets).forEach((key) => {
         if (widgets[key] && widgets[key].kind === 'os') deleteWidget(key);
       });
-      try { tbFrame.contentWindow.postMessage({ type: 'tb-close-drawer' }, '*'); } catch (_) {}
+      try { tbPost({ type: 'tb-close-drawer' }, '*'); } catch (_) {}
     }
     else if (action === 'live-screen') startLiveScreenFromBar();
     else if (action === 'switch-account' || action === 'sign-in') {
@@ -6693,16 +6830,15 @@
       if ((tries += 1) < 20) setTimeout(run, 150);
     };
     run();
-    if (tbFrame && tbFrame.contentWindow) {
-      try { tbFrame.contentWindow.postMessage({ type: 'tb-sim-state', provider: which, state: 'starting' }, '*'); } catch (_) {}
+    {
+      try { tbPost({ type: 'tb-sim-state', provider: which, state: 'starting' }, '*'); } catch (_) {}
     }
   }
 
   // The drawer hosts the notch settings now. It reads and writes through these
   // relays so the renderer never needs its own copy of the preferences.
   function postToTypingBar(message) {
-    if (!tbFrame || !tbFrame.contentWindow) return;
-    try { tbFrame.contentWindow.postMessage(message, '*'); } catch (_) {}
+        try { tbPost(message, '*'); } catch (_) {}
   }
 
   async function replyNotchState(extra) {
@@ -6787,7 +6923,7 @@
   }
 
   window.addEventListener('message', (e) => {
-    if (!tbFrame || e.source !== tbFrame.contentWindow) return;
+    if (e.source !== window) return;
     const d = e.data;
     if (!d) return;
     if (d.type === 'tb-notch-get' || d.type === 'tb-notch-refresh' || d.type === 'tb-notch-set' || d.type === 'tb-notch-action') {
@@ -6807,9 +6943,9 @@
         robotCtx.clearRect(0, 0, robotFloatCanvas.width, robotFloatCanvas.height);
         let drew = false;
         try { robotCtx.drawImage(bitmap, 0, 0); drew = true; } catch (_) {}
-        if (drew && !robotFrameAcked && tbFrame && tbFrame.contentWindow) {
+        if (drew && !robotFrameAcked) {
           robotFrameAcked = true;
-          try { tbFrame.contentWindow.postMessage({ type: 'tb-robot-frame-ack' }, '*'); } catch (_) {}
+          try { tbPost({ type: 'tb-robot-frame-ack' }, '*'); } catch (_) {}
         }
       }
       try { bitmap.close(); } catch (_) {}
@@ -6837,8 +6973,7 @@
           console.error('Attach picker failed:', err);
         }
         if (!picked || !picked.ok || !Array.isArray(picked.files) || !picked.files.length) return;
-        if (!tbFrame || !tbFrame.contentWindow) return;
-        tbFrame.contentWindow.postMessage({ type: 'tb-attachment', files: picked.files }, '*');
+                tbPost({ type: 'tb-attachment', files: picked.files }, '*');
       })();
     } else if (d.type === 'tb-attach-board') {
       // Attach what is on this board (notes and widgets) as a small text file
@@ -6880,8 +7015,8 @@
       try {
         dataUrl = 'data:text/plain;base64,' + btoa(unescape(encodeURIComponent(text)));
       } catch (_) {}
-      if (tbFrame && tbFrame.contentWindow) {
-        tbFrame.contentWindow.postMessage({
+      {
+        tbPost({
           type: 'tb-attachment',
           files: [{
             name: 'board-contents.txt',
@@ -6936,9 +7071,8 @@
     const d = e.data;
     if (!d || d.type !== 'argon-state') return;
     if (!rakazoFrame || e.source !== rakazoFrame.contentWindow) return;
-    if (!tbFrame || !tbFrame.contentWindow) return;
-    try {
-      tbFrame.contentWindow.postMessage({ type: 'tb-running', running: !!d.running }, '*');
+        try {
+      tbPost({ type: 'tb-running', running: !!d.running }, '*');
     } catch (_) {}
   });
 
@@ -6946,9 +7080,7 @@
   // vendored iframe shim and the main process (hotkeys, whisper, llama, etc.).
   let owFrameWindow = null;
   const resolveOwFrame = () => {
-    const pane = document.getElementById('rakazoPaneOpenwhispr');
-    const frame = pane && pane.querySelector('iframe');
-    owFrameWindow = frame && frame.contentWindow ? frame.contentWindow : null;
+    owFrameWindow = null;
     return owFrameWindow;
   };
   window.addEventListener('message', (e) => {
@@ -7149,7 +7281,7 @@
     
     // Forward to typing bar for other shortcuts
     if ((e.metaKey || e.ctrlKey) && String(e.key).toLowerCase() === 'k') {
-      try { tbFrame.contentWindow.postMessage({ type: 'tb-prompt', prompt: '' }, '*'); } catch (_) {}
+      try { tbPost({ type: 'tb-prompt', prompt: '' }, '*'); } catch (_) {}
     }
   });
 
@@ -7500,6 +7632,7 @@ void main(){
       id,
       name: widget.name,
       kind: widget.kind,
+      widgetId: widget.widgetId,
       url: widget.url,
       pageId: widget.pageId,
       html: widget.kind === 'html' ? widget.html : undefined,
@@ -7517,8 +7650,83 @@ void main(){
     return objectEls.find((node) => node.dataset && node.dataset.id === id) || document.getElementById(id);
   }
 
+  function boardWidgetByKind(kind) {
+    const wanted = String(kind || '').toLowerCase();
+    return Object.values(widgets || {}).find((w) =>
+      w && w.kind === 'widget' && String(w.widgetId || '').toLowerCase() === wanted
+    ) || null;
+  }
+
+  function postToWidget(widget, message) {
+    if (!widget) return false;
+    const el = widgetElementById(widget.id);
+    const frame = el && el.querySelector ? el.querySelector('[data-w-frame]') : null;
+    const win = frame && frame.contentWindow;
+    if (!win) return false;
+    try { win.postMessage(message, '*'); return true; } catch (_) { return false; }
+  }
+
+  function widgetSdkState(widget) {
+    return (widget && widget.sdkState && typeof widget.sdkState === 'object') ? widget.sdkState : {};
+  }
+
+  function numbersFromSeries(value) {
+    if (!Array.isArray(value)) return [];
+    const out = [];
+    value.forEach((item) => {
+      let n;
+      if (item && typeof item === 'object') {
+        n = Number(item.value !== undefined ? item.value : item.y !== undefined ? item.y : item.data);
+      } else {
+        n = Number(item);
+      }
+      if (Number.isFinite(n)) out.push(n);
+    });
+    return out;
+  }
+
+  // MCP tool names (snake_case, legacy API) → internal board RPC methods.
+  const MCP_METHOD_ALIASES = {
+    board_list: 'boards.list',
+    board_get: 'boards.get',
+    board_create: 'boards.create',
+    board_update: 'boards.update',
+    board_delete: 'boards.delete',
+    board_switch: 'boards.switch',
+    board_duplicate: 'boards.duplicate',
+    widget_list: 'widgets.list',
+    widget_create: 'widgets.create',
+    widget_update: 'widgets.update',
+    widget_delete: 'widgets.delete',
+    note_create: 'notes.create',
+    note_update: 'notes.update',
+    note_delete: 'notes.delete',
+    frame_list: 'frames.list',
+    frame_create: 'frames.create',
+    frame_update: 'frames.update',
+    frame_delete: 'frames.delete',
+    camera_bookmarks_list: 'camera.list',
+    camera_goto: 'camera.goto',
+    camera_bookmark_save: 'camera.save',
+    gallery_search: 'gallery.search',
+    gallery_install: 'gallery.install',
+    board_undo_run: 'agent.undo',
+    board_list_agent_runs: 'agent.runs',
+  };
+
   async function handleBoardRpc(method, params) {
     const p = params || {};
+    if (Object.prototype.hasOwnProperty.call(MCP_METHOD_ALIASES, method)) {
+      if (method === 'widget_create' || method === 'widget_update') {
+        if (p.config && typeof p.config === 'object') {
+          Object.keys(p.config).forEach((key) => { if (p[key] === undefined) p[key] = p.config[key]; });
+        }
+      }
+      if (method === 'widget_update' || method === 'widget_delete') {
+        if (!p.id && p.widgetId) p.id = p.widgetId;
+      }
+      method = MCP_METHOD_ALIASES[method];
+    }
     if (method === 'widgets.list') {
       return { ok: true, data: { ok: true, widgets: Object.keys(widgets).map(widgetSnapshot).filter(Boolean) } };
     }
@@ -7530,6 +7738,7 @@ void main(){
         html: draft ? '' : p.html,
         url: p.url,
         pageId: p.pageId,
+        widgetId: p.widgetId || (p.config && p.config.widgetId) || '',
         x: p.x,
         y: p.y,
         w: p.w,
@@ -7729,6 +7938,427 @@ void main(){
       focusObject(id);
       return { ok: true, data: { ok: true, id } };
     }
+    if (method === 'notes.update') {
+      if (!notes[p.noteId]) return { ok: false, error: 'No note with that id.' };
+      updateNote(p.noteId, { text: p.text, title: p.title, color: p.color }, { source: 'agent' });
+      return { ok: true, data: { ok: true, note: { ...notes[p.noteId] } } };
+    }
+    if (method === 'notes.delete') {
+      if (!notes[p.noteId]) return { ok: false, error: 'No note with that id.' };
+      deleteNote(p.noteId, { source: 'agent' });
+      return { ok: true, data: { ok: true } };
+    }
+
+    /* ---------- boards ---------- */
+    if (method === 'boards.list') {
+      const m = window.boardsModule;
+      if (!m || typeof m.getBoards !== 'function') return { ok: false, error: 'Boards are not ready yet.' };
+      return {
+        ok: true,
+        data: {
+          ok: true,
+          boards: m.getBoards().map((b) => ({ id: b.id, name: b.name, createdAt: b.createdAt, updatedAt: b.updatedAt })),
+        },
+      };
+    }
+    if (method === 'boards.get') {
+      const m = window.boardsModule;
+      const board = m && typeof m.getBoards === 'function' ? m.getBoards().find((b) => b.id === p.boardId) : null;
+      if (!board) return { ok: false, error: 'No board with that id.' };
+      return { ok: true, data: { ok: true, board } };
+    }
+    if (method === 'boards.create') {
+      const m = window.boardsModule;
+      if (!m || typeof m.createBoard !== 'function') return { ok: false, error: 'Boards are not ready yet.' };
+      const id = m.createBoard(p.name || 'New Board', p.template || null);
+      return { ok: true, data: { ok: true, id, boardId: id } };
+    }
+    if (method === 'boards.update') {
+      const m = window.boardsModule;
+      if (!m || typeof m.renameBoard !== 'function') return { ok: false, error: 'Boards are not ready yet.' };
+      if (typeof p.name !== 'string' || !p.name.trim()) return { ok: false, error: 'The board needs a name.' };
+      const ok = m.renameBoard(p.boardId, p.name);
+      return ok ? { ok: true, data: { ok: true } } : { ok: false, error: 'No board with that id.' };
+    }
+    if (method === 'boards.delete') {
+      const m = window.boardsModule;
+      if (!m || typeof m.deleteBoard !== 'function') return { ok: false, error: 'Boards are not ready yet.' };
+      const ok = m.deleteBoard(p.boardId);
+      return ok ? { ok: true, data: { ok: true } } : { ok: false, error: 'The board could not be deleted.' };
+    }
+    if (method === 'boards.switch') {
+      const m = window.boardsModule;
+      if (!m || typeof m.switchBoard !== 'function') return { ok: false, error: 'Boards are not ready yet.' };
+      const ok = m.switchBoard(p.boardId);
+      return ok ? { ok: true, data: { ok: true } } : { ok: false, error: 'No board with that id.' };
+    }
+    if (method === 'boards.duplicate') {
+      const m = window.boardsModule;
+      if (!m || typeof m.duplicateBoard !== 'function') return { ok: false, error: 'Boards are not ready yet.' };
+      const id = m.duplicateBoard(p.boardId);
+      return id ? { ok: true, data: { ok: true, id, boardId: id } } : { ok: false, error: 'No board with that id.' };
+    }
+
+    /* ---------- frames ---------- */
+    if (method === 'frames.list') {
+      const m = window.framesModule;
+      if (!m || typeof m.getFrames !== 'function') return { ok: false, error: 'Frames are not ready yet.' };
+      return { ok: true, data: { ok: true, frames: m.getFrames() } };
+    }
+    if (method === 'frames.create') {
+      const m = window.framesModule;
+      if (!m || typeof m.createFrame !== 'function') return { ok: false, error: 'Frames are not ready yet.' };
+      const colors = Array.isArray(m.FRAME_COLORS) ? m.FRAME_COLORS : [];
+      const index = p.color ? colors.findIndex((c) => (c && c.name ? c.name : c) === p.color) : -1;
+      const options = index >= 0 ? { colorIndex: index } : {};
+      const id = m.createFrame(
+        Number(p.x) || 0,
+        Number(p.y) || 0,
+        Number(p.w) || 400,
+        Number(p.h) || 300,
+        p.title || 'Frame',
+        options
+      );
+      return { ok: true, data: { ok: true, id, frameId: id } };
+    }
+    if (method === 'frames.update') {
+      const m = window.framesModule;
+      if (!m || typeof m.updateFrame !== 'function') return { ok: false, error: 'Frames are not ready yet.' };
+      const patch = {};
+      if (typeof p.title === 'string') patch.title = p.title;
+      if (typeof p.collapsed === 'boolean') patch.collapsed = p.collapsed;
+      ['x', 'y', 'w', 'h'].forEach((key) => {
+        if (p[key] !== undefined && Number.isFinite(Number(p[key]))) patch[key] = Number(p[key]);
+      });
+      const ok = m.updateFrame(p.frameId, patch);
+      return ok ? { ok: true, data: { ok: true } } : { ok: false, error: 'No frame with that id.' };
+    }
+    if (method === 'frames.delete') {
+      const m = window.framesModule;
+      if (!m || typeof m.deleteFrame !== 'function') return { ok: false, error: 'Frames are not ready yet.' };
+      const ok = m.deleteFrame(p.frameId);
+      return ok ? { ok: true, data: { ok: true } } : { ok: false, error: 'No frame with that id.' };
+    }
+
+    /* ---------- camera bookmarks ---------- */
+    if (method === 'camera.list') {
+      const m = window.cameraBookmarksModule;
+      return { ok: true, data: { ok: true, bookmarks: m && typeof m.getBookmarks === 'function' ? m.getBookmarks() : [] } };
+    }
+    if (method === 'camera.goto') {
+      const m = window.cameraBookmarksModule;
+      if (!m) return { ok: false, error: 'Camera bookmarks are not ready yet.' };
+      let ok = false;
+      if (p.bookmarkId && typeof m.gotoBookmark === 'function') ok = !!m.gotoBookmark(p.bookmarkId);
+      else if (p.index !== undefined && typeof m.gotoBookmarkByNumber === 'function') ok = !!m.gotoBookmarkByNumber(Number(p.index));
+      return ok ? { ok: true, data: { ok: true } } : { ok: false, error: 'No matching camera bookmark.' };
+    }
+    if (method === 'camera.save') {
+      const m = window.cameraBookmarksModule;
+      if (!m || typeof m.saveCameraBookmark !== 'function') return { ok: false, error: 'Camera bookmarks are not ready yet.' };
+      const bookmark = m.saveCameraBookmark(p.name || null);
+      return bookmark ? { ok: true, data: { ok: true, bookmark } } : { ok: false, error: 'Could not save the camera bookmark.' };
+    }
+
+    /* ---------- gallery ---------- */
+    if (method === 'gallery.search') {
+      const m = window.widgetRegistryModule;
+      if (!m || typeof m.searchWidgets !== 'function') return { ok: false, error: 'The widget gallery is not ready yet.' };
+      return { ok: true, data: { ok: true, widgets: m.searchWidgets(p.query || '', p.category || null) } };
+    }
+    if (method === 'gallery.install') {
+      const m = window.widgetRegistryModule;
+      if (!m || typeof m.installWidget !== 'function') return { ok: false, error: 'The widget gallery is not ready yet.' };
+      const widget = typeof m.getWidget === 'function' ? m.getWidget(p.widgetId) : null;
+      if (!widget) return { ok: false, error: 'No widget with that id.' };
+      await m.installWidget(widget);
+      return { ok: true, data: { ok: true } };
+    }
+
+    /* ---------- agent runs ---------- */
+    if (method === 'agent.runs') {
+      const m = window.agentUndoModule;
+      return { ok: true, data: { ok: true, runs: m && typeof m.getAgentRunIds === 'function' ? m.getAgentRunIds() : [] } };
+    }
+    if (method === 'agent.undo') {
+      const m = window.agentUndoModule;
+      if (!m || typeof m.undoAgentRun !== 'function') return { ok: false, error: 'Agent undo is not ready yet.' };
+      const runId = p.runId || (typeof m.getLatestAgentRunId === 'function' ? m.getLatestAgentRunId() : null);
+      if (!runId) return { ok: false, error: 'There is no agent run to undo.' };
+      const undone = m.undoAgentRun(runId);
+      return { ok: true, data: { ok: true, undone: undone || 0 } };
+    }
+
+    /* ---------- widget tools: Kanban ---------- */
+    if (method === 'kanban_create_card') {
+      const w = boardWidgetByKind('kanban');
+      const label = Array.isArray(p.labels) ? (p.labels[0] || '') : (p.labels || '');
+      if (!postToWidget(w, { type: 'akra:kanban:create-card', title: p.title, column: p.columnId, label, due: p.dueDate || p.due || '' })) {
+        return { ok: false, error: 'Add the Kanban widget to the board first.' };
+      }
+      return { ok: true, data: { ok: true } };
+    }
+    if (method === 'kanban_move_card') {
+      const w = boardWidgetByKind('kanban');
+      if (!postToWidget(w, { type: 'akra:kanban:move-card', cardId: p.cardId, column: p.columnId, position: p.position })) {
+        return { ok: false, error: 'Add the Kanban widget to the board first.' };
+      }
+      return { ok: true, data: { ok: true } };
+    }
+    if (method === 'kanban_create_column') {
+      const w = boardWidgetByKind('kanban');
+      if (!postToWidget(w, { type: 'akra:kanban:create-column', title: p.title || 'New column' })) {
+        return { ok: false, error: 'Add the Kanban widget to the board first.' };
+      }
+      return { ok: true, data: { ok: true } };
+    }
+    if (method === 'kanban_update_card') {
+      const w = boardWidgetByKind('kanban');
+      if (!postToWidget(w, {
+        type: 'akra:kanban:update-card',
+        cardId: p.cardId, title: p.title, description: p.description, due: p.dueDate || p.due,
+        labels: p.labels, column: p.columnId,
+      })) {
+        return { ok: false, error: 'Add the Kanban widget to the board first.' };
+      }
+      return { ok: true, data: { ok: true } };
+    }
+
+    /* ---------- widget tools: Charts ---------- */
+    if (method === 'charts_set_data') {
+      const w = boardWidgetByKind('charts');
+      if (!w) return { ok: false, error: 'Add the Charts widget to the board first.' };
+      const data = numbersFromSeries(p.data !== undefined ? p.data : p.series);
+      if (typeof p.type === 'string' && p.panelId) {
+        postToWidget(w, { type: 'akra:charts:update-panel', panelId: p.panelId, patch: { type: p.type } });
+      }
+      postToWidget(w, { type: 'akra:charts:set-data', panelId: p.panelId, data });
+      return { ok: true, data: { ok: true } };
+    }
+    if (method === 'charts_add_panel') {
+      const w = boardWidgetByKind('charts');
+      const panel = {
+        id: 'p' + Date.now().toString(36),
+        type: p.type || 'line',
+        title: p.title || 'Chart',
+        data: numbersFromSeries(p.data),
+      };
+      if (panel.type === 'kpi') panel.delta = 0;
+      if (!postToWidget(w, { type: 'akra:charts:add-panel', panel })) {
+        return { ok: false, error: 'Add the Charts widget to the board first.' };
+      }
+      return { ok: true, data: { ok: true, id: panel.id } };
+    }
+    if (method === 'charts_remove_panel') {
+      const w = boardWidgetByKind('charts');
+      if (!postToWidget(w, { type: 'akra:charts:remove-panel', panelId: p.panelId })) {
+        return { ok: false, error: 'Add the Charts widget to the board first.' };
+      }
+      return { ok: true, data: { ok: true } };
+    }
+    if (method === 'charts_update_panel') {
+      const w = boardWidgetByKind('charts');
+      const patch = {};
+      if (typeof p.title === 'string') patch.title = p.title;
+      if (typeof p.type === 'string') patch.type = p.type;
+      if (p.delta !== undefined && Number.isFinite(Number(p.delta))) patch.delta = Number(p.delta);
+      if (p.data !== undefined) patch.data = numbersFromSeries(p.data);
+      if (!postToWidget(w, { type: 'akra:charts:update-panel', panelId: p.panelId, patch })) {
+        return { ok: false, error: 'Add the Charts widget to the board first.' };
+      }
+      return { ok: true, data: { ok: true } };
+    }
+
+    /* ---------- widget tools: Email ---------- */
+    if (method === 'email_list') {
+      const w = boardWidgetByKind('email-preview');
+      const emails = Array.isArray(widgetSdkState(w).emails) ? widgetSdkState(w).emails : [];
+      const max = Number(p.maxResults) > 0 ? Number(p.maxResults) : emails.length;
+      const query = String(p.query || '').toLowerCase();
+      const filtered = query
+        ? emails.filter((m) => JSON.stringify(m).toLowerCase().includes(query))
+        : emails;
+      return { ok: true, data: { ok: true, emails: filtered.slice(0, max) } };
+    }
+    if (method === 'email_get_thread') {
+      const w = boardWidgetByKind('email-preview');
+      const emails = Array.isArray(widgetSdkState(w).emails) ? widgetSdkState(w).emails : [];
+      const email = emails.find((m) => m && (m.id === p.threadId || m.id === p.emailId)) || emails[Number(p.threadId)] || null;
+      return email ? { ok: true, data: { ok: true, thread: email } } : { ok: false, error: 'No email with that id.' };
+    }
+    if (method === 'email_mark_read') {
+      const w = boardWidgetByKind('email-preview');
+      if (!postToWidget(w, { type: 'akra:email:mark-read', emailId: p.emailId || p.threadId })) {
+        return { ok: false, error: 'Add the Email Preview widget to the board first.' };
+      }
+      return { ok: true, data: { ok: true } };
+    }
+
+    /* ---------- widget tools: Live Data ---------- */
+    const liveRoutes = {
+      live_data_add_symbol: { type: 'akra:live-data:add-symbol', payload: { symbol: p.symbol } },
+      live_data_remove_symbol: { type: 'akra:live-data:remove-symbol', payload: { symbol: p.symbol } },
+      live_data_add_crypto: { type: 'akra:live-data:add-crypto', payload: { id: p.id } },
+      live_data_remove_crypto: { type: 'akra:live-data:remove-crypto', payload: { id: p.id } },
+      live_data_set_weather: { type: 'akra:live-data:set-weather', payload: { location: p.location } },
+      live_data_add_feed: { type: 'akra:live-data:add-feed', payload: { url: p.url } },
+      live_data_remove_feed: { type: 'akra:live-data:remove-feed', payload: { url: p.url } },
+    };
+    if (Object.prototype.hasOwnProperty.call(liveRoutes, method)) {
+      const route = liveRoutes[method];
+      const w = boardWidgetByKind('live-data');
+      if (!postToWidget(w, Object.assign({ type: route.type }, route.payload))) {
+        return { ok: false, error: 'Add the Live Data widget to the board first.' };
+      }
+      return { ok: true, data: { ok: true } };
+    }
+
+    /* ---------- widget tools: Calendar & Tasks ---------- */
+    if (method === 'calendar_list') {
+      const w = boardWidgetByKind('calendar-tasks');
+      const state = widgetSdkState(w);
+      return { ok: true, data: { ok: true, events: state.events || [], calendars: state.calendars || [], tasks: state.tasks || [] } };
+    }
+    if (method === 'calendar_create_event') {
+      const w = boardWidgetByKind('calendar-tasks');
+      if (!postToWidget(w, { type: 'akra:calendar:create-event', summary: p.summary, start: p.start, end: p.end, calendarId: p.calendarId })) {
+        return { ok: false, error: 'Add the Calendar & Tasks widget to the board first.' };
+      }
+      return { ok: true, data: { ok: true } };
+    }
+    if (method === 'tasks_create') {
+      const w = boardWidgetByKind('calendar-tasks');
+      if (!postToWidget(w, { type: 'akra:tasks:create', title: p.title, dueDate: p.dueDate, notes: p.notes })) {
+        return { ok: false, error: 'Add the Calendar & Tasks widget to the board first.' };
+      }
+      return { ok: true, data: { ok: true } };
+    }
+    if (method === 'tasks_update') {
+      const w = boardWidgetByKind('calendar-tasks');
+      if (!postToWidget(w, { type: 'akra:tasks:update', taskId: p.taskId, title: p.title, completed: p.completed, dueDate: p.dueDate })) {
+        return { ok: false, error: 'Add the Calendar & Tasks widget to the board first.' };
+      }
+      return { ok: true, data: { ok: true } };
+    }
+
+    /* ---------- widget tools: Terminal + Editor ---------- */
+    if (method === 'terminal_exec') {
+      const w = boardWidgetByKind('terminal-editor');
+      if (!w) return { ok: false, error: 'Add the Terminal + Editor widget to the board first.' };
+      if (!widgetSdkState(w).terminalArmed) return { ok: false, error: 'Arm the terminal in the widget first.' };
+      if (!postToWidget(w, { type: 'akra:terminal:exec', command: p.command, cwd: p.cwd })) {
+        return { ok: false, error: 'The terminal is not ready.' };
+      }
+      return { ok: true, data: { ok: true } };
+    }
+    if (method === 'editor_open') {
+      const w = boardWidgetByKind('terminal-editor');
+      if (!postToWidget(w, { type: 'akra:editor:open', path: p.path })) {
+        return { ok: false, error: 'Add the Terminal + Editor widget to the board first.' };
+      }
+      return { ok: true, data: { ok: true } };
+    }
+    if (method === 'editor_save') {
+      const w = boardWidgetByKind('terminal-editor');
+      if (!postToWidget(w, { type: 'akra:editor:save', path: p.path, content: p.content })) {
+        return { ok: false, error: 'Add the Terminal + Editor widget to the board first.' };
+      }
+      return { ok: true, data: { ok: true } };
+    }
+    if (method === 'editor_list_files') {
+      const w = boardWidgetByKind('terminal-editor');
+      const files = widgetSdkState(w).files || {};
+      return { ok: true, data: { ok: true, files: Object.keys(files) } };
+    }
+
+    /* ---------- widget tools: Media Player ---------- */
+    const mediaRoutes = {
+      media_play: { type: 'akra:media:play' },
+      media_pause: { type: 'akra:media:pause' },
+      media_next: { type: 'akra:media:next' },
+      media_prev: { type: 'akra:media:prev' },
+    };
+    if (Object.prototype.hasOwnProperty.call(mediaRoutes, method)) {
+      const w = boardWidgetByKind('media-player');
+      if (!postToWidget(w, { type: mediaRoutes[method].type })) {
+        return { ok: false, error: 'Add the Media Player widget to the board first.' };
+      }
+      return { ok: true, data: { ok: true } };
+    }
+    if (method === 'media_add_to_queue') {
+      const w = boardWidgetByKind('media-player');
+      if (!postToWidget(w, { type: 'akra:media:queue', url: p.url || p.trackId, name: p.name || '' })) {
+        return { ok: false, error: 'Add the Media Player widget to the board first.' };
+      }
+      return { ok: true, data: { ok: true } };
+    }
+    if (method === 'media_set_volume') {
+      const w = boardWidgetByKind('media-player');
+      if (!postToWidget(w, { type: 'akra:media:set-volume', volume: Number(p.volume) })) {
+        return { ok: false, error: 'Add the Media Player widget to the board first.' };
+      }
+      return { ok: true, data: { ok: true } };
+    }
+
+    /* ---------- widget tools: PDF Reader ---------- */
+    if (method === 'pdf_open') {
+      const w = boardWidgetByKind('pdf-reader');
+      if (!postToWidget(w, { type: 'akra:pdf:open', url: p.url, name: p.name || '' })) {
+        return { ok: false, error: 'Add the PDF Reader widget to the board first.' };
+      }
+      return { ok: true, data: { ok: true } };
+    }
+    if (method === 'pdf_add_annotation') {
+      const w = boardWidgetByKind('pdf-reader');
+      if (!postToWidget(w, { type: 'akra:pdf:annotate', page: p.page, text: p.content, kind: p.type, position: p.position })) {
+        return { ok: false, error: 'Add the PDF Reader widget to the board first.' };
+      }
+      return { ok: true, data: { ok: true } };
+    }
+    if (method === 'pdf_get_annotations') {
+      const w = boardWidgetByKind('pdf-reader');
+      return { ok: true, data: { ok: true, annotations: widgetSdkState(w).annotations || [] } };
+    }
+
+    /* ---------- widget tools: AI Image ---------- */
+    if (method === 'ai_image_generate') {
+      const w = boardWidgetByKind('ai-image');
+      if (!postToWidget(w, { type: 'akra:ai-image:generate', prompt: p.prompt, provider: p.provider, model: p.model })) {
+        return { ok: false, error: 'Add the AI Image widget to the board first.' };
+      }
+      return { ok: true, data: { ok: true } };
+    }
+    if (method === 'ai_image_save') {
+      const w = boardWidgetByKind('ai-image');
+      if (!postToWidget(w, { type: 'akra:ai-image:save', imageId: p.imageId })) {
+        return { ok: false, error: 'Add the AI Image widget to the board first.' };
+      }
+      return { ok: true, data: { ok: true } };
+    }
+    if (method === 'ai_image_history') {
+      const w = boardWidgetByKind('ai-image');
+      return { ok: true, data: { ok: true, history: widgetSdkState(w).history || [] } };
+    }
+
+    /* ---------- widget tools: Web Clipper ---------- */
+    if (method === 'clipper_clip') {
+      const w = boardWidgetByKind('web-clipper');
+      if (!postToWidget(w, { type: 'akra:clipper:clip', url: p.url })) {
+        return { ok: false, error: 'Add the Web Clipper widget to the board first.' };
+      }
+      return { ok: true, data: { ok: true } };
+    }
+    if (method === 'clipper_get_reader') {
+      const w = boardWidgetByKind('web-clipper');
+      const clips = Array.isArray(widgetSdkState(w).clips) ? widgetSdkState(w).clips : [];
+      const clip = clips.find((c) => c && c.id === p.clipId) || null;
+      return clip ? { ok: true, data: { ok: true, clip } } : { ok: false, error: 'No clipped article with that id.' };
+    }
+    if (method === 'clipper_list') {
+      const w = boardWidgetByKind('web-clipper');
+      return { ok: true, data: { ok: true, clips: widgetSdkState(w).clips || [] } };
+    }
+
     return { ok: false, error: `Unknown board method "${method}".` };
   }
 
@@ -7901,7 +8531,7 @@ void main(){
     get hiddenObjects() { return hiddenObjects; },
     lodSuspended,
     toast: orbToast,
-    getTbFrame: () => tbFrame,
+    getTbFrame: () => ({ contentWindow: window }),
     toggleLayoutLock: () => { if (typeof layoutBtn !== 'undefined' && layoutBtn) layoutBtn.click(); },
   };
   // Legacy global used by several feature modules

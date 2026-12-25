@@ -20,24 +20,24 @@ let resolvedTheme = 'light';
 export const ThemeTokens = {
   light: {
     // Canvas
-    '--bg': '#C0C0C0',
+    '--bg': '#f2ede3',
     '--bg-secondary': '#FFFFFF',
     '--bg-tertiary': '#dedede',
-    '--ink': '#18181b',
+    '--ink': '#1f1c16',
     '--ink-secondary': '#3f3f46',
     '--ink-muted': '#71717a',
-    '--line': 'rgba(24, 24, 27, 0.08)',
+    '--line': 'rgba(31, 28, 22, 0.10)',
     '--line-strong': 'rgba(24, 24, 27, 0.16)',
     
     // Surfaces
-    '--surface': 'rgba(255, 255, 255, 0.82)',
+    '--surface': 'rgba(255, 253, 248, 0.86)',
     '--surface-solid': '#ffffff',
     '--surface-hover': 'rgba(255, 255, 255, 0.95)',
     '--surface-pressed': 'rgba(255, 255, 255, 0.7)',
     
     // Glass (for dark drawer)
-    '--glass': 'rgba(16, 18, 24, 0.9)',
-    '--glass-border': 'rgba(255, 255, 255, 0.12)',
+    '--glass': 'rgba(27, 25, 21, 0.94)',
+    '--glass-border': 'rgba(255, 255, 255, 0.10)',
     '--glass-hover': 'rgba(16, 18, 24, 0.95)',
     
     // Accents
@@ -77,7 +77,7 @@ export const ThemeTokens = {
     '--elev-4': '0 20px 40px rgba(0,0,0,0.15), 0 8px 16px rgba(0,0,0,0.1)',
     
     // Canvas backgrounds
-    '--canvas-dots': '#18181b',
+    '--canvas-dots': 'rgba(31, 28, 22, 0.22)',
     '--canvas-lines': 'rgba(24,24,27,0.06)',
     '--canvas-gradient-1': 'linear-gradient(135deg, #ffffff 0%, #c0c0c0 100%)',
     '--canvas-gradient-2': 'linear-gradient(135deg, #ffffff 0%, #d4d4d8 100%)',
@@ -272,7 +272,7 @@ function applyCanvasBackground() {
     case 'dots':
       board.style.background = 'var(--bg)';
       wash.style.backgroundImage = `radial-gradient(var(--canvas-dots) 1px, transparent 1px)`;
-      wash.style.backgroundSize = '32px 32px';
+      wash.style.backgroundSize = '30px 30px';
       break;
     case 'lines':
       board.style.background = 'var(--bg)';

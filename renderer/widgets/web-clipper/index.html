@@ -172,6 +172,15 @@ class WebClipperWidget extends BaseWidget {
     if (this.currentClip) {
       this.loadClip(this.currentClip);
     }
+
+    // Board / agent tool messages.
+    window.addEventListener('message', (e) => {
+      const d = e.data || {};
+      if (d.type === 'akra:clipper:clip' && d.url) {
+        document.getElementById('urlInput').value = d.url;
+        this.clipCurrentUrl();
+      }
+    });
   }
 
   bindEvents() {

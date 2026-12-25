@@ -1,11 +1,20 @@
   :root {
-    --bg: #f2f2f4;
-    --ink: #18181b;
-    --line: rgba(24, 24, 27, 0.08);
-    --surface: rgba(255, 255, 255, 0.82);
-    --shadow: 0 10px 30px -6px rgba(24, 24, 27, 0.14), 0 2px 6px -2px rgba(24, 24, 27, 0.08);
-    --glass: rgba(16, 18, 24, 0.9);
-    --glass-border: rgba(255, 255, 255, 0.12);
+    --bg: #f2ede3;
+    --paper: #fffefb;
+    --paper-2: #fbf8f1;
+    --ink: #1f1c16;
+    --ink-soft: #57503f;
+    --muted: #7a7365;
+    --line: rgba(31, 28, 22, 0.10);
+    --line-soft: rgba(31, 28, 22, 0.07);
+    --surface: rgba(255, 253, 248, 0.86);
+    --lime: #c8ff3d;
+    --lime-ink: #2f3b05;
+    --shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 26px 48px -28px rgba(45, 36, 20, 0.38), 0 4px 10px -5px rgba(45, 36, 20, 0.14);
+    --glass: rgba(27, 25, 21, 0.94);
+    --glass-border: rgba(255, 255, 255, 0.10);
+    --serif: ui-serif, "New York", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
   }
 
   * { box-sizing: border-box; }
@@ -72,8 +81,6 @@
   }
   .obj.dragging { cursor: grabbing; }
   .obj.resizing { will-change: width, height; }
-  /* An iframe must never swallow the pointer while its widget is being resized. */
-  .obj.resizing iframe { pointer-events: none !important; }
   .obj.selected {
     /* Selection is shown by the name label's hairline on hover, not a
        persistent ring; keep the rule for selection-only affordances. */
@@ -265,7 +272,7 @@
   .pill.sky { background: rgba(14, 165, 233, 0.15); color: #7dd3fc; border-color: rgba(14, 165, 233, 0.3); }
   .pill.violet { background: rgba(124, 58, 237, 0.1); color: #6d28d9; border-color: rgba(124, 58, 237, 0.22); }
 
-  /* Celeste learning widget (light panel hosting an isolated app in an iframe) */
+  /* Celeste learning widget (light panel hosting a native app) */
   .panel-celeste {
     background: #ffffff;
     border: 1px solid rgba(24, 24, 27, 0.09);
@@ -281,14 +288,14 @@
     border-color: rgba(124, 58, 237, 0.22);
   }
   .celeste-body { flex: 1; min-height: 0; display: flex; background: #fafafc; border-radius: inherit; overflow: hidden; }
-  .celeste-body iframe { flex: 1; width: 100%; height: 100%; border: 0; display: block; background: #fafafc; }
+  .celeste-body .native-w-frame { flex: 1; width: 100%; height: 100%; min-width: 0; min-height: 0; border: 0; display: block; background: #fafafc; position: relative; }
+  .obj.resizing .celeste-body .native-w-frame { pointer-events: none !important; }
 
   /* App widgets (Celeste, AKRA, user widgets) are full-bleed: no board-owned
      header strip. A thin invisible ring keeps them draggable without covering
      the app, and controls only appear on hover / selection. */
   .panel-app { overflow: hidden; }
   .app-body { flex: 1; min-height: 0; display: flex; position: relative; background: #fff; border-radius: inherit; overflow: hidden; }
-  .app-body iframe { flex: 1; width: 100%; height: 100%; border: 0; display: block; background: #fff; }
   .app-body .native-w-frame { flex: 1; width: 100%; height: 100%; min-width: 0; min-height: 0; position: relative; display: block; background: #fff; }
   .obj.resizing .native-w-frame { pointer-events: none !important; }
   .app-grab { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
@@ -752,7 +759,6 @@
     border-color: rgba(79, 70, 229, 0.25);
   }
   .rk-body { flex: 1; min-height: 0; display: flex; position: relative; background: #fafafc; }
-  .rk-body iframe { flex: 1; width: 100%; height: 100%; border: 0; display: block; background: #ffffff; }
   .rk-state {
     position: absolute; inset: 0; z-index: 2;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
@@ -791,7 +797,6 @@
   .rk-rail button.on { background: rgba(37, 99, 235, 0.1); color: #2563eb; }
   .rk-pane { flex: 1; min-width: 0; display: flex; position: relative; }
   .rk-pane[hidden] { display: none; }
-  .rk-pane > iframe { flex: 1; width: 100%; height: 100%; border: 0; display: block; background: #ffffff; }
   .rk-pane.rk-llm { flex-direction: column; background: #fafafa; }
   .rk-llm-bar {
     display: flex; align-items: center; gap: 6px; padding: 8px 10px;
@@ -802,8 +807,8 @@
   .rk-llm-status.on { color: #15803d; }
   .rk-llm-status.off { color: #dc2626; }
   .rk-llm-stage { flex: 1; min-height: 0; position: relative; display: flex; background: #fff; }
-  .rk-llm-stage iframe { flex: 1; width: 100%; height: 100%; border: 0; display: block; background: #fff; }
-  .rk-llm-stage iframe[hidden] { display: none; }
+  .rk-native-stage { position: absolute; inset: 0; z-index: 1; display: block; background: #fff; overflow: hidden; }
+  .rk-native-stage[hidden] { display: none; }
   .rk-llm-empty {
     position: absolute; inset: 0; display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 5px; padding: 24px;
@@ -1857,7 +1862,6 @@
     box-shadow: 0 18px 50px -18px rgba(0, 0, 0, 0.8);
     background: #000;
   }
-  .orb-viewer-stage iframe { width: 100%; height: 100%; border: 0; border-radius: 10px; background: #fff; }
   .orb-viewer-stage audio { width: min(480px, 100%); }
   .orb-viewer-stage .viewer-note { max-width: 560px; font-size: 13px; line-height: 1.6; color: #e4e4e7; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
 
@@ -2144,9 +2148,9 @@
   #agentConsole .ac-cta button:hover { background: rgba(255,255,255,0.18); }
 
   /* ---------------- Sticky typing bar ---------------- */
-  /* The bar iframe stays full-window so its internal viewport never changes
+  /* The bar stays full-window so its internal viewport never changes
      while the drawer animates. This wrapper is the clipping window: growing
-     it upward reveals the drawer without resizing the iframe, so the prompt
+     it upward reveals the drawer without resizing the bar, so the prompt
      row cannot move. */
   #typing-bar-wrap {
     position: fixed;
@@ -2161,10 +2165,10 @@
     z-index: 50;
     pointer-events: none;
   }
-  #typing-bar-wrap iframe {
+  #typing-bar-wrap #root {
     pointer-events: auto;
     width: min(640px, 94vw);
-    height: 100vh;
+    height: 100%;
     flex: 0 0 auto;
     border: none;
     border-radius: 0;
@@ -2174,7 +2178,7 @@
     overflow: hidden;
   }
 
-  /* The robot avatar is drawn here instead of inside the bar iframe, whose
+  /* The robot avatar is drawn here instead of inside the bar, whose
      wrapper clips everything to the bottom strip. The bar streams its head
      canvas frames over, so the avatar can be dragged anywhere on the canvas. */
   #akraRobotFloat {
@@ -2324,7 +2328,7 @@
     height: 190px; border: 1px solid rgba(24, 24, 27, 0.1); border-radius: 12px;
     overflow: hidden; background: #fff; position: relative;
   }
-  .ws-preview iframe { width: 100%; height: 100%; border: 0; display: block; }
+  .ws-preview .native-w-frame { width: 100%; height: 100%; display: block; position: relative; overflow: hidden; }
   .ws-foot {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
     padding: 12px 18px; border-top: 1px solid rgba(24, 24, 27, 0.07); background: #fcfcfb;
@@ -3100,5 +3104,126 @@
   @container (max-height: 150px) {
     .auth-cover-lock { display: none; }
     .auth-cover span { display: none; }
+  }
+
+  /* ============================================================
+     TASTE PASS · "Paper & Ink"
+     Warm paper canvas, crisp white plates, serif titles and one
+     lime signal (AKRA brand #c8ff3d). Kept last so it wins by source
+     order without touching the rules above.
+     ============================================================ */
+  html, body { background: var(--bg); color: var(--ink); }
+
+  /* Warm glow over the theme's dot wash (the wash paints its dots inline). */
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    background:
+      radial-gradient(1100px 640px at 88% -10%, rgba(217, 119, 6, 0.07), transparent 62%),
+      radial-gradient(900px 620px at -4% 110%, rgba(200, 255, 61, 0.16), transparent 60%);
+  }
+
+  /* Widget name tags read like plate captions. */
+  .obj-name {
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+    text-shadow: none;
+    padding: 2px 1px 4px;
+  }
+
+  /* Plates */
+  .panel-orbit,
+  .panel-celeste,
+  .panel-rakazo,
+  .panel-note {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    color: var(--ink);
+    box-shadow: var(--shadow);
+  }
+  .panel-celeste { background: #fffdf6; }
+  .panel-celeste .panel-head,
+  .panel-rakazo .panel-head,
+  .panel-note .panel-head { background: var(--paper-2); border-bottom-color: var(--line-soft); }
+  .panel-celeste .panel-title,
+  .panel-rakazo .panel-title,
+  .panel-note .panel-title { color: var(--ink); }
+
+  /* Orbit */
+  .orb-head { padding: 12px 14px 10px; background: var(--paper); border-bottom: 1px solid var(--line-soft); }
+  .orb-ico { width: 30px; height: 30px; border-radius: 10px; background: var(--ink); color: var(--lime); border-color: var(--ink); }
+  .orb-title { font-family: var(--serif); font-size: 23px; font-weight: 400; line-height: 1; letter-spacing: -0.005em; color: var(--ink); }
+  .orb-title .orb-count {
+    margin-left: 7px; vertical-align: 3px; font-family: var(--mono); font-size: 9px; font-weight: 600;
+    letter-spacing: 0.06em; color: var(--ink-soft); background: #f1ece1; border-radius: 99px; padding: 2px 6px;
+  }
+  .orb-btn { width: 30px; height: 30px; border-radius: 10px; color: var(--ink-soft); }
+  .orb-btn:hover { background: #f1ece1; color: var(--ink); }
+  .orb-btn.on { background: var(--ink); color: var(--lime); }
+  .orb-btn.on:hover { background: #2a261e; color: var(--lime); }
+  .orb-search { background: var(--paper-2); border-bottom-color: var(--line-soft); }
+  .orb-search input { background: #fff; border-color: var(--line); color: var(--ink); }
+  .orb-search input:focus { border-color: var(--ink); box-shadow: 0 0 0 3px rgba(200, 255, 61, 0.55); }
+  .orb-filters { padding: 9px 14px 10px; gap: 5px; border-bottom-color: var(--line-soft); }
+  .orb-chip { border-color: var(--line); background: #fff; color: var(--ink-soft); padding: 4px 10px; }
+  .orb-chip:hover { background: #f1ece1; color: var(--ink); }
+  .orb-chip.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+  .orb-empty { color: var(--muted); gap: 8px; }
+  .orb-empty .big { font-family: var(--serif); font-weight: 400; font-size: 27px; line-height: 1.05; letter-spacing: -0.005em; color: var(--ink); }
+  .orb-empty .sm { font-size: 11.5px; line-height: 1.6; max-width: 300px; color: var(--muted); }
+  .orb-empty .row { gap: 8px; margin-top: 8px; }
+  .orb-cta { border-color: var(--line); background: #fff; color: var(--ink); padding: 7px 14px; font-weight: 600; }
+  .orb-cta:hover { background: #f1ece1; }
+  .orb-cta.dark { background: var(--ink); border-color: var(--ink); color: var(--lime); }
+  .orb-cta.dark:hover { background: #2a261e; }
+  .orb-foot { background: var(--paper-2); border-top-color: var(--line-soft); padding: 8px 14px; }
+  .orb-sort { background: #fff; border-color: var(--line); color: var(--ink-soft); font-family: var(--mono); font-size: 9px; letter-spacing: 0.04em; padding: 4px 9px; }
+
+  /* ARGON stack panel */
+  .rk-body, .rk-pane.rk-llm, .rk-llm-stage, .rk-native-stage { background: #fffdf9; }
+  .rk-rail { background: var(--paper-2); border-right: 1px solid var(--line-soft); padding: 12px 10px; }
+  .rk-rail button { padding: 8px 10px 8px 12px; border-radius: 10px; color: var(--ink-soft); }
+  .rk-rail button:hover { background: #f1ece1; color: var(--ink); }
+  .rk-rail button.on { background: var(--ink); color: #f7f3ea; font-weight: 600; box-shadow: inset 3px 0 0 var(--lime); }
+  .rk-llm-bar { background: var(--paper-2); border-bottom-color: var(--line-soft); }
+  .rk-state { background: #fffdf9; color: var(--ink-soft); gap: 8px; }
+  .rk-state-title { font-family: var(--serif); font-weight: 400; font-size: 23px; line-height: 1.1; letter-spacing: -0.005em; color: var(--ink); }
+  .rk-state-sub { font-size: 11.5px; line-height: 1.6; max-width: 260px; color: var(--muted); }
+  .rk-llm-empty b { font-family: var(--serif); font-weight: 400; font-size: 20px; color: var(--ink); }
+  .rk-btn { margin-top: 10px; border: 1px solid var(--ink); background: var(--ink); color: var(--lime); border-radius: 99px; padding: 7px 16px; font-size: 11.5px; font-weight: 600; }
+  .rk-btn:hover { background: #2a261e; border-color: #2a261e; color: var(--lime); }
+
+  /* Dock: paper glass with ink active states. */
+  #zoom, #layoutBtn {
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink-soft);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 12px 26px -14px rgba(45, 36, 20, 0.4);
+    backdrop-filter: blur(16px) saturate(140%); -webkit-backdrop-filter: blur(16px) saturate(140%);
+  }
+  #zoom button { color: var(--ink-soft); border-radius: 10px; }
+  #zoom button:hover { background: #f1ece1; color: var(--ink); }
+  #zoom #zoomPct { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.02em; }
+  #zoom .sep { background: var(--line); }
+  #zoom #zoomLock.active, #layoutBtn.locked, #layoutBtn.locked:hover { background: var(--ink); border-color: var(--ink); color: var(--lime); }
+  #layoutBtn:hover { background: #fffdf9; color: var(--ink); }
+
+  /* Camera dock and live call stay dark, warmed to match the ink. */
+  #cameraPanel { background: rgba(27, 25, 21, 0.94); }
+  #camMap { background: #3a352b; }
+  #camFoot button { background: #3a352b; color: #f4f0e6; }
+  #camFoot button:hover { background: #4a4437; }
+
+  /* Clear keyboard focus ring in the new ink. */
+  .orb-btn:focus-visible, .orb-chip:focus-visible, .orb-cta:focus-visible, .orb-sort:focus-visible,
+  .rk-rail button:focus-visible, .rk-btn:focus-visible, #zoom button:focus-visible, #layoutBtn:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
   }
 

@@ -199,6 +199,13 @@
     if (d.type === 'akra:media:play') toggle();
     if (d.type === 'akra:media:pause') audio.pause();
     if (d.type === 'akra:media:next') playIndex(index + 1);
+    if (d.type === 'akra:media:prev') { if (audio.currentTime > 3) audio.currentTime = 0; else playIndex(index - 1); }
+    if (d.type === 'akra:media:set-volume' && Number.isFinite(Number(d.volume))) {
+      const vol = Math.max(0, Math.min(1, Number(d.volume)));
+      $('vol').value = vol;
+      audio.volume = vol;
+      save();
+    }
     if (d.type === 'akra:media:queue' && d.url) {
       playlist.push({ name: d.name || 'Track', url: d.url, duration: 0 });
       renderQueue(); save();

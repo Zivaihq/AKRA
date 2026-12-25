@@ -1334,6 +1334,8 @@ function walletServeFrontend() {
             'Cross-Origin-Opener-Policy': 'same-origin',
             'Cross-Origin-Embedder-Policy': 'require-corp',
             'Cross-Origin-Resource-Policy': 'cross-origin',
+            // AKRA's native widget host fetches these files from the board origin.
+            'Access-Control-Allow-Origin': '*',
           });
           res.end(data);
         });
@@ -1569,15 +1571,29 @@ function walletSetup() {
 
       const dir = walletDir();
       if (!fs.existsSync(path.join(dir, 'backend')) || !fs.existsSync(path.join(dir, 'frontend'))) {
-        setWalletSetup({ step: 2, message: 'Downloading the e-wallet app…' });
-        await fsp.mkdir(path.dirname(dir), { recursive: true });
-        if (fs.existsSync(path.join(dir, '.git'))) {
-          const pull = await run('git', ['-C', dir, 'pull', '--ff-only'], { timeout: 0 });
-          if (!pull.ok) throw new Error(pull.stderr.trim() || 'Could not update the e-wallet app.');
-        } else {
+        // The complete e-wallet source ships inside AKRA under vendor/e-wallet.
+        const bundledRoots = [];
+        try { bundledRoots.push(path.join(app.getAppPath(), 'vendor', 'e-wallet')); } catch (_) {}
+        try { if (process.resourcesPath) bundledRoots.push(path.join(process.resourcesPath, 'vendor', 'e-wallet')); } catch (_) {}
+        const bundled = bundledRoots.find((root) => {
+          try { return fs.existsSync(path.join(root, 'backend')) && fs.existsSync(path.join(root, 'frontend')); } catch (_) { return false; }
+        });
+        if (bundled) {
+          setWalletSetup({ step: 2, message: 'Copying the bundled e-wallet app…' });
+          await fsp.mkdir(path.dirname(dir), { recursive: true });
           if (fs.existsSync(dir)) await fsp.rm(dir, { recursive: true, force: true });
-          const clone = await run('git', ['clone', '--depth', '1', E_WALLET_REPO, dir], { timeout: 0 });
-          if (!clone.ok) throw new Error(clone.stderr.trim() || 'Could not download the e-wallet app.');
+          await fsp.cp(bundled, dir, { recursive: true, filter: (src) => !/(^|\/)\.git(\/|$)/.test(src) });
+        } else {
+          setWalletSetup({ step: 2, message: 'Downloading the e-wallet app…' });
+          await fsp.mkdir(path.dirname(dir), { recursive: true });
+          if (fs.existsSync(path.join(dir, '.git'))) {
+            const pull = await run('git', ['-C', dir, 'pull', '--ff-only'], { timeout: 0 });
+            if (!pull.ok) throw new Error(pull.stderr.trim() || 'Could not update the e-wallet app.');
+          } else {
+            if (fs.existsSync(dir)) await fsp.rm(dir, { recursive: true, force: true });
+            const clone = await run('git', ['clone', '--depth', '1', E_WALLET_REPO, dir], { timeout: 0 });
+            if (!clone.ok) throw new Error(clone.stderr.trim() || 'Could not download the e-wallet app.');
+          }
         }
       }
 

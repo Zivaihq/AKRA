@@ -124,6 +124,10 @@
     if (d.type === 'argon-widget:state' && d.state && Array.isArray(d.state.emails) && d.state.emails.length) {
       emails = d.state.emails; render();
     }
+    if (d.type === 'akra:email:mark-read') {
+      const mail = emails.find((m) => m && m.id === d.emailId);
+      if (mail) { mail.unread = false; save(); render(); }
+    }
   });
 
   load(); render();

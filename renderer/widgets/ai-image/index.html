@@ -155,6 +155,16 @@
       history.unshift({ prompt: d.prompt || 'Generated', style: d.style || style, src: d.src, createdAt: Date.now() });
       save(); render();
     }
+    if (d.type === 'akra:ai-image:save') {
+      const byId = d.imageId !== undefined && d.imageId !== null
+        ? history.find((h) => h.id === d.imageId || h.createdAt === d.imageId)
+        : null;
+      const item = byId || history[0];
+      if (item) {
+        post('argon-widget:notify', { message: 'Saved to Orbit: ' + String(item.prompt || '').slice(0, 40) });
+        post('argon-widget:set-state', { state: { history, lastSaved: item } });
+      }
+    }
     if (d.type === 'argon-widget:state' && d.state && Array.isArray(d.state.history) && d.state.history.length) {
       history = d.state.history; render();
     }

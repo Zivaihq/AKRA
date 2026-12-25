@@ -89,7 +89,8 @@ export function initNotchTasks(options = {}) {
       const frame = el.querySelector('[data-w-frame]');
       if (!frame) continue;
       const broken = !!el.querySelector('[data-w-error].on');
-      const missing = !frame.getAttribute('src') && !frame.hasAttribute('srcdoc');
+      const host = window.NF && window.NF.NativeWidgetHost && window.NF.NativeWidgetHost.stateOf(frame);
+      const missing = !host;
       const blank = frame.getAttribute('src') === 'about:blank';
       if (broken || missing || blank) refreshWidget(id);
     }

@@ -130,27 +130,6 @@
     '    <div class="list" id="poolProviders"><div class="empty">Checking linked clouds…</div></div>',
     '    <div class="status" id="poolStatus"></div>',
     '  </section>',
-
-    '  <section id="tab-freellmapi">',
-    '    <div class="row" style="justify-content:space-between; margin-bottom:10px">',
-    '      <h2>FreeLLMAPI</h2>',
-    '      <span class="badge" id="llmStatus">Starting…</span>',
-    '    </div>',
-    '    <p class="sub">The router is built into AKRA and starts with the app. No separate app or setup is needed.</p>',
-    '    <div class="card">',
-    '      <div class="row">',
-    '        <button class="btn" id="llmReload">Reload</button>',
-    '      </div>',
-    '    </div>',
-    '    <div class="llm-stage">',
-    '      <iframe id="llmFrame" title="FreeLLMAPI dashboard" hidden></iframe>',
-    '      <div class="empty" id="llmEmpty">',
-    '        <b id="llmEmptyTitle">Starting FreeLLMAPI…</b>',
-    '        <p id="llmEmptyText">The embedded router starts with AKRA.</p>',
-    '        <button class="btn" id="llmRetry">Retry</button>',
-    '      </div>',
-    '    </div>',
-    '  </section>',
     '</main>',
   ].join('\n');
 
@@ -219,7 +198,6 @@
         if (tab === 'feed') loadFeeds();
         if (tab === 'inbox') loadAccounts();
         if (tab === 'cloudpool') loadCloudPool();
-        if (tab === 'freellmapi') loadLlm();
       });
     });
 
@@ -863,62 +841,6 @@
       }
     });
 
-    // ---- FreeLLMAPI dashboard ----
-    // The engine is embedded in AKRA and starts with the app. The widget asks
-    // the board (over the postMessage bridge) for its real endpoint and loads
-    // the dashboard; there is no separate app to open or endpoint to type.
-    function llmStatus(kind, text) {
-      const node = $('llmStatus');
-      node.textContent = text;
-      node.className = 'badge' + (kind ? ' ' + kind : '');
-    }
-
-    function llmShowFrame(on) {
-      $('llmFrame').hidden = !on;
-      $('llmEmpty').hidden = on;
-    }
-
-    function llmSetEmpty(title, text) {
-      $('llmEmptyTitle').textContent = title;
-      $('llmEmptyText').textContent = text;
-    }
-
-    async function connectLlm(restart) {
-      const frame = $('llmFrame');
-      llmStatus('', restart ? 'Restarting…' : 'Starting…');
-      llmShowFrame(false);
-      llmSetEmpty(restart ? 'Restarting FreeLLMAPI…' : 'Starting FreeLLMAPI…', 'The embedded router starts with AKRA.');
-      let result = null;
-      try {
-        result = await api(restart ? 'freellmapi:restart' : 'freellmapi:status');
-      } catch (error) {
-        result = { running: false, error: String((error && error.message) || error || 'Could not reach the embedded engine') };
-      }
-      if (result && result.running && result.endpoint) {
-        llmStatus('on', 'Running');
-        llmShowFrame(true);
-        if (frame.getAttribute('src') !== result.endpoint + '/') frame.src = result.endpoint + '/';
-      } else {
-        llmStatus('off', 'Unavailable');
-        llmShowFrame(false);
-        frame.removeAttribute('src');
-        llmSetEmpty('FreeLLMAPI could not start', (result && result.error) || 'The embedded engine did not respond.');
-      }
-    }
-
-    function loadLlm() {
-      connectLlm(false);
-    }
-
-    $('llmReload').addEventListener('click', () => {
-      $('llmFrame').removeAttribute('src');
-      connectLlm(false);
-    });
-    $('llmRetry').addEventListener('click', () => {
-      $('llmFrame').removeAttribute('src');
-      connectLlm(true);
-    });
-
     const loaders = {
       cleaner: loadTargets,
       vault: loadVault,
@@ -926,7 +848,6 @@
       feed: loadFeeds,
       inbox: loadAccounts,
       cloudpool: loadCloudPool,
-      freellmapi: loadLlm,
     };
     (loaders[onlySection] || loadTargets)();
   }

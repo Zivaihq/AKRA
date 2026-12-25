@@ -206,7 +206,7 @@ function render() {
           ? '<div class="gallery-empty"><h4>No widgets found</h4><p>Try adjusting your search or category filter</p></div>'
           : '<div class="' + (state.view === 'grid' ? 'widget-grid' : 'widget-list') + '">' + list.map(cardHtml).join('') + '</div>')
     + '</div>'
-    + '<div class="gallery-footer"><p>Widgets run in sandboxed iframes with strict CSP. <a href="#" data-learn>Learn more</a> about widget development.</p></div>'
+    + '<div class="gallery-footer"><p>Widgets run natively inside AKRA with a strict content policy. <a href="#" data-learn>Learn more</a> about widget development.</p></div>'
     + '</div>';
 
   const input = overlay.querySelector('.search-input');

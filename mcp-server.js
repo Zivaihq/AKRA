@@ -164,6 +164,11 @@ const tools = [
     description: 'Get reader mode content',
     inputSchema: { type: 'object', properties: { clipId: { type: 'string' } }, required: ['clipId'] },
   },
+  {
+    name: 'clipper_list',
+    description: 'List clipped articles',
+    inputSchema: { type: 'object', properties: {} },
+  },
 
   // Live Data
   {
@@ -186,6 +191,21 @@ const tools = [
     description: 'Add a news RSS feed',
     inputSchema: { type: 'object', properties: { url: { type: 'string', format: 'uri' } }, required: ['url'] },
   },
+  {
+    name: 'live_data_remove_symbol',
+    description: 'Remove a stock symbol',
+    inputSchema: { type: 'object', properties: { symbol: { type: 'string' } }, required: ['symbol'] },
+  },
+  {
+    name: 'live_data_remove_crypto',
+    description: 'Remove a cryptocurrency',
+    inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+  },
+  {
+    name: 'live_data_remove_feed',
+    description: 'Remove a news RSS feed',
+    inputSchema: { type: 'object', properties: { url: { type: 'string', format: 'uri' } }, required: ['url'] },
+  },
 
   // Terminal/Editor
   {
@@ -203,6 +223,11 @@ const tools = [
     description: 'Save file in editor',
     inputSchema: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] },
   },
+  {
+    name: 'editor_list_files',
+    description: 'List files in the editor workspace',
+    inputSchema: { type: 'object', properties: {} },
+  },
 
   // Charts
   {
@@ -213,7 +238,17 @@ const tools = [
   {
     name: 'charts_add_panel',
     description: 'Add a chart panel',
-    inputSchema: { type: 'object', properties: { type: { type: 'string', enum: ['line', 'bar', 'area', 'pie', 'scatter', 'kpi'] }, title: { type: 'string' } }, required: ['type'] },
+    inputSchema: { type: 'object', properties: { type: { type: 'string', enum: ['line', 'bar', 'area', 'pie', 'scatter', 'kpi'] }, title: { type: 'string' }, data: { type: 'array', items: { type: 'number' } } }, required: ['type'] },
+  },
+  {
+    name: 'charts_remove_panel',
+    description: 'Remove a chart panel',
+    inputSchema: { type: 'object', properties: { panelId: { type: 'string' } }, required: ['panelId'] },
+  },
+  {
+    name: 'charts_update_panel',
+    description: 'Update a chart panel',
+    inputSchema: { type: 'object', properties: { panelId: { type: 'string' }, title: { type: 'string' }, type: { type: 'string', enum: ['line', 'bar', 'area', 'pie', 'scatter', 'kpi'] }, data: { type: 'array', items: { type: 'number' } }, delta: { type: 'number' } }, required: ['panelId'] },
   },
 
   // Kanban
@@ -231,6 +266,11 @@ const tools = [
     name: 'kanban_create_column',
     description: 'Create a Kanban column',
     inputSchema: { type: 'object', properties: { title: { type: 'string' } }, required: ['title'] },
+  },
+  {
+    name: 'kanban_update_card',
+    description: 'Update a Kanban card',
+    inputSchema: { type: 'object', properties: { cardId: { type: 'string' }, title: { type: 'string' }, description: { type: 'string' }, dueDate: { type: 'string', format: 'date' }, labels: { type: 'array', items: { type: 'string' } }, columnId: { type: 'string' } }, required: ['cardId'] },
   },
 
   // Media Player
@@ -250,9 +290,19 @@ const tools = [
     inputSchema: { type: 'object', properties: {} },
   },
   {
+    name: 'media_prev',
+    description: 'Previous track',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
     name: 'media_add_to_queue',
     description: 'Add to queue',
-    inputSchema: { type: 'object', properties: { trackId: { type: 'string' } }, required: ['trackId'] },
+    inputSchema: { type: 'object', properties: { trackId: { type: 'string' }, url: { type: 'string' }, name: { type: 'string' } }, required: [] },
+  },
+  {
+    name: 'media_set_volume',
+    description: 'Set media player volume',
+    inputSchema: { type: 'object', properties: { volume: { type: 'number', minimum: 0, maximum: 1 } }, required: ['volume'] },
   },
 
   // Email
@@ -266,6 +316,11 @@ const tools = [
     description: 'Get email thread',
     inputSchema: { type: 'object', properties: { threadId: { type: 'string' } }, required: ['threadId'] },
   },
+  {
+    name: 'email_mark_read',
+    description: 'Mark an email as read',
+    inputSchema: { type: 'object', properties: { emailId: { type: 'string' } }, required: ['emailId'] },
+  },
 
   // PDF
   {
@@ -278,6 +333,11 @@ const tools = [
     description: 'Add annotation to PDF',
     inputSchema: { type: 'object', properties: { page: { type: 'number' }, type: { type: 'string', enum: ['highlight', 'note', 'ink'] }, content: { type: 'string' }, position: { type: 'object' } }, required: ['page', 'type', 'content'] },
   },
+  {
+    name: 'pdf_get_annotations',
+    description: 'Get annotations for the open PDF',
+    inputSchema: { type: 'object', properties: {} },
+  },
 
   // AI Image
   {
@@ -289,6 +349,11 @@ const tools = [
     name: 'ai_image_save',
     description: 'Save generated image to Orbit',
     inputSchema: { type: 'object', properties: { imageId: { type: 'string' } }, required: ['imageId'] },
+  },
+  {
+    name: 'ai_image_history',
+    description: 'List generated images',
+    inputSchema: { type: 'object', properties: {} },
   },
 
   // Gallery

@@ -112,6 +112,7 @@ try {
 // Embedded OpenWhispr: vendored Control Panel client served on loopback, started
 // hidden at launch like FreeLLMAPI and shown in its own ARGON rail tab.
 const openwhisprService = require('./services/openwhispr');
+const ombUi = require('./services/omb-ui');
 const { registerOpenWhisprIpc, handleIpc: owHandleIpc } = require('./services/openwhispr-ipc');
 try {
   openwhisprService.init({
@@ -1977,10 +1978,17 @@ ipcMain.handle('access:sync-status', async () => ({
 // its web UI. The main process probes both, starts them on demand and keeps
 // the board informed, so the panel never sits on "Connecting…" for ever.
 // ============================================================
+// The OpenMausBot source ships inside AKRA under vendor/openmausbot. A local
+// checkout in Downloads is still accepted as a fallback.
 const OMB_DIR = process.env.AKRA_OMB_DIR || process.env.OMB_DIR
-  || [path.join(os.homedir(), 'Downloads', 'ZivaiBot'), path.join(os.homedir(), 'Downloads', 'OpenMausBot')]
+  || [
+    process.resourcesPath ? path.join(process.resourcesPath, 'vendor', 'openmausbot') : '',
+    path.join(__dirname, 'vendor', 'openmausbot'),
+    path.join(os.homedir(), 'Downloads', 'ZivaiBot'),
+    path.join(os.homedir(), 'Downloads', 'OpenMausBot'),
+  ].filter(Boolean)
     .find((dir) => { try { return fs.existsSync(path.join(dir, 'package.json')); } catch (_) { return false; } })
-  || path.join(os.homedir(), 'Downloads', 'ZivaiBot');
+  || path.join(__dirname, 'vendor', 'openmausbot');
 const OMB_API_PORT = Number(process.env.OMB_PORT || process.env.OGB_PORT) || 8799;
 const OMB_UI_PORT = Number(process.env.OMB_UI_PORT) || 5199;
 const OMB_UI_URL = 'http://127.0.0.1:' + OMB_UI_PORT;
@@ -2143,6 +2151,7 @@ async function refreshRakazoStatus(force = false) {
 
 function stopRakazo() {
   rakazo.run += 1;
+  ombUi.stop();
   const children = rakazo.children.slice();
   rakazo.children = [];
   for (const child of children) {
@@ -2229,7 +2238,21 @@ function startRakazoStack() {
   };
 
   launch('dev:server');
-  launch('dev');
+  // Prefer the built UI served by AKRA with CORS headers, so the ARGON pane
+  // can mount it natively in Shadow DOM. Fall back to the Vite dev server
+  // when no build exists yet.
+  ombUi.stop();
+  let staticUi = false;
+  try {
+    ombUi.start({
+      root: path.join(OMB_DIR, 'dist'),
+      port: OMB_UI_PORT,
+      apiPort: OMB_API_PORT,
+      log: (...args) => console.log('[omb-ui]', ...args),
+    });
+    staticUi = true;
+  } catch (_) {}
+  if (!staticUi) launch('dev');
   waitForRakazo(run);
   return rakazoSnapshot();
 }

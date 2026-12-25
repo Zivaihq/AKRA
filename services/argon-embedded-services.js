@@ -1,9 +1,10 @@
 // services/argon-embedded-services.js
 // Embedded voicebox + hyperframes services for the ARGON widget tabs.
-// Each one is installed on demand into <userData>/services/<id>, then runs as
-// a local loopback server that the ARGON tab shows in an iframe (the same
-// pattern as the embedded FreeLLMAPI dashboard). ComfyUI is handled by
-// services/comfyui.js and exposed through the same unified IPC surface.
+// The complete upstream source ships inside AKRA under vendor/<id>. On first
+// use it is copied into <userData>/services/<id>, built there, then runs as a
+// local loopback server. If a bundled copy is missing, it falls back to a
+// shallow git clone. ComfyUI is handled by services/comfyui.js and exposed
+// through the same unified IPC surface.
 
 const fs = require('fs');
 const http = require('http');
@@ -104,6 +105,17 @@ function serviceDir(id) {
   return path.join(SERVICES_ROOT, id);
 }
 
+// Source that ships inside the app: vendor/<id> in development, or
+// <Resources>/vendor/<id> in a packaged build.
+function vendoredSource(id) {
+  const roots = [];
+  try { roots.push(path.join(app.getAppPath(), 'vendor', id)); } catch (_) {}
+  try { if (process.resourcesPath) roots.push(path.join(process.resourcesPath, 'vendor', id)); } catch (_) {}
+  return roots.find((dir) => {
+    try { return fs.existsSync(dir) && fs.statSync(dir).isDirectory(); } catch (_) { return false; }
+  }) || '';
+}
+
 function markerPath(id) {
   return path.join(serviceDir(id), SERVICE_SPECS[id].readyMarker);
 }
@@ -172,6 +184,26 @@ async function gitSync(id) {
   const spec = SERVICE_SPECS[id];
   const dir = serviceDir(id);
   fs.mkdirSync(SERVICES_ROOT, { recursive: true });
+  const vendored = vendoredSource(id);
+  if (vendored) {
+    // Use the bundled source. Re-copy only when the services folder is empty
+    // or the bundled path changed, so build output stays in userData.
+    const stampFile = path.join(dir, '.bundled-source');
+    let stamp = '';
+    try { stamp = fs.readFileSync(stampFile, 'utf8'); } catch (_) {}
+    if (stamp === vendored && fs.existsSync(dir)) {
+      progressStep(id, 'Using bundled ' + spec.name + ' source', 8);
+      return;
+    }
+    progressStep(id, 'Copying bundled ' + spec.name + ' source', 6);
+    if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    fs.cpSync(vendored, dir, {
+      recursive: true,
+      filter: (src) => !/(^|\/)\.git(\/|$)/.test(src),
+    });
+    try { fs.writeFileSync(stampFile, vendored); } catch (_) {}
+    return;
+  }
   const gitDir = path.join(dir, '.git');
   if (fs.existsSync(gitDir)) {
     progressStep(id, 'Updating ' + spec.name + ' source', 8);
@@ -416,7 +448,7 @@ async function spawnVoicebox() {
   }
   const proc = spawn(python, ['-m', 'uvicorn', 'backend.main:app', '--host', '127.0.0.1', '--port', String(spec.port)], {
     cwd: dir,
-    env: buildEnv({ PYTHONUNBUFFERED: '1' }),
+    env: buildEnv({ PYTHONUNBUFFERED: '1', VOICEBOX_CORS_ORIGINS: '*' }),
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   attachProcess('voicebox', proc, path.join(dir, 'voicebox.log'));

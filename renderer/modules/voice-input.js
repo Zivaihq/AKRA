@@ -245,13 +245,9 @@ async function startWhisperCppRecording() {
 
 // Send transcript to agent via typing bar
 function sendToAgent(text) {
-  const tbFrame = document.getElementById('typingBar');
-  if (tbFrame?.contentWindow) {
-    tbFrame.contentWindow.postMessage({ 
-      type: 'tb-prompt', 
-      prompt: text 
-    }, '*');
-  }
+  try {
+    window.postMessage({ type: 'tb-prompt', prompt: text }, '*');
+  } catch (_) {}
   
   // Clear input
   updateTypingBarInput('');
@@ -259,13 +255,9 @@ function sendToAgent(text) {
 
 // Update typing bar input
 function updateTypingBarInput(text) {
-  const tbFrame = document.getElementById('typingBar');
-  if (tbFrame?.contentWindow) {
-    tbFrame.contentWindow.postMessage({ 
-      type: 'tb-set-input', 
-      text 
-    }, '*');
-  }
+  try {
+    window.postMessage({ type: 'tb-set-input', text }, '*');
+  } catch (_) {}
 }
 
 // Handle messages from typing bar
@@ -323,13 +315,9 @@ export async function updateVoiceSettings(newSettings) {
   }
   
   // Notify typing bar
-  const tbFrame = document.getElementById('typingBar');
-  if (tbFrame?.contentWindow) {
-    tbFrame.contentWindow.postMessage({ 
-      type: 'tb-voice-settings', 
-      settings: voiceSettings 
-    }, '*');
-  }
+  try {
+    window.postMessage({ type: 'tb-voice-settings', settings: voiceSettings }, '*');
+  } catch (_) {}
 }
 
 // Register global shortcuts
@@ -431,15 +419,9 @@ export function onPushToTalkKeyUp() {
 
 // Update voice UI in typing bar
 function updateVoiceUI(state) {
-  const tbFrame = document.getElementById('typingBar');
-  if (tbFrame?.contentWindow) {
-    tbFrame.contentWindow.postMessage({ 
-      type: 'tb-voice-state', 
-      state,
-      isRecording,
-      isProcessing,
-    }, '*');
-  }
+  try {
+    window.postMessage({ type: 'tb-voice-state', state, isRecording, isProcessing }, '*');
+  } catch (_) {}
 }
 
 // Cleanup

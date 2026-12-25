@@ -1,12 +1,12 @@
 // tests/e2e/palette-helpers.js
-// The command palette lives in the typing-bar drawer, which is a cross-origin
-// iframe. These helpers drive the real UI once instead of duplicating the
-// frame plumbing in every spec.
+// The command palette lives in the typing-bar drawer, which now runs directly
+// in the board page. These helpers drive the real UI once instead of
+// duplicating the plumbing in every spec.
 
 import { expect } from '@playwright/test';
 
 export function barFrame(page) {
-  return page.frameLocator('#typingBar');
+  return page;
 }
 
 export async function waitForBar(page) {

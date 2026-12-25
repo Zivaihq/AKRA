@@ -116,6 +116,7 @@ class CalendarTasksWidget extends BaseWidget {
       this.view = savedState.view || 'month';
       this.currentDate = savedState.currentDate ? new Date(savedState.currentDate) : new Date();
       this.calendars = savedState.calendars || [];
+      this.events = savedState.events || [];
       this.tasks = savedState.tasks || [];
       this.syncToken = savedState.syncToken || null;
     }
@@ -132,6 +133,43 @@ class CalendarTasksWidget extends BaseWidget {
     if (this.accessToken) {
       await this.syncCalendars();
     }
+
+    // Board / agent tool messages.
+    window.addEventListener('message', (e) => {
+      const d = e.data || {};
+      if (d.type === 'akra:calendar:create-event' && d.summary) {
+        this.events.push({
+          id: 'ev-' + Date.now().toString(36),
+          summary: String(d.summary),
+          start: d.start ? { dateTime: d.start } : { date: new Date().toISOString().split('T')[0] },
+          end: d.end ? { dateTime: d.end } : undefined,
+          calendarId: d.calendarId || 'primary',
+        });
+        this.render();
+        this.saveState();
+      }
+      if (d.type === 'akra:tasks:create' && d.title) {
+        this.tasks.push({
+          id: 'task-' + Date.now().toString(36),
+          title: String(d.title).trim(),
+          notes: d.notes || '',
+          completed: false,
+          dueDate: d.dueDate || null,
+          createdAt: new Date().toISOString(),
+        });
+        this.renderTasks();
+        this.saveState();
+      }
+      if (d.type === 'akra:tasks:update' && d.taskId) {
+        const task = this.tasks.find((t) => t.id === d.taskId);
+        if (!task) return;
+        if (typeof d.title === 'string' && d.title.trim()) task.title = d.title.trim();
+        if (typeof d.completed === 'boolean') task.completed = d.completed;
+        if (d.dueDate !== undefined) task.dueDate = d.dueDate || null;
+        this.renderTasks();
+        this.saveState();
+      }
+    });
   }
 
   render() {
@@ -455,6 +493,7 @@ class CalendarTasksWidget extends BaseWidget {
       view: this.view,
       currentDate: this.currentDate.toISOString(),
       calendars: this.calendars,
+      events: this.events,
       tasks: this.tasks,
       syncToken: this.syncToken,
     });
@@ -464,6 +503,7 @@ class CalendarTasksWidget extends BaseWidget {
     if (state.view) this.view = state.view;
     if (state.currentDate) this.currentDate = new Date(state.currentDate);
     if (state.calendars) this.calendars = state.calendars;
+    if (state.events) this.events = state.events;
     if (state.tasks) this.tasks = state.tasks;
     if (state.syncToken) this.syncToken = state.syncToken;
     this.render();

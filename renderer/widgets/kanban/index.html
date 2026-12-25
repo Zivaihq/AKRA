@@ -201,14 +201,39 @@
       columns = d.state.columns; save(); render();
     }
     if (d.type === 'akra:kanban:create-card' && d.title) {
-      const col = columns.find((c) => c.title === d.column) || columns[0];
-      if (col) { col.cards.push({ id: uid(), title: d.title, label: d.label || '', due: d.due || '' }); save(); render(); }
+      const col = columns.find((c) => c.title === d.column || c.id === d.column) || columns[0];
+      if (col) { col.cards.push({ id: uid(), title: d.title, image: '', label: d.label || '', labelText: d.label || '', due: d.due || '' }); save(); render(); }
     }
     if (d.type === 'akra:kanban:move-card' && d.cardId && d.column) {
       let card = null;
       columns.forEach((c) => { const i = c.cards.findIndex((x) => x.id === d.cardId); if (i >= 0) { card = c.cards.splice(i, 1)[0]; } });
       const dest = columns.find((c) => c.title === d.column || c.id === d.column);
       if (card && dest) { dest.cards.push(card); save(); render(); }
+    }
+    if (d.type === 'akra:kanban:create-column' && d.title) {
+      columns.push({ id: uid(), title: String(d.title).trim() || 'New column', cards: [] });
+      save(); render();
+    }
+    if (d.type === 'akra:kanban:update-card' && d.cardId) {
+      let card = null;
+      columns.forEach((c) => { const hit = c.cards.find((x) => x.id === d.cardId); if (hit) card = hit; });
+      if (!card) return;
+      if (typeof d.title === 'string' && d.title.trim()) card.title = d.title.trim();
+      if (typeof d.description === 'string') card.description = d.description;
+      if (typeof d.due === 'string') card.due = d.due;
+      if (d.labels !== undefined) {
+        const label = Array.isArray(d.labels) ? (d.labels[0] || '') : String(d.labels || '');
+        card.label = label;
+        card.labelText = label;
+      }
+      if (d.column) {
+        const dest = columns.find((c) => c.title === d.column || c.id === d.column);
+        if (dest) {
+          columns.forEach((c) => { c.cards = c.cards.filter((x) => x.id !== d.cardId); });
+          dest.cards.push(card);
+        }
+      }
+      save(); render();
     }
   });
 

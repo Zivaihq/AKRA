@@ -110,6 +110,35 @@ class LiveDataWidget extends BaseWidget {
     this.render();
     this.bindEvents();
     this.startAutoRefresh();
+
+    // Board / agent tool messages.
+    window.addEventListener('message', (e) => {
+      const d = e.data || {};
+      if (d.type === 'akra:live-data:add-symbol' && d.symbol) {
+        this.addStock(String(d.symbol).toUpperCase()).then(() => { this.render(); this.saveState(); });
+      }
+      if (d.type === 'akra:live-data:remove-symbol' && d.symbol) {
+        this.removeStock(String(d.symbol).toUpperCase());
+      }
+      if (d.type === 'akra:live-data:add-crypto' && d.id) {
+        this.addCrypto(String(d.id).toLowerCase()).then(() => { this.render(); this.saveState(); });
+      }
+      if (d.type === 'akra:live-data:remove-crypto' && d.id) {
+        this.removeCrypto(String(d.id).toLowerCase());
+      }
+      if (d.type === 'akra:live-data:set-weather' && d.location) {
+        this.setWeather(String(d.location));
+        this.render(); this.saveState();
+      }
+      if (d.type === 'akra:live-data:add-feed' && d.url) {
+        this.addNewsFeed(String(d.url));
+        this.render(); this.saveState();
+      }
+      if (d.type === 'akra:live-data:remove-feed' && d.url) {
+        this.removeNewsFeed(String(d.url));
+      }
+    });
+
     await this.refreshAll();
   }
 

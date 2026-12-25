@@ -387,6 +387,111 @@
     }).filter(Boolean);
   }
 
+  // Character ranges of real code (not strings, template literals or
+  // comments). Minified bundles carry text like `import x from "y"` inside
+  // docs strings; those words must never be rewritten as module syntax.
+  function codeRanges(code) {
+    const ranges = [];
+    const n = code.length;
+    let i = 0;
+    let start = 0;
+    let lastSig = '';
+    let prevWord = '';
+    const push = (a, b) => { if (b > a) ranges.push([a, b]); };
+    const skipQuoted = (j, q) => {
+      j += 1;
+      while (j < n) {
+        const c = code[j];
+        if (c === '\\') { j += 2; continue; }
+        if (c === q) return j + 1;
+        j += 1;
+      }
+      return n;
+    };
+    const skipTemplate = (j) => {
+      while (j < n) {
+        const c = code[j];
+        if (c === '\\') { j += 2; continue; }
+        if (c === '`') return j + 1;
+        if (c === '$' && code[j + 1] === '{') {
+          j += 2;
+          let depth = 1;
+          while (j < n && depth > 0) {
+            const ch = code[j];
+            if (ch === '\\') { j += 2; continue; }
+            if (ch === '"' || ch === "'") { j = skipQuoted(j, ch); continue; }
+            if (ch === '`') { j = skipTemplate(j + 1); continue; }
+            if (ch === '/' && code[j + 1] === '/') { while (j < n && code[j] !== '\n') j += 1; continue; }
+            if (ch === '/' && code[j + 1] === '*') { const e = code.indexOf('*/', j + 2); j = e < 0 ? n : e + 2; continue; }
+            if (ch === '{') depth += 1;
+            else if (ch === '}') depth -= 1;
+            j += 1;
+          }
+          continue;
+        }
+        j += 1;
+      }
+      return n;
+    };
+    const regexWords = ['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await'];
+    while (i < n) {
+      const c = code[i];
+      if (c === '"' || c === "'") { push(start, i); i = skipQuoted(i, c); start = i; lastSig = 'v'; prevWord = ''; continue; }
+      if (c === '`') { push(start, i); i = skipTemplate(i + 1); start = i; lastSig = 'v'; prevWord = ''; continue; }
+      if (c === '/' && code[i + 1] === '/') { push(start, i); i += 2; while (i < n && code[i] !== '\n') i += 1; start = i; continue; }
+      if (c === '/' && code[i + 1] === '*') { push(start, i); const e = code.indexOf('*/', i + 2); i = e < 0 ? n : e + 2; start = i; continue; }
+      if (c === '/') {
+        const isRegex = !lastSig || '([{=,:;!&|?+-*%^~<>'.includes(lastSig) || regexWords.includes(prevWord);
+        if (isRegex) {
+          push(start, i);
+          let j = i + 1;
+          let inClass = false;
+          while (j < n) {
+            const ch = code[j];
+            if (ch === '\\') { j += 2; continue; }
+            if (ch === '[') inClass = true;
+            else if (ch === ']') inClass = false;
+            else if (ch === '/' && !inClass) { j += 1; break; }
+            else if (ch === '\n') break;
+            j += 1;
+          }
+          while (j < n && /[a-z]/i.test(code[j])) j += 1;
+          i = j; start = i; lastSig = 'v'; prevWord = '';
+          continue;
+        }
+      }
+      if (/[A-Za-z_$]/.test(c)) {
+        let j = i + 1;
+        while (j < n && /[\w$]/.test(code[j])) j += 1;
+        prevWord = code.slice(i, j);
+        lastSig = 'w';
+        i = j;
+        continue;
+      }
+      if (c === ' ' || c === '\t' || c === '\n' || c === '\r') { i += 1; continue; }
+      lastSig = c;
+      prevWord = '';
+      i += 1;
+    }
+    push(start, n);
+    return ranges;
+  }
+
+  function replaceInCode(text, re, replacer) {
+    if (!re.global) throw new Error('replaceInCode needs a global regex');
+    const ranges = codeRanges(text);
+    let idx = 0;
+    const inCode = (offset) => {
+      while (idx < ranges.length && ranges[idx][1] <= offset) idx += 1;
+      return idx < ranges.length && ranges[idx][0] <= offset && offset < ranges[idx][1];
+    };
+    return text.replace(re, (...args) => {
+      const offset = args[args.length - 2];
+      if (typeof offset !== 'number' || !inCode(offset)) return args[0];
+      return replacer(...args);
+    });
+  }
+
   function transformModule(code, baseUrl) {
     let out = code;
     const exportedNames = [];
@@ -395,9 +500,13 @@
     const imp = '__nf_import__';
     let re;
 
+    // Dynamic import() calls resolve through the same module loader so lazy
+    // chunks load from the widget's base URL, not the board page.
+    out = replaceInCode(out, /(?<![.\w$])import\s*\(/g, () => imp + '(');
+
     // export { ... } from "..." (including minified no-space forms)
     re = /(?<![\w$])export\s*\{([^}]*)\}\s*from\s*(['"])([^'"]+)\2\s*;?/g;
-    out = out.replace(re, (_m, list, _q, spec) => {
+    out = replaceInCode(out, re, (_m, list, _q, spec) => {
       const items = parseSpecList(list);
       const tmp = '__nf_re_' + Math.random().toString(36).slice(2);
       return 'const ' + tmp + ' = await ' + imp + '(' + JSON.stringify(spec) + ');\n' +
@@ -406,11 +515,12 @@
 
     // export * from "..."
     re = /(?<![\w$])export\s*\*\s*from\s*(['"])([^'"]+)\1\s*;?/g;
-    out = out.replace(re, (_m, _q, spec) => 'Object.assign(__exports, await ' + imp + '(' + JSON.stringify(spec) + '));');
+    out = replaceInCode(out, re, (_m, _q, spec) => 'Object.assign(__exports, await ' + imp + '(' + JSON.stringify(spec) + '));');
 
     // import ... from "..." (also minified `import{a}from"..."`)
-    re = /(?<![\w$])import\s*([^;'"`]+?)\s*from\s*(['"])([^'"]+)\2\s*;?/g;
-    out = out.replace(re, (_m, clause, _q, spec) => {
+    // `(?!\w)` keeps words like "imported from '...'" inside strings safe.
+    re = /(?<![\w$])import(?![\w$])\s*([^;'"`]+?)\s*from\s*(['"])([^'"]+)\2\s*;?/g;
+    out = replaceInCode(out, re, (_m, clause, _q, spec) => {
       const modExpr = '(await ' + imp + '(' + JSON.stringify(spec) + '))';
       const c = clause.trim();
       let result = '';
@@ -437,12 +547,12 @@
     });
 
     // bare import "..."
-    re = /(?<![\w$])import\s*(['"])([^'"]+)\1\s*;?/g;
-    out = out.replace(re, (_m, _q, spec) => 'await ' + imp + '(' + JSON.stringify(spec) + ');');
+    re = /(?<![\w$])import(?![\w$])\s*(['"])([^'"]+)\1\s*;?/g;
+    out = replaceInCode(out, re, (_m, _q, spec) => 'await ' + imp + '(' + JSON.stringify(spec) + ');');
 
     // export declarations
     re = /(?<![\w$])export\s+(default\s+)?(const|let|var|function\s*\*?|async\s+function\s*\*?|class)\s+([A-Za-z_$][\w$]*)/g;
-    out = out.replace(re, (m, def, kw, name) => {
+    out = replaceInCode(out, re, (m, def, kw, name) => {
       if (def) return 'const ' + name + ' = ';
       addExport(name);
       return kw.replace(/\s+/g, ' ') + ' ' + name;
@@ -450,11 +560,11 @@
 
     // export default <expression>
     re = /(?<![\w$])export\s+default\s+/g;
-    out = out.replace(re, '__exports["default"] = ');
+    out = replaceInCode(out, re, () => '__exports["default"] = ');
 
     // export { a, b as c }
     re = /(?<![\w$])export\s*\{([^}]*)\}\s*;?/g;
-    out = out.replace(re, (_m, list) => {
+    out = replaceInCode(out, re, (_m, list) => {
       const items = parseSpecList(list);
       return items.map((it) => '__exports[' + JSON.stringify(it.exported) + '] = ' + it.local + ';').join('\n');
     });
@@ -467,13 +577,28 @@
     if (exportedNames.length) {
       out += '\n' + exportedNames.map((name) => '__exports[' + JSON.stringify(name) + '] = ' + name + ';').join('\n');
     }
-    return out.replace(/import\.meta\.url/g, JSON.stringify(baseUrl));
+    // Modules run inside a Function, where import.meta is a syntax error.
+    // Give them the widget's own module URL instead.
+    const meta = JSON.stringify(baseUrl);
+    // `hot` is a no-op stub: Vite dev modules call import.meta.hot.accept()
+    // and prune(); the app runs without HMR inside the widget host.
+    const hot = '{data:{},accept(){},acceptExports(){},dispose(){},prune(){},decline(){},invalidate(){},on(){},off(){},send(){}}';
+    // Not limited to code ranges: Vite writes `import.meta.env = {...}` and
+    // `import.meta.hot = ...` assignments, and the scanner can misjudge a
+    // slash after a complex expression. A textual swap is safe here.
+    return out.replace(/(?<![\w$])import\.meta(?![\w$])/g,
+      () => '({url:' + meta + ',env:{MODE:"development",DEV:true,PROD:false,SSR:false,BASE_URL:"/"},hot:' + hot + ',resolve:(s)=>new URL(String(s),' + meta + ').href})');
   }
 
   /* ---------- host state ---------- */
   function createState(frameEl, opts) {
     const widgetId = String(opts.widgetId || '');
-    const baseUrl = new URL('widgets/' + encodeURIComponent(widgetId) + '/index.html', window.location.href).href;
+    // A caller-supplied base URL must exist before the window proxy is made,
+    // because the proxy's location is derived from it.
+    let baseUrl = new URL('widgets/' + encodeURIComponent(widgetId) + '/index.html', window.location.href).href;
+    if (opts.baseUrl) {
+      try { baseUrl = new URL(String(opts.baseUrl), window.location.href).href; } catch (_) {}
+    }
     const origin = new URL(baseUrl).origin;
     const state = {
       frame: frameEl,
@@ -560,8 +685,8 @@
       hostname: locUrl.hostname,
       port: locUrl.port,
       pathname: locUrl.pathname,
-      search: '',
-      hash: '',
+      search: locUrl.search,
+      hash: locUrl.hash,
       toString() { return this.href; },
       reload() {
         if (typeof state.onReload === 'function') { try { state.onReload(); return; } catch (_) {} }
@@ -1204,6 +1329,15 @@
           url = new URL('/renderer/widgets/sdk/index.js', window.location.origin).href;
         }
       }
+      // Vite's dev client is a browser HMR runtime (sockets, overlays). The
+      // modules only need its tiny helper API, so serve a local stub instead
+      // of executing the client itself inside the widget.
+      let pathname = '';
+      try { pathname = new URL(url).pathname; } catch (_) {}
+      if (pathname === '/@vite/client') {
+        const hot = { data: {}, accept() {}, acceptExports() {}, dispose() {}, prune() {}, decline() {}, invalidate() {}, on() {}, off() {}, send() {} };
+        return { ErrorOverlay: function () {}, createHotContext: () => hot, injectQuery: (u) => u, removeStyle() {}, updateStyle() {} };
+      }
       if (state.moduleCache.has(url)) return state.moduleCache.get(url);
       const code = await fetchText(url, true);
       return runModuleCode(code, url, state);
@@ -1218,7 +1352,13 @@
     const transformed = transformModule(code, url);
     const factory = new Function('__scope', '__nf_import__', '__exports',
       'with(__scope){ return (async function(){\n' + transformed + '\nreturn __exports;\n}).call(__scope.window); }');
-    await factory(state.scopeProxy, makeImportFunction(state, url), exportsObj);
+    try {
+      await factory(state.scopeProxy, makeImportFunction(state, url), exportsObj);
+    } catch (error) {
+      const err = new Error(String((error && error.message) || error) + ' [' + url + ']');
+      err.cause = error;
+      throw err;
+    }
     return exportsObj;
   }
 
@@ -1287,6 +1427,7 @@
       ':host{all:initial;display:block;position:relative;width:100%;height:100%;overflow:hidden;contain:layout paint;}',
       '.w-root{position:relative;width:100%;height:100%;overflow:hidden;contain:layout paint;}',
       '.w-body{width:100%;min-height:100%;margin:0;}',
+      '.w-root.nf-fill > .w-body{height:100%;min-height:0;}',
       '.w-head{display:none;}',
     ].join('\n');
     shadow.appendChild(baseStyle);
@@ -1319,14 +1460,21 @@
     } catch (_) {}
 
     let htmlText = '';
-    try {
-      htmlText = await fetchText(state.baseUrl, false);
-    } catch (err) {
-      if (!state.destroyed) {
-        state.reportError(err);
-        throw err;
+    if (opts && typeof opts.html === 'string') {
+      htmlText = opts.html;
+      if (opts.baseUrl) {
+        try { state.baseUrl = new URL(opts.baseUrl, window.location.href).href; } catch (_) {}
       }
-      return;
+    } else {
+      try {
+        htmlText = await fetchText(state.baseUrl, false);
+      } catch (err) {
+        if (!state.destroyed) {
+          state.reportError(err);
+          throw err;
+        }
+        return;
+      }
     }
     if (state.destroyed) return;
 
@@ -1399,6 +1547,7 @@
       fragment.appendChild(document.importNode(child, true));
     });
     rootEl.classList.add('nf-root');
+    if (opts && opts.fill) rootEl.classList.add('nf-fill');
     bodyEl.appendChild(fragment);
     // Remove any script elements nested inside body content just in case.
     bodyEl.querySelectorAll('script').forEach((s) => s.remove());
@@ -1489,5 +1638,8 @@
 
   // Mark inline attributes before the browser compiles them when possible.
   window.NF = window.NF || {};
-  window.NF.NativeWidgetHost = { mount, unmount, get, stateOf };
+  function mountHtml(frameEl, html, opts) {
+    return mount(frameEl, Object.assign({}, opts || {}, { html: String(html == null ? '' : html) }));
+  }
+  window.NF.NativeWidgetHost = { mount, mountHtml, unmount, get, stateOf };
 })();

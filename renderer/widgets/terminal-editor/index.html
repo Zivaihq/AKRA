@@ -153,6 +153,34 @@ class TerminalEditorWidget extends BaseWidget {
     }
     
     this.updateTerminalStatus();
+
+    // Board / agent tool messages.
+    window.addEventListener('message', (e) => {
+      const d = e.data || {};
+      if (d.type === 'akra:editor:open' && d.path) {
+        const path = this.files[d.path] || this.files['/workspace/' + d.path];
+        if (path) this.openFile(path === this.files[d.path] ? d.path : '/workspace/' + d.path);
+      }
+      if (d.type === 'akra:editor:save' && d.path) {
+        const path = /^\//.test(d.path) ? d.path : '/workspace/' + d.path;
+        const name = path.split('/').pop();
+        const language = this.getLanguageFromFilename(name);
+        this.files[path] = { content: String(d.content == null ? '' : d.content), language, dirty: false };
+        this.activeFile = path;
+        if (this.editor && window.monaco) {
+          this.editor.setModel(window.monaco.editor.createModel(this.files[path].content, language));
+        }
+        this.renderFileTabs();
+        this.updateStatusBar();
+        this.saveState();
+      }
+      if (d.type === 'akra:terminal:exec' && d.command) {
+        if (!this.terminalArmed) { WidgetSDK.notify('Arm the terminal before running commands'); return; }
+        const cmd = String(d.command);
+        this.terminal.write('\r\n\x1b[32m$ \x1b[0m' + cmd + '\r\n');
+        this.handleTerminalInput(cmd + '\r');
+      }
+    });
   }
 
   async loadMonaco() {

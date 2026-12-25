@@ -223,6 +223,16 @@
     if (d.type === 'akra:charts:add-panel' && d.panel) {
       panels.push(d.panel); save(); render();
     }
+    if (d.type === 'akra:charts:remove-panel' && d.panelId) {
+      panels = panels.filter((p) => p.id !== d.panelId); save(); render();
+    }
+    if (d.type === 'akra:charts:update-panel' && d.panelId) {
+      const panel = panels.find((p) => p.id === d.panelId);
+      if (panel && d.patch && typeof d.patch === 'object') {
+        Object.keys(d.patch).forEach((key) => { if (d.patch[key] !== undefined) panel[key] = d.patch[key]; });
+        save(); render();
+      }
+    }
   });
 
   load(); render();

@@ -97,6 +97,9 @@ function baseHeaders(extra) {
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
     'Cross-Origin-Resource-Policy': 'cross-origin',
+    // The board mounts this client natively, so its assets are fetched from
+    // the board's origin.
+    'Access-Control-Allow-Origin': '*',
     ...extra,
   };
 }

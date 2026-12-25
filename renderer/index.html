@@ -26,6 +26,7 @@
 </script>
 <link rel="stylesheet" href="./tokens.css" />
 <link rel="stylesheet" href="./board.css" />
+<link rel="stylesheet" href="/assets/typing-bar.css" />
 </head>
 <body>
 
@@ -174,7 +175,7 @@
   <!-- Celeste -->
   <div class="obj panel panel-celeste panel-app" id="celeste" data-id="celeste" data-kind="panel" data-title="Celeste">
     <div class="celeste-body">
-      <iframe id="celesteFrame" src="widgets/celeste/index.html" title="Celeste learning app"></iframe>
+      <div id="celesteFrame" class="native-w-frame" role="group" aria-label="Celeste learning app"></div>
     </div>
     <div class="app-grab" aria-hidden="true">
       <i class="gt" data-drag></i><i class="gb" data-drag></i><i class="gl" data-drag></i><i class="gr" data-drag></i>
@@ -196,34 +197,22 @@
         <button type="button" data-rk-tab="openwhispr" data-no-drag>Zivai</button>
       </nav>
       <div class="rk-pane" id="rakazoPaneAgent">
+        <div class="rk-native-stage" id="rakazoAgentStage" hidden></div>
         <div class="rk-state" id="rakazoState">
           <div class="rk-state-title" id="rakazoStateTitle">Connecting to ARGON…</div>
           <div class="rk-state-sub" id="rakazoStateSub">Looking for the local stack on this Mac</div>
           <button type="button" class="rk-btn" id="rakazoRetry" data-no-drag>Start ARGON</button>
-        </div>
-        <iframe id="rakazoFrame" src="about:blank" allow="cross-origin-isolated; clipboard-read; clipboard-write; microphone; camera; fullscreen; autoplay" title="AKRA"></iframe>
-      </div>
-      <div class="rk-pane rk-llm" id="rakazoPaneLlm" hidden>
-        <div class="rk-llm-bar">
-          <span class="rk-llm-status" id="rkLlmStatus">Starting…</span>
-          <button type="button" class="rk-btn" id="rkLlmReload" data-no-drag>Reload</button>
-        </div>
-        <div class="rk-llm-stage">
-          <iframe id="rkLlmFrame" title="FreeLLMAPI dashboard" hidden></iframe>
-          <div class="rk-llm-empty" id="rkLlmEmpty">
-            <b id="rkLlmEmptyTitle">Starting FreeLLMAPI…</b>
-            <span id="rkLlmEmptyText">The embedded router starts with AKRA.</span>
-            <button type="button" class="rk-btn" id="rkLlmRetry" data-no-drag>Retry</button>
-          </div>
+          <button type="button" class="rk-btn" id="rakazoOpenBtn" data-no-drag hidden>Open AKRA in a window</button>
         </div>
       </div>
       <div class="rk-pane rk-llm" id="rakazoPaneComfyui" data-rk-service="comfyui" hidden>
         <div class="rk-llm-bar">
           <span class="rk-llm-status" data-rk-status>Starting…</span>
+          <button type="button" class="rk-btn" data-rk-open data-no-drag hidden>Open in window</button>
           <button type="button" class="rk-btn" data-rk-reload data-no-drag>Reload</button>
         </div>
         <div class="rk-llm-stage">
-          <iframe data-rk-frame title="ComfyUI" hidden></iframe>
+          <div class="rk-native-stage" data-rk-native hidden></div>
           <div class="rk-llm-empty" data-rk-empty>
             <b data-rk-empty-title>Starting ComfyUI…</b>
             <span data-rk-empty-text>ComfyUI installs its Python runtime on first use.</span>
@@ -234,10 +223,11 @@
       <div class="rk-pane rk-llm" id="rakazoPaneVoicebox" data-rk-service="voicebox" hidden>
         <div class="rk-llm-bar">
           <span class="rk-llm-status" data-rk-status>Starting…</span>
+          <button type="button" class="rk-btn" data-rk-open data-no-drag hidden>Open in window</button>
           <button type="button" class="rk-btn" data-rk-reload data-no-drag>Reload</button>
         </div>
         <div class="rk-llm-stage">
-          <iframe data-rk-frame title="voicebox" hidden></iframe>
+          <div class="rk-native-stage" data-rk-native hidden></div>
           <div class="rk-llm-empty" data-rk-empty>
             <b data-rk-empty-title>Starting voicebox…</b>
             <span data-rk-empty-text>voicebox installs its Python and web runtime on first use.</span>
@@ -248,10 +238,11 @@
       <div class="rk-pane rk-llm" id="rakazoPaneHyperframes" data-rk-service="hyperframes" hidden>
         <div class="rk-llm-bar">
           <span class="rk-llm-status" data-rk-status>Starting…</span>
+          <button type="button" class="rk-btn" data-rk-open data-no-drag hidden>Open in window</button>
           <button type="button" class="rk-btn" data-rk-reload data-no-drag>Reload</button>
         </div>
         <div class="rk-llm-stage">
-          <iframe data-rk-frame title="hyperframes" hidden></iframe>
+          <div class="rk-native-stage" data-rk-native hidden></div>
           <div class="rk-llm-empty" data-rk-empty>
             <b data-rk-empty-title>Starting hyperframes…</b>
             <span data-rk-empty-text>hyperframes installs its Bun workspace on first use.</span>
@@ -262,10 +253,11 @@
       <div class="rk-pane rk-llm" id="rakazoPaneOpenwhispr" data-rk-service="openwhispr" hidden>
         <div class="rk-llm-bar">
           <span class="rk-llm-status" data-rk-status>Starting…</span>
+          <button type="button" class="rk-btn" data-rk-open data-no-drag hidden>Open in window</button>
           <button type="button" class="rk-btn" data-rk-reload data-no-drag>Reload</button>
         </div>
         <div class="rk-llm-stage">
-          <iframe data-rk-frame title="Zivai" hidden allow="microphone; clipboard-read; clipboard-write; fullscreen; autoplay"></iframe>
+          <div class="rk-native-stage" data-rk-native hidden></div>
           <div class="rk-llm-empty" data-rk-empty>
             <b data-rk-empty-title>Starting Zivai…</b>
             <span data-rk-empty-text>Zivai starts with AKRA.</span>
@@ -356,7 +348,7 @@
 </div>
 
 <div id="typing-bar-wrap">
-  <iframe id="typingBar" allow="cross-origin-isolated; microphone; camera; clipboard-read; clipboard-write"></iframe>
+  <div id="root"></div>
 </div>
 
 <div id="tourOverlay" class="tour-overlay">
@@ -449,7 +441,7 @@
           <input type="file" id="wsHtmlFileInput" accept=".html,.htm,text/html" hidden />
           <button type="button" class="ws-btn" id="wsHtmlPreviewBtn">Refresh preview</button>
         </div>
-        <div class="ws-preview"><iframe id="wsHtmlPreview" sandbox="allow-scripts" title="Widget preview"></iframe></div>
+        <div class="ws-preview"><div id="wsHtmlPreview" class="native-w-frame" role="group" aria-label="Widget preview"></div></div>
         <div class="ws-row" style="margin-top:14px">
           <button type="button" class="ws-btn dark" id="wsHtmlAdd">Add HTML widget</button>
         </div>
@@ -472,5 +464,7 @@
 <script src="./board/app.js"></script>
 
 <script src="./board/widget-errors.js"></script>
+<script src="/bridge.js"></script>
+<script type="module" src="/assets/typing-bar.js"></script>
 </body>
 </html>

@@ -12,14 +12,8 @@
 
   const $ = (id) => document.getElementById(id);
 
-  function barFrame() {
-    return document.getElementById('typingBar');
-  }
-
   function postToBar(message) {
-    const frame = barFrame();
-    if (!frame || !frame.contentWindow) return;
-    try { frame.contentWindow.postMessage(message, '*'); } catch (_) {}
+    try { window.postMessage(message, '*'); } catch (_) {}
   }
 
   function readJSON(key, fallback) {
@@ -121,39 +115,12 @@
     ]);
     if (!force && key === lastSyncKey) return;
     lastSyncKey = key;
-    const walletPayload = {
-      type: 'argon-auth',
-      username: wallet.username,
-      password: wallet.password,
-      email: wallet.email,
-      firstName: wallet.firstName,
-      lastName: wallet.lastName,
-      name: account.name,
-    };
-    document.querySelectorAll('iframe').forEach((frame) => {
-      if (frame.id === 'celesteFrame') return;
-      let origin = '';
-      try {
-        const parsed = new URL(frame.src);
-        if (parsed.port === '3100' || parsed.port === '5199') origin = parsed.origin;
-      } catch (_) { return; }
-      try {
-        frame.contentWindow.postMessage(origin === WALLET_ORIGIN ? walletPayload : { type: 'argon-account', account }, origin);
-      } catch (_) {}
-    });
-    const celeste = $('celesteFrame');
-    if (celeste && celeste.contentWindow) {
-      try { celeste.contentWindow.postMessage({ type: 'argon-account', account }, '*'); } catch (_) {}
-    }
     document.querySelectorAll('[data-w-frame].native-w-frame').forEach((frame) => {
       try { if (frame.contentWindow) frame.contentWindow.postMessage({ type: 'argon-account', account }, '*'); } catch (_) {}
     });
   }
 
   setInterval(() => syncWidgets(false), 10000);
-  document.addEventListener('load', (event) => {
-    if (event.target && event.target.tagName === 'IFRAME') syncWidgets(true);
-  }, true);
   window.addEventListener('message', (event) => {
     if (event.data && event.data.type === 'argon-auth-ok') syncWidgets(false);
   });
@@ -235,20 +202,7 @@
   function signOut() {
     localStorage.removeItem(ACCOUNT_KEY);
     lastSyncKey = '';
-    // Sign the wallet out too, and let Celeste drop its greeting. Both live in
-    // iframes on other origins, so a message is the only way to reach them.
-    document.querySelectorAll('iframe').forEach((frame) => {
-      try {
-        const parsed = new URL(frame.src);
-        if (parsed.port === '3100') {
-          frame.contentWindow.postMessage({ type: 'argon-signout' }, parsed.origin);
-        }
-      } catch (_) { /* ignore frames we cannot parse */ }
-    });
-    const celeste = $('celesteFrame');
-    if (celeste && celeste.contentWindow) {
-      try { celeste.contentWindow.postMessage({ type: 'argon-account', account: null }, '*'); } catch (_) {}
-    }
+    // Signed-in widgets are native mounts in this window, so post directly.
     document.querySelectorAll('[data-w-frame].native-w-frame').forEach((frame) => {
       try { if (frame.contentWindow) frame.contentWindow.postMessage({ type: 'argon-account', account: null }, '*'); } catch (_) {}
     });
@@ -328,8 +282,7 @@
   }
 
   window.addEventListener('message', (event) => {
-    const frame = barFrame();
-    if (!frame || event.source !== frame.contentWindow) return;
+    if (event.source !== window) return;
     const data = event.data;
     if (!data) return;
     if (data.type === 'tb-auth-submit') {

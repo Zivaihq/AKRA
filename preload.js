@@ -195,6 +195,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
   },
 
+  // Board RPC: the main-process MCP server sends tool calls to the board.
+  onBoardRpc: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, message) => {
+      try { callback(message); } catch (error) { console.error('[Preload] board RPC handler failed:', error); }
+    };
+    ipcRenderer.on('board:rpc', listener);
+    return () => ipcRenderer.removeListener('board:rpc', listener);
+  },
+  respondBoardRpc: (message) => {
+    ipcRenderer.send('board:rpc:result', message);
+  },
+
   // Legacy compatibility - direct invoke for platform info (handled in shim)
   invoke: (channel, ...args) => invoke(channel, ...args),
 
