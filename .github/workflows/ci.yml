@@ -3,9 +3,9 @@ name: CI
 
 on:
   push:
-    branches: [main, develop, production-ready, premium-upgrade]
+    branches: [main, develop, production-ready]
   pull_request:
-    branches: [main, develop, production-ready, premium-upgrade]
+    branches: [main, develop, production-ready]
 
 jobs:
   lint-and-typecheck:
