@@ -1,0 +1,35 @@
+# Description: Runs shellcheck on tracked shell scripts when they change
+name: 'CI: Shell Validation'
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '**/*.sh'
+  pull_request:
+    paths:
+      - '**/*.sh'
+
+permissions:
+  contents: read
+
+jobs:
+  shell-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install shellcheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+
+      - name: Run shellcheck
+        run: bash ./tools/ci/src/cicd/check-shell.sh
+
+      - name: Test ComfyUI E2E launcher lifecycle
+        run: bash ./scripts/start-comfyui-e2e.test.sh
+
+      - name: Check ComfyUI container versions
+        run: ./tools/ci/src/cicd/check-comfyui-container-version.sh

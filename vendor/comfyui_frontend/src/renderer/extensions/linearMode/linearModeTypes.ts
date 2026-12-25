@@ -1,0 +1,22 @@
+import type { AugmentedResultItem } from '@comfyorg/api-client/results/resultItem'
+import type { AssetItem } from '@comfyorg/assets-core/schema'
+
+export interface InProgressItem {
+  id: string
+  jobId: string
+  state: 'skeleton' | 'latent' | 'image'
+  latentPreviewUrl?: string
+  output?: AugmentedResultItem
+}
+
+export interface OutputSelection {
+  asset?: AssetItem
+  output?: AugmentedResultItem
+  canShowPreview: boolean
+  latentPreviewUrl?: string
+  showSkeleton?: boolean
+}
+
+export type SelectionValue =
+  | { id: string; kind: 'inProgress'; itemId: string }
+  | { id: string; kind: 'history'; assetId: string; key: number }

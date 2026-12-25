@@ -1,0 +1,66 @@
+import type {
+  BillingBalanceResponse,
+  BillingCapabilitiesResponse,
+  BillingStatusResponse,
+} from '@comfyorg/ingest-types'
+import { createBillingCapabilities } from '@e2e/fixtures/data/billingCapabilities'
+import { jsonRoute } from '@e2e/fixtures/utils/jsonRoute'
+import type { Page } from '@playwright/test'
+
+interface MockBillingOptions {
+  workspaceId?: string
+  billingBalance?: BillingBalanceResponse
+  billingStatus?: BillingStatusResponse
+  billingCapabilities?:
+    | BillingCapabilitiesResponse
+    | Promise<BillingCapabilitiesResponse>
+  billingCapabilitiesStatus?: number
+}
+
+export const DEFAULT_BILLING_STATUS: BillingStatusResponse = {
+  is_active: true,
+  has_funds: true,
+  subscription_status: 'active',
+  subscription_tier: 'PRO',
+  subscription_duration: 'MONTHLY',
+  billing_status: 'paid',
+  max_seats: 1,
+  occupied_seats: 1,
+  ended_at: null,
+  team_credit_stop: null,
+  scheduled_change: null,
+  next_charge: null,
+}
+
+/**
+ * Minimal valid billing shapes so the billing facade resolves while a
+ * subscription dialog mounts.
+ */
+export async function mockBilling(
+  page: Page,
+  {
+    workspaceId = 'ws-personal',
+    billingBalance = { amount_micros: 0, currency: 'usd' },
+    billingStatus = DEFAULT_BILLING_STATUS,
+    billingCapabilities = createBillingCapabilities(workspaceId),
+    billingCapabilitiesStatus,
+  }: MockBillingOptions = {},
+) {
+  await page.route('**/api/billing/status', (r) =>
+    r.fulfill(jsonRoute(billingStatus)),
+  )
+  await page.route('**/api/billing/capabilities', async (r) => {
+    if (r.request().method() !== 'GET') return r.fallback()
+    if (billingCapabilitiesStatus !== undefined) {
+      await r.fulfill({ status: billingCapabilitiesStatus })
+      return
+    }
+    await r.fulfill(jsonRoute(await billingCapabilities))
+  })
+  await page.route('**/api/billing/balance', (r) =>
+    r.fulfill(jsonRoute(billingBalance)),
+  )
+  await page.route('**/api/billing/plans', (r) =>
+    r.fulfill(jsonRoute({ plans: [] })),
+  )
+}

@@ -1,0 +1,25 @@
+diff --git a/src/lib/litegraph/src/LGraphNode.ts b/src/lib/litegraph/src/LGraphNode.ts
+index b1f7ec9bb3f..3e69c7ceef1 100644
+--- a/src/lib/litegraph/src/LGraphNode.ts
++++ b/src/lib/litegraph/src/LGraphNode.ts
+@@ -1392,6 +1392,20 @@ export class LGraphNode
+         for (let index = 0; index < this.widgets.length; index++) {
+           const widget = this.widgets[index]
+           if (widget.serialize === false) continue
++          // DETECTION PROOF (row 3, persistence): ImpactInt drops its last
++          // widget value. Expected: S3 red and every other tier remains green.
++          const detectionProofTier = (
++            globalThis as {
++              __COMFY_CUSTOM_NODE_DETECTION_PROOF_TIER__?: string
++            }
++          ).__COMFY_CUSTOM_NODE_DETECTION_PROOF_TIER__
++          if (
++            detectionProofTier === 'S3' &&
++            this.type === 'ImpactInt' &&
++            restoration.positional.length > 0 &&
++            positionalIndex >= restoration.positional.length - 1
++          )
++            break
+           const restored = useWidgetValueStore().getRestoredWidgetValue(
+             graphId,
+             this.id,

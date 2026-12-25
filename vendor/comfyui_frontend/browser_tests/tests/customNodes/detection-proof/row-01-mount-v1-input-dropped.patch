@@ -1,0 +1,26 @@
+diff --git a/src/services/litegraphService.ts b/src/services/litegraphService.ts
+index 6bb007d8e6..3037256895 100644
+--- a/src/services/litegraphService.ts
++++ b/src/services/litegraphService.ts
+@@ -445,7 +445,20 @@ export const useLitegraphService = () => {
+       inputs
+     )
+ 
+-    for (const inputSpec of orderedInputSpecs) {
++    // DETECTION PROOF (row 1, mount v1): drop ImpactInt's declared value
++    // only in the canvas renderer. Expected: S1 red and S2 remains green.
++    const detectionProofTier = (
++      globalThis as {
++        __COMFY_CUSTOM_NODE_DETECTION_PROOF_TIER__?: string
++      }
++    ).__COMFY_CUSTOM_NODE_DETECTION_PROOF_TIER__
++    const detectionProof =
++      detectionProofTier === 'S1' &&
++      nodeDefinition(node)?.name === 'ImpactInt' &&
++      !useSettingStore().get('Comfy.VueNodes.Enabled')
++        ? orderedInputSpecs.slice(0, -1)
++        : orderedInputSpecs
++    for (const inputSpec of detectionProof) {
+       addInputSocket(node, inputSpec)
+       addInputWidget(node, inputSpec)
+     }

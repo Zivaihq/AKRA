@@ -1,0 +1,85 @@
+<template>
+  <Menu v-model:open="open" :items="menuItems" class="min-w-56">
+    <template #trigger>
+      <Button
+        size="lg"
+        class="absolute top-[calc(var(--workflow-tabs-height)+16px)] left-4 gap-2.5 pr-2 pl-3 shadow-md data-[state=open]:bg-muted"
+        :aria-label="t('linearMode.appModeToolbar.appBuilder')"
+      >
+        <i class="icon-[lucide--hammer]" />
+        <span class="text-sm font-medium">
+          {{ t('linearMode.appModeToolbar.appBuilder') }}
+        </span>
+        <i class="icon-[lucide--chevron-down] text-muted-foreground" />
+      </Button>
+    </template>
+  </Menu>
+</template>
+
+<script setup lang="ts">
+import Button from '@comfyorg/design-system/button/Button'
+import type {
+  MenuItem,
+  MenuItemCommandEvent,
+} from '@comfyorg/design-system/lib/menu/types'
+import Menu from '@comfyorg/design-system/menu/Menu'
+import { storeToRefs } from 'pinia'
+import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+import { useAppMode } from '@/composables/useAppMode'
+import { useErrorHandling } from '@/composables/useErrorHandling'
+import { useWorkflowService } from '@/platform/workflow/core/services/workflowService'
+import { useWorkflowStore } from '@/platform/workflow/management/stores/workflowStore'
+import { useAppModeStore } from '@/stores/appModeStore'
+
+const { t } = useI18n()
+const appModeStore = useAppModeStore()
+const { hasOutputs } = storeToRefs(appModeStore)
+const { setMode } = useAppMode()
+const workflowService = useWorkflowService()
+const workflowStore = useWorkflowStore()
+const { toastErrorHandler } = useErrorHandling()
+const open = ref(false)
+
+const menuItems = computed<MenuItem[]>(() => [
+  {
+    label: t('g.save'),
+    icon: 'icon-[lucide--save]',
+    disabled: !hasOutputs.value,
+    command: onSave,
+  },
+  { separator: true },
+  {
+    label: t('builderMenu.enterAppMode'),
+    icon: 'icon-[lucide--panels-top-left]',
+    command: onEnterAppMode,
+  },
+  { separator: true },
+  {
+    label: t('builderMenu.exitAppBuilder'),
+    icon: 'icon-[lucide--x]',
+    command: onExitBuilder,
+  },
+])
+
+async function onSave({ originalEvent }: MenuItemCommandEvent) {
+  originalEvent.preventDefault()
+  const workflow = workflowStore.activeWorkflow
+  if (!workflow) return
+  try {
+    const saved = await workflowService.saveWorkflow(workflow)
+    if (saved) open.value = false
+  } catch (error) {
+    toastErrorHandler(error)
+  }
+}
+
+function onEnterAppMode() {
+  setMode('app')
+}
+
+function onExitBuilder() {
+  appModeStore.exitBuilder()
+}
+</script>
