@@ -260,16 +260,13 @@
   var cellDefs = [];
   var activeTasks = [];
   var updatedAt = 0;
+  var connectionError = '';
   var hoverId = null;
   var lastGeomKey = '';
   var lastCellsKey = '';
   var cardRaf = 0;
 
   var DEMO = [{ id: 'argon', name: 'ARGON', glyph: 'A', state: 'ok', windows: [] }];
-  var DEMO_TASKS = [
-    { id: 'argon:demo:1', title: 'Provision Cloud PC', detail: 'ARGON · Working', state: 'running', startedAt: Date.now() - 4 * 60000 },
-    { id: 'argon:demo:2', title: 'Review pull request #42', detail: 'ARGON · Waiting on you', state: 'attention', startedAt: Date.now() - 11 * 60000 }
-  ];
 
   function esc(v) {
     return String(v === undefined || v === null ? '' : v).replace(/[&<>"']/g, function (c) {
@@ -307,7 +304,7 @@
     var label = count === 0 ? 'idle' : count === 1 ? '1 task' : count + ' tasks';
     return '<button type="button" class="cell" data-id="' + esc(p.id) + '">' +
       '<span class="ring">' + ringSvg(count > 0 ? 1 : 0, color, false) +
-      '<span class="glyph">A</span></span>' +
+      '<span class="glyph">' + esc(p.glyph || 'A') + '</span></span>' +
       '<span class="pct task-count">' + label + '</span>' +
       '</button>';
   }
@@ -443,7 +440,8 @@
       lastCellsKey = cellsKey;
       cells.innerHTML = cellDefs.map(cellHtml).join('');
     }
-    live.textContent = (activeTasks.length ? activeTasks.length + ' active task' + (activeTasks.length === 1 ? '' : 's') : 'ARGON idle') +
+    live.textContent = (connectionError ? connectionError
+      : (activeTasks.length ? activeTasks.length + ' active task' + (activeTasks.length === 1 ? '' : 's') : 'ARGON idle')) +
       (updatedAt ? ' · ' + new Date(updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
     if (hoverId) schedulePaintCard();
   }
@@ -511,7 +509,9 @@
     var parts = ['<div class="title">' + esc(p.glyph || 'A') + ' ARGON<em>' + activeTasks.length + '</em></div>',
       '<div class="plan">' + (activeTasks.length === 1 ? '1 active task' : activeTasks.length + ' active tasks') +
       ' · ' + (state === 'attention' ? 'needs attention' : state === 'running' ? 'running' : 'idle') + '</div>'];
-    if (activeTasks.length) {
+    if (connectionError) {
+      parts.push('<div class="note">' + esc(connectionError) + '</div>');
+    } else if (activeTasks.length) {
       parts.push('<div class="tasks-inline">' + taskRows(activeTasks) + '</div>');
     } else {
       parts.push('<div class="note">No tasks running right now.</div>');
@@ -606,13 +606,24 @@
   }
 
   async function readTasks() {
-    if (!invoke) { cellDefs = DEMO; activeTasks = DEMO_TASKS; updatedAt = Date.now(); layout(); return; }
+    if (!invoke) {
+      activeTasks = [];
+      connectionError = 'ARGON unavailable — widget bridge is offline';
+      updatedAt = Date.now();
+      lastCellsKey = '';
+      layout();
+      return;
+    }
     try {
       var tasks = await invoke('notch:tasks');
       activeTasks = Array.isArray(tasks) ? tasks : [];
+      connectionError = '';
       updatedAt = Date.now();
-    } catch (_) {
+    } catch (error) {
       activeTasks = [];
+      connectionError = 'ARGON unavailable — ' + (error && error.message ? error.message : 'task feed failed');
+      updatedAt = Date.now();
+      lastCellsKey = '';
     }
     cellDefs = DEMO;
     layout();
@@ -633,7 +644,7 @@
   paintSegs();
   paintSheet();
   cellDefs = DEMO;
-  activeTasks = DEMO_TASKS;
+  activeTasks = [];
   layout();
   readTasks();
   setInterval(readTasks, 15000);

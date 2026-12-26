@@ -5,173 +5,1165 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>AI Image</title>
 <style>
-  *{box-sizing:border-box;margin:0;padding:0}
-  html,body{height:100%;font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#fafafa;color:#1a1a2e;overflow:hidden}
-  .widget{height:100%;display:flex;flex-direction:column}
-  .composer{padding:12px;border-bottom:1px solid #e5e5e5;background:#fff;flex-shrink:0}
-  .row{display:flex;gap:8px;align-items:center}
-  textarea{flex:1;resize:none;border:1px solid #e5e5e5;border-radius:8px;padding:9px 11px;font-size:13px;font-family:inherit;height:58px;background:#fafafa}
-  textarea:focus{outline:none;border-color:#3b82f6;background:#fff}
-  .btn{border:none;border-radius:8px;padding:9px 14px;font-size:12px;font-weight:600;cursor:pointer;background:#f0f0f0;color:#333}
-  .btn:hover{background:#e6e6e6}
-  .btn.primary{background:#111;color:#fff}
-  .btn.primary:hover{background:#333}
-  .btn:disabled{opacity:.5;cursor:default}
-  .styles{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
-  .chip{border:1px solid #e5e5e5;background:#fff;border-radius:99px;padding:4px 10px;font-size:11px;cursor:pointer;color:#555}
-  .chip.on{background:#111;color:#fff;border-color:#111}
-  .gallery{flex:1;overflow-y:auto;padding:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;align-content:start}
-  .tile{position:relative;border-radius:10px;overflow:hidden;background:#eceef2;aspect-ratio:1;border:1px solid #e5e5e5}
-  .tile img{width:100%;height:100%;object-fit:cover;display:block}
-  .tile .cap{position:absolute;left:0;right:0;bottom:0;padding:18px 8px 7px;font-size:10px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.65));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .tile .save{position:absolute;top:6px;right:6px;border:none;background:rgba(0,0,0,.55);color:#fff;border-radius:5px;font-size:10px;padding:3px 7px;cursor:pointer;opacity:0;transition:opacity .15s}
-  .tile:hover .save{opacity:1}
-  .empty{grid-column:1/-1;text-align:center;color:#9aa0a6;font-size:12px;padding:30px 20px;line-height:1.6}
-  .empty b{display:block;color:#555;font-size:14px;margin-bottom:6px}
-  .status{font-size:11px;color:#888;margin-top:6px}
-  .pulse{display:inline-block;width:7px;height:7px;border-radius:50%;background:#3b82f6;margin-right:6px;animation:p 1s infinite}
-  @keyframes p{0%,100%{opacity:.3}50%{opacity:1}}
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f6f7f9; color: #14161a; overflow: hidden; -webkit-font-smoothing: antialiased; }
+  button, input, select, textarea { font-family: inherit; }
+  .widget { height: 100%; display: flex; flex-direction: column; background: #fafafa; min-height: 0; }
+
+  /* ---------- top bar ---------- */
+  .topbar { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: #fff; border-bottom: 1px solid #e8e9ec; flex-shrink: 0; }
+  .brand { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; letter-spacing: -0.01em; color: #14161a; white-space: nowrap; }
+  .brand svg { width: 16px; height: 16px; color: #111; }
+  .topbar .spacer { flex: 1; }
+  .pill { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 600; padding: 3px 8px; border-radius: 99px; background: #f1f2f4; color: #5b616b; white-space: nowrap; }
+  .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .8; }
+  .pill.ok { background: #e7f7ee; color: #0f7a3d; }
+  .pill.warn { background: #fff4e0; color: #9a6b00; }
+  .pill.error { background: #fdecec; color: #c02626; }
+  .icon-btn { width: 28px; height: 28px; border: 1px solid #e2e4e8; border-radius: 8px; background: #fff; color: #3a3f47; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; line-height: 1; flex-shrink: 0; }
+  .icon-btn:hover { background: #f3f4f6; }
+  .icon-btn svg { width: 15px; height: 15px; }
+
+  /* ---------- parameter bar ---------- */
+  .controls { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; padding: 8px 12px; background: #fff; border-bottom: 1px solid #e8e9ec; flex-shrink: 0; }
+  .ctl { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 120px; }
+  .ctl.narrow { flex: 0 1 104px; }
+  .ctl > span { font-size: 9.5px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: #8a8f98; }
+  .select { width: 100%; min-width: 0; border: 1px solid #dfe2e7; border-radius: 8px; padding: 6px 8px; font-size: 12px; color: #14161a; background: #fff; cursor: pointer; text-overflow: ellipsis; appearance: none; -webkit-appearance: none; background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%236b7280' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; padding-right: 24px; }
+  .select:focus, .input:focus, textarea:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12); }
+  .select:disabled { background-color: #f5f6f7; color: #9aa0a6; cursor: default; }
+
+  /* ---------- composer ---------- */
+  .composer { display: flex; gap: 10px; align-items: stretch; padding: 10px 12px; background: #fff; border-bottom: 1px solid #e8e9ec; flex-shrink: 0; }
+  .composer textarea { flex: 1; min-width: 0; resize: none; height: 62px; border: 1px solid #dfe2e7; border-radius: 10px; padding: 9px 11px; font-size: 13px; line-height: 1.45; color: #14161a; background: #fbfbfc; }
+  .composer textarea::placeholder { color: #9aa0a6; }
+  .composer textarea:focus { background: #fff; }
+  .gen-col { display: flex; flex-direction: column; gap: 4px; align-items: stretch; flex-shrink: 0; }
+  .btn { border: none; border-radius: 8px; padding: 8px 12px; font-size: 12px; font-weight: 600; cursor: pointer; background: #eef0f3; color: #262a31; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 7px; transition: background .15s ease, opacity .15s ease; }
+  .btn:hover { background: #e3e6ea; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.primary { background: #111; color: #fff; }
+  .btn.primary:hover { background: #2a2d33; }
+  .btn.primary:disabled { background: #111; }
+  .btn.danger { background: #fdecec; color: #c02626; }
+  .btn.danger:hover { background: #fbdede; }
+  .gen-btn { flex: 1; padding: 0 18px; min-width: 112px; font-size: 13px; border-radius: 10px; }
+  .gen-hint { font-size: 10px; color: #9aa0a6; text-align: center; white-space: nowrap; }
+  .spinner { width: 14px; height: 14px; border: 2px solid rgba(255, 255, 255, 0.32); border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; display: none; flex-shrink: 0; }
+  .btn.primary.loading .spinner { display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ---------- status bar ---------- */
+  .statusbar { display: flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: 11.5px; line-height: 1.35; min-height: 28px; color: #6b7280; background: #fafafa; border-bottom: 1px solid #e8e9ec; flex-shrink: 0; word-break: break-word; }
+  .statusbar::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+  .statusbar.ok { color: #0f7a3d; }
+  .statusbar.warn { color: #9a6b00; background: #fffaf0; }
+  .statusbar.error { color: #b42318; background: #fff5f5; }
+  .statusbar.busy { color: #2563eb; background: #f5f9ff; }
+  .statusbar.busy::before { width: 10px; height: 10px; background: transparent; border: 2px solid rgba(37, 99, 235, 0.25); border-top-color: #2563eb; border-radius: 50%; animation: spin .7s linear infinite; }
+  .statusbar:empty { display: none; }
+
+  /* ---------- gallery ---------- */
+  .gallery { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; align-content: start; }
+  .tile { position: relative; display: flex; flex-direction: column; background: #fff; border: 1px solid #e6e7ea; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04); transition: box-shadow .18s ease, transform .18s ease; }
+  .tile:hover { box-shadow: 0 8px 22px rgba(16, 24, 40, 0.1); transform: translateY(-1px); }
+  .thumb { display: block; width: 100%; aspect-ratio: 1 / 1; border: none; padding: 0; background: #eceef2; cursor: zoom-in; overflow: hidden; position: relative; }
+  .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .3s ease; -webkit-user-drag: none; }
+  .tile:hover .thumb img { transform: scale(1.035); }
+  .cap { padding: 8px 9px 9px; min-width: 0; }
+  .cap-prompt { font-size: 11.5px; font-weight: 600; line-height: 1.35; color: #1c1f24; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+  .cap-meta { font-size: 10px; color: #8a8f98; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile-actions { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; opacity: 0; transition: opacity .15s ease; }
+  .tile:hover .tile-actions, .tile:focus-within .tile-actions { opacity: 1; }
+  .tile-btn { border: none; border-radius: 6px; padding: 4px 7px; font-size: 10px; font-weight: 700; letter-spacing: 0.01em; background: rgba(17, 18, 20, 0.74); color: #fff; cursor: pointer; line-height: 1.25; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .tile-btn:hover { background: rgba(17, 18, 20, 0.92); }
+  .tile-btn.danger:hover { background: #c02626; }
+  .tile-btn:disabled { opacity: .7; cursor: default; }
+  @media (hover: none) { .tile-actions { opacity: 1; } }
+
+  /* ---------- empty state ---------- */
+  .empty { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 7px; padding: 44px 24px; min-height: 240px; color: #7c828c; }
+  .empty svg { width: 46px; height: 46px; opacity: .5; margin-bottom: 4px; }
+  .empty h4 { font-size: 14.5px; font-weight: 700; color: #2b2f36; }
+  .empty p { font-size: 12px; line-height: 1.55; max-width: 400px; }
+  .empty .btn { margin-top: 8px; }
+
+  /* ---------- overlays ---------- */
+  .overlay { position: fixed; inset: 0; z-index: 70; background: rgba(13, 15, 20, 0.56); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 18px; animation: fadeIn .14s ease; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  /* ---------- settings sheet ---------- */
+  .sheet { width: min(700px, 100%); max-height: 100%; display: flex; flex-direction: column; background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.3); }
+  .sheet-head { display: flex; align-items: flex-start; gap: 12px; padding: 16px 18px 13px; border-bottom: 1px solid #eef0f2; flex-shrink: 0; }
+  .sheet-head h3 { font-size: 15px; font-weight: 700; color: #14161a; }
+  .sheet-head p { font-size: 11.5px; color: #7a8089; line-height: 1.5; margin-top: 3px; max-width: 540px; }
+  .sheet-head .icon-btn { margin-left: auto; border: none; background: transparent; font-size: 14px; }
+  .sheet-body { padding: 14px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .sheet-foot { display: flex; align-items: center; gap: 10px; padding: 11px 18px; border-top: 1px solid #eef0f2; background: #fcfcfd; flex-shrink: 0; }
+  .sheet-foot .spacer { flex: 1; }
+  .prov-card { border: 1px solid #e6e7ea; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 9px; background: #fcfcfd; }
+  .prov-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .prov-head h4 { font-size: 13px; font-weight: 700; color: #14161a; }
+  .prov-hint { font-size: 11.5px; color: #7a8089; line-height: 1.45; margin-top: 2px; }
+  .badge { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 99px; white-space: nowrap; flex-shrink: 0; }
+  .badge.ok { background: #e7f7ee; color: #0f7a3d; }
+  .badge.warn { background: #fff4e0; color: #9a6b00; }
+  .row { display: flex; gap: 7px; align-items: center; }
+  .row.wrap { flex-wrap: wrap; align-items: flex-end; }
+  .row .grow { flex: 1; min-width: 150px; }
+  .input { width: 100%; min-width: 0; flex: 1; border: 1px solid #dfe2e7; border-radius: 8px; padding: 7px 10px; font-size: 12px; color: #14161a; background: #fff; }
+  .input::placeholder { color: #9aa0a6; }
+  .mini-field { display: flex; flex-direction: column; gap: 3px; flex: 1 1 150px; min-width: 0; font-size: 9.5px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: #8a8f98; }
+  .mini-field .input, .mini-field select { text-transform: none; letter-spacing: normal; font-weight: 400; }
+  .prov-keyhint { font-size: 11px; color: #7a8089; line-height: 1.5; }
+  .prov-error { font-size: 11.5px; color: #b42318; background: #fff5f5; border-radius: 7px; padding: 6px 9px; line-height: 1.4; }
+  .prov-ok { font-size: 11.5px; color: #0f7a3d; background: #f0faf4; border-radius: 7px; padding: 6px 9px; line-height: 1.4; }
+  .link-btn { border: none; background: none; padding: 0; font-size: 11px; font-weight: 700; color: #2563eb; cursor: pointer; }
+  .link-btn:hover { text-decoration: underline; }
+  .link-btn.danger { color: #c02626; }
+  .link-btn:disabled { color: #9aa0a6; cursor: default; text-decoration: none; }
+  .empty-note { font-size: 12px; color: #7a8089; line-height: 1.5; padding: 8px 0; }
+
+  /* ---------- lightbox ---------- */
+  .lb-inner { position: relative; width: min(880px, 100%); max-height: 100%; display: flex; flex-direction: column; background: #101216; color: #f2f4f7; border-radius: 16px; overflow: hidden; box-shadow: 0 28px 80px rgba(0, 0, 0, 0.5); }
+  .lb-stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: #0a0b0e; padding: 14px 52px; }
+  .lb-stage img { display: block; max-width: 100%; max-height: 60vh; object-fit: contain; border-radius: 6px; background: #1a1c21; }
+  .lb-close { position: absolute; top: 10px; right: 10px; z-index: 2; width: 28px; height: 28px; border: none; border-radius: 8px; background: rgba(255, 255, 255, 0.14); color: #fff; cursor: pointer; font-size: 12px; }
+  .lb-close:hover { background: rgba(255, 255, 255, 0.26); }
+  .lb-nav { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; width: 32px; height: 50px; border: none; border-radius: 10px; background: rgba(255, 255, 255, 0.12); color: #fff; font-size: 22px; line-height: 1; cursor: pointer; }
+  .lb-nav:hover { background: rgba(255, 255, 255, 0.24); }
+  .lb-nav:disabled { opacity: 0.22; cursor: default; background: rgba(255, 255, 255, 0.12); }
+  .lb-nav.prev { left: 10px; }
+  .lb-nav.next { right: 10px; }
+  .lb-info { padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 8px; background: #15171c; flex-shrink: 0; }
+  .lb-prompt { font-size: 12.5px; line-height: 1.5; max-height: 62px; overflow-y: auto; word-break: break-word; color: #eef0f3; }
+  .lb-meta { font-size: 11px; color: #9aa1ad; line-height: 1.4; word-break: break-word; }
+  .lb-revised { font-size: 11px; color: #8f96a3; font-style: italic; line-height: 1.45; display: none; word-break: break-word; }
+  .lb-actions { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 2px; }
+  .lb-actions .btn { background: #242830; color: #eef0f3; padding: 7px 11px; font-size: 11.5px; }
+  .lb-actions .btn:hover { background: #30353f; }
+  .lb-actions .btn.primary { background: #fff; color: #111; }
+  .lb-actions .btn.primary:hover { background: #e6e8ec; }
+  .lb-actions .btn.danger { background: #3a1d1f; color: #ff9c9c; }
+  .lb-actions .btn.danger:hover { background: #4c2225; }
+
+  /* ---------- scrollbars ---------- */
+  .gallery::-webkit-scrollbar, .sheet-body::-webkit-scrollbar, .lb-prompt::-webkit-scrollbar { width: 8px; }
+  .gallery::-webkit-scrollbar-thumb, .sheet-body::-webkit-scrollbar-thumb, .lb-prompt::-webkit-scrollbar-thumb { background: rgba(0, 0, 0, 0.16); border-radius: 99px; border: 2px solid transparent; background-clip: padding-box; }
+
+  @media (max-width: 520px) {
+    .gen-hint { display: none; }
+    .composer textarea { height: 74px; }
+    .gallery { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); padding: 10px; gap: 10px; }
+    .topbar { padding: 8px 10px; }
+  }
 </style>
 </head>
 <body>
 <div class="widget">
-  <div class="composer">
-    <div class="row">
-      <textarea id="prompt" placeholder="Describe the image you want…" maxlength="400"></textarea>
-      <button class="btn primary" id="generate">Generate</button>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><path d="M21 15l-4.5-4.5L7 21"></path></svg>
+      <span>AI Image</span>
     </div>
-    <div class="styles" id="styles"></div>
-    <div class="status" id="status">Offline preview mode — connect a provider in Settings for photoreal generations.</div>
+    <span class="pill" id="keyPill">Checking keys…</span>
+    <span class="spacer"></span>
+    <button type="button" class="icon-btn" id="settingsBtn" title="Providers &amp; keys" aria-label="Providers and keys">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.09a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+    </button>
+  </header>
+
+  <div class="controls">
+    <label class="ctl">
+      <span>Provider</span>
+      <select class="select" id="provider" aria-label="Provider"></select>
+    </label>
+    <label class="ctl">
+      <span>Model</span>
+      <select class="select" id="model" aria-label="Model"></select>
+    </label>
+    <label class="ctl narrow" id="sizeField">
+      <span id="sizeLabel">Size</span>
+      <select class="select" id="size" aria-label="Size"></select>
+    </label>
+    <label class="ctl narrow" id="qualityField">
+      <span id="qualityLabel">Quality</span>
+      <select class="select" id="quality" aria-label="Quality"></select>
+    </label>
+    <label class="ctl narrow" id="styleField">
+      <span id="styleLabel">Style</span>
+      <select class="select" id="style" aria-label="Style"></select>
+    </label>
   </div>
-  <div class="gallery" id="gallery"></div>
+
+  <div class="composer">
+    <textarea id="prompt" maxlength="4000" placeholder="Describe the image you want…" aria-label="Image prompt" spellcheck="false"></textarea>
+    <div class="gen-col">
+      <button type="button" class="btn primary gen-btn" id="generate">
+        <span class="spinner" aria-hidden="true"></span>
+        <span id="generateLabel">Generate</span>
+      </button>
+      <span class="gen-hint">⌘↵ to generate</span>
+    </div>
+  </div>
+
+  <div class="statusbar" id="status" role="status" aria-live="polite"></div>
+  <main class="gallery" id="gallery" aria-label="Generated images"></main>
 </div>
+
+<!-- Providers & keys -->
+<div class="overlay" id="settingsOverlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="sheet-head">
+      <div>
+        <h3 id="settingsTitle">Image providers</h3>
+        <p>Keys live in the AKRA vault on this Mac and are only sent to the provider you pick. OpenAI shares its key with ARGON AI.</p>
+      </div>
+      <button type="button" class="icon-btn" id="settingsClose" title="Close" aria-label="Close">✕</button>
+    </div>
+    <div class="sheet-body" id="settingsBody"></div>
+    <div class="sheet-foot">
+      <button type="button" class="link-btn danger" id="clearHistoryBtn">Clear image history</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn primary" id="settingsDone">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- Lightbox -->
+<div class="overlay" id="lightbox" hidden>
+  <div class="lb-inner" role="dialog" aria-modal="true" aria-label="Image viewer">
+    <button type="button" class="lb-close" id="lbClose" title="Close (Esc)" aria-label="Close">✕</button>
+    <button type="button" class="lb-nav prev" id="lbPrev" title="Previous (←)" aria-label="Previous">‹</button>
+    <button type="button" class="lb-nav next" id="lbNext" title="Next (→)" aria-label="Next">›</button>
+    <div class="lb-stage"><img id="lbImage" alt=""></div>
+    <div class="lb-info">
+      <div class="lb-prompt" id="lbPrompt"></div>
+      <div class="lb-meta" id="lbMeta"></div>
+      <div class="lb-revised" id="lbRevised"></div>
+      <div class="lb-actions">
+        <button type="button" class="btn primary" id="lbSave">Save to Orbit</button>
+        <button type="button" class="btn" id="lbDownload">Download</button>
+        <button type="button" class="btn" id="lbCopy">Copy prompt</button>
+        <button type="button" class="btn" id="lbReuse">Reuse prompt</button>
+        <button type="button" class="btn danger" id="lbDelete">Delete</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
 (function () {
   'use strict';
-  const KEY = 'akra:ai-image:v1';
-  const STYLES = ['Cinematic','Editorial','3D render','Watercolor','Neon','Minimal'];
-  const $ = (id) => document.getElementById(id);
-  let style = STYLES[0];
+
+  /* ============================================================
+     STORAGE
+     Full images live in IndexedDB (data URLs are too large for the
+     board's localStorage widget state). A tiny fallback keeps the
+     newest few in localStorage when IndexedDB is unavailable.
+     ============================================================ */
+  const DB_NAME = 'akra-ai-image';
+  const DB_VERSION = 1;
+  const STORE = 'images';
+  const MAX_HISTORY = 40;
+  const FALLBACK_KEY = 'akra:ai-image:fallback:v2';
+  const PREFS_KEY = 'akra:ai-image:prefs:v1';
+
+  let dbPromise = null;
+  let idbBroken = false;
+
+  function openDb() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve, reject) => {
+      if (!window.indexedDB) { reject(new Error('IndexedDB unavailable')); return; }
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE)) {
+          const store = db.createObjectStore(STORE, { keyPath: 'id' });
+          store.createIndex('createdAt', 'createdAt');
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error('Could not open image store'));
+      req.onblocked = () => reject(new Error('Image store is blocked'));
+    }).catch((error) => { dbPromise = null; throw error; });
+    return dbPromise;
+  }
+
+  function txDone(tx) {
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('Image store transaction failed'));
+      tx.onabort = () => reject(tx.error || new Error('Image store transaction aborted'));
+    });
+  }
+
+  async function dbGetAll() {
+    const db = await openDb();
+    return new Promise((resolve, reject) => {
+      const req = db.transaction(STORE, 'readonly').objectStore(STORE).getAll();
+      req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+      req.onerror = () => reject(req.error || new Error('Could not read image history'));
+    });
+  }
+
+  async function dbPut(item) {
+    const db = await openDb();
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).put(item);
+    await txDone(tx);
+  }
+
+  async function dbDelete(id) {
+    const db = await openDb();
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).delete(id);
+    await txDone(tx);
+  }
+
+  async function dbClear() {
+    const db = await openDb();
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).clear();
+    await txDone(tx);
+  }
+
+  function readFallback() {
+    try {
+      const list = JSON.parse(localStorage.getItem(FALLBACK_KEY) || '[]');
+      return Array.isArray(list) ? list : [];
+    } catch (_) { return []; }
+  }
+
+  function writeFallback() {
+    try { localStorage.setItem(FALLBACK_KEY, JSON.stringify(history.slice(0, 6))); } catch (_) {}
+  }
+
+  async function loadHistory() {
+    let items = [];
+    if (!idbBroken) {
+      try { items = await dbGetAll(); } catch (_) { idbBroken = true; items = readFallback(); }
+    } else {
+      items = readFallback();
+    }
+    return items
+      .filter((it) => it && typeof it.id === 'string' && typeof it.dataUrl === 'string' && it.dataUrl.startsWith('data:image/'))
+      .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0))
+      .slice(0, MAX_HISTORY);
+  }
+
+  async function persistNewItem(item) {
+    if (!idbBroken) {
+      try { await dbPut(item); return; } catch (_) { idbBroken = true; }
+    }
+    writeFallback();
+  }
+
+  function persistRemove(id) {
+    if (!idbBroken) dbDelete(id).catch(() => {});
+    else writeFallback();
+  }
+
+  async function persistClear() {
+    if (!idbBroken) {
+      try { await dbClear(); } catch (_) { idbBroken = true; }
+    }
+    try { localStorage.removeItem(FALLBACK_KEY); } catch (_) {}
+  }
+
+  /* ============================================================
+     STATE
+     ============================================================ */
+  let providers = [];
   let history = [];
   let busy = false;
+  let busyTimer = null;
+  let busyStarted = 0;
+  let busyLabel = '';
+  let lightboxIndex = -1;
+  let prefs = { provider: '', model: {}, size: {}, quality: {}, style: {} };
 
-  function post(type, payload) { try { parent.postMessage(Object.assign({ type }, payload || {}), '*'); } catch (_) {} }
-  function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ history })); } catch (_) {}
-    post('argon-widget:set-state', { state: { history, provider: 'local-preview', model: 'procedural' } });
+  const el = {};
+
+  function $(id) { return document.getElementById(id); }
+
+  function esc(value) {
+    return String(value === undefined || value === null ? '' : value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
-  function load() {
-    try { history = (JSON.parse(localStorage.getItem(KEY) || '{}') || {}).history || []; } catch (_) { history = []; }
+
+  function loadPrefs() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
+      if (saved && typeof saved === 'object') {
+        prefs = {
+          provider: typeof saved.provider === 'string' ? saved.provider : '',
+          model: saved.model && typeof saved.model === 'object' ? saved.model : {},
+          size: saved.size && typeof saved.size === 'object' ? saved.size : {},
+          quality: saved.quality && typeof saved.quality === 'object' ? saved.quality : {},
+          style: saved.style && typeof saved.style === 'object' ? saved.style : {},
+        };
+      }
+    } catch (_) {}
   }
-  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
-  function hash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function savePrefs() {
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (_) {}
+  }
 
-  // Deterministic, offline-safe procedural artwork so the widget is useful
-  // before a provider key is connected.
-  function renderPreview(prompt, seedStr) {
-    const seed = hash(prompt + seedStr);
-    const palettes = [
-      ['#0f172a','#1e3a8a','#38bdf8','#a78bfa'],
-      ['#1a0b2e','#7c2d92','#f472b6','#fbbf24'],
-      ['#042f2e','#0f766e','#34d399','#a7f3d0'],
-      ['#1c1917','#7c2d12','#fb923c','#fde68a'],
-      ['#111827','#374151','#9ca3af','#f3f4f6']
-    ];
-    const p = palettes[seed % palettes.length];
-    const w = 512, h = 512;
-    let shapes = '';
-    let s = seed;
-    const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
-    const g = p[0] + '|' + p[1];
-    for (let i = 0; i < 22; i++) {
-      const cx = rnd() * w, cy = rnd() * h, r = 24 + rnd() * 150;
-      const col = p[2 + Math.floor(rnd() * (p.length - 2))];
-      shapes += '<circle cx="' + cx.toFixed(0) + '" cy="' + cy.toFixed(0) + '" r="' + r.toFixed(0) + '" fill="' + col + '" opacity="' + (0.08 + rnd() * 0.28).toFixed(2) + '"/>';
+  /* ============================================================
+     BRIDGE
+     ============================================================ */
+  function invoke(channel, ...args) {
+    const api = window.electronAPI;
+    if (api && typeof api.invoke === 'function') return api.invoke(channel, ...args);
+    if (window.AKRAWidgetBridge && typeof window.AKRAWidgetBridge.invoke === 'function') {
+      return window.AKRAWidgetBridge.invoke(channel, ...args);
     }
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '">' +
-      '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + p[0] + '"/><stop offset="1" stop-color="' + p[1] + '"/></linearGradient></defs>' +
-      '<rect width="' + w + '" height="' + h + '" fill="url(#g)"/>' + shapes + '</svg>';
-    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    return Promise.reject(new Error('The AKRA bridge is not available'));
   }
 
-  function render() {
-    $('gallery').innerHTML = history.length ? history.map((item, i) =>
-      '<div class="tile" data-i="' + i + '">' +
-        '<img alt="' + esc(item.prompt) + '" src="' + item.src + '">' +
-        '<button class="save" data-save="' + i + '">Save to Orbit</button>' +
-        '<div class="cap">' + esc(item.prompt) + '</div>' +
-      '</div>'
-    ).join('') : '<div class="empty"><div><b>Nothing generated yet</b>Describe an image above and press Generate. Every result is saved to this widget’s history.</div></div>';
+  function post(type, payload) {
+    try { parent.postMessage(Object.assign({ type }, payload || {}), '*'); } catch (_) {}
+  }
+
+  function postTask(status, title, detail) {
+    post('argon-widget:task', { task: { id: 'ai-image:generate', widgetId: 'ai-image', title, detail, status } });
+  }
+
+  function syncBoardState() {
+    savePrefs();
+    const summary = history.slice(0, 12).map((it) => ({ id: it.id, prompt: it.prompt, provider: it.provider, model: it.model, createdAt: it.createdAt }));
+    post('argon-widget:set-state', {
+      state: {
+        history: summary,
+        total: history.length,
+        provider: el.provider ? el.provider.value : prefs.provider,
+        model: el.model ? el.model.value : '',
+      },
+    });
+  }
+
+  /* ============================================================
+     STATUS + TASK HELPERS
+     ============================================================ */
+  function setStatus(text, kind) {
+    if (!el.status) return;
+    el.status.textContent = text || '';
+    el.status.className = 'statusbar' + (kind ? ' ' + kind : '');
+  }
+
+  function setBusy(on, label) {
+    busy = !!on;
+    if (on) {
+      busyStarted = Date.now();
+      busyLabel = label || 'Working';
+      setStatus(busyLabel, 'busy');
+      clearInterval(busyTimer);
+      busyTimer = setInterval(() => {
+        const secs = Math.floor((Date.now() - busyStarted) / 1000);
+        setStatus(busyLabel + ' · ' + secs + 's', 'busy');
+      }, 250);
+    } else {
+      clearInterval(busyTimer);
+      busyTimer = null;
+    }
+    if (el.generate) {
+      el.generate.disabled = busy || !providers.length;
+      el.generate.classList.toggle('loading', busy);
+    }
+    if (el.generateLabel) el.generateLabel.textContent = busy ? 'Generating…' : 'Generate';
+  }
+
+  function refreshIdleStatus() {
+    if (busy) return;
+    if (!providers.length) return;
+    const p = currentProvider();
+    if (!p) return;
+    if (!providers.some((x) => x.hasKey)) {
+      setStatus('No image provider connected — add an OpenAI or Replicate key in Providers.', 'warn');
+      return;
+    }
+    if (!p.hasKey) {
+      setStatus(p.label + ' has no API key — add one in Providers, or switch provider.', 'warn');
+      return;
+    }
+    setStatus('Ready · ' + p.label + (el.model && el.model.value ? ' · ' + el.model.value : ''), 'ok');
+  }
+
+  /* ============================================================
+     PROVIDERS + OPTIONS
+     ============================================================ */
+  function currentProvider() {
+    const id = el.provider ? el.provider.value : '';
+    return providers.find((p) => p.id === id) || null;
+  }
+
+  function applyProviders(list) {
+    providers = Array.isArray(list) ? list.filter((p) => p && typeof p.id === 'string') : [];
+    el.provider.innerHTML = providers.map((p) => '<option value="' + esc(p.id) + '">' + esc(p.label) + (p.hasKey ? '' : ' · no key') + '</option>').join('');
+    el.provider.disabled = providers.length === 0;
+
+    if (!providers.length) {
+      el.model.innerHTML = '';
+      el.size.innerHTML = '';
+      el.quality.innerHTML = '';
+      el.style.innerHTML = '';
+      el.model.disabled = true;
+      el.size.disabled = true;
+      el.quality.disabled = true;
+      el.style.disabled = true;
+      el.keyPill.textContent = 'No providers';
+      el.keyPill.className = 'pill warn';
+      if (el.generate) el.generate.disabled = true;
+      if (!el.settingsOverlay.hidden) renderSettings();
+      renderGallery();
+      return;
+    }
+
+    const wanted = prefs.provider || el.provider.value;
+    const pick = providers.find((p) => p.id === wanted) || providers.find((p) => p.hasKey) || providers[0];
+    el.provider.value = pick.id;
+    prefs.provider = pick.id;
+    refreshModelOptions();
+    updateKeyPill();
+    if (!el.settingsOverlay.hidden) renderSettings();
+    refreshIdleStatus();
+  }
+
+  function updateKeyPill() {
+    const p = currentProvider();
+    if (!p || !providers.length) {
+      el.keyPill.textContent = 'No providers';
+      el.keyPill.className = 'pill warn';
+      return;
+    }
+    if (p.hasKey) {
+      el.keyPill.textContent = p.label + ' · key saved';
+      el.keyPill.className = 'pill ok';
+    } else {
+      el.keyPill.textContent = p.label + ' · no key';
+      el.keyPill.className = 'pill warn';
+    }
+    if (el.generate) el.generate.disabled = busy || !p.hasKey;
+  }
+
+  function optionLabel(value) {
+    const labels = { auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', standard: 'Standard', hd: 'HD', vivid: 'Vivid', natural: 'Natural' };
+    return labels[value] || value;
+  }
+
+  function fillSelect(select, values, preferred) {
+    const list = Array.isArray(values) ? values.slice() : [];
+    select.innerHTML = list.map((v) => '<option value="' + esc(v) + '">' + esc(optionLabel(v)) + '</option>').join('');
+    if (list.length) select.value = list.includes(preferred) ? preferred : list[0];
+    select.disabled = list.length === 0;
+    return list.length ? select.value : '';
+  }
+
+  function refreshModelOptions() {
+    const p = currentProvider();
+    if (!p) return;
+    const models = Array.isArray(p.models) && p.models.length ? p.models : [p.model];
+    const wanted = prefs.model[p.id];
+    const chosen = models.includes(wanted) ? wanted : (models.includes(p.model) ? p.model : models[0]);
+    el.model.innerHTML = models.map((m) => '<option value="' + esc(m) + '">' + esc(m) + '</option>').join('');
+    el.model.value = chosen;
+    el.model.disabled = models.length === 0;
+    prefs.model[p.id] = chosen;
+    refreshVariantOptions();
+  }
+
+  function refreshVariantOptions() {
+    const p = currentProvider();
+    if (!p) return;
+    const model = el.model.value;
+    const replicate = p.kind === 'replicate';
+    let sizes = [];
+    let qualities = [];
+    let styles = [];
+    let sizeLabel = 'Size';
+
+    if (replicate) {
+      sizeLabel = 'Aspect ratio';
+      sizes = Array.isArray(p.aspectRatios) && p.aspectRatios.length ? p.aspectRatios : ['1:1'];
+    } else if (/^dall-e-3/i.test(model)) {
+      sizes = ['1024x1024', '1792x1024', '1024x1792'];
+      qualities = ['standard', 'hd'];
+      styles = ['vivid', 'natural'];
+    } else if (/^dall-e-2/i.test(model)) {
+      sizes = ['256x256', '512x512', '1024x1024'];
+    } else {
+      sizes = Array.isArray(p.sizes) && p.sizes.length ? p.sizes : ['1024x1024'];
+      qualities = ['auto', 'low', 'medium', 'high'];
+    }
+
+    el.sizeLabel.textContent = sizeLabel;
+    el.sizeField.hidden = sizes.length === 0;
+    el.qualityField.hidden = qualities.length === 0;
+    el.styleField.hidden = styles.length === 0;
+
+    prefs.size[p.id] = fillSelect(el.size, sizes, prefs.size[p.id]);
+    prefs.quality[p.id] = fillSelect(el.quality, qualities, prefs.quality[p.id]);
+    prefs.style[p.id] = fillSelect(el.style, styles, prefs.style[p.id]);
+    savePrefs();
+  }
+
+  async function refreshProviders() {
+    try {
+      const result = await invoke('ai:image-providers');
+      if (!result || result.ok === false) throw new Error((result && result.error) || 'Could not load image providers');
+      applyProviders(Array.isArray(result.providers) ? result.providers : []);
+      return true;
+    } catch (error) {
+      providers = [];
+      applyProviders([]);
+      setStatus('ARGON unavailable — ' + (error && error.message ? error.message : 'provider list failed'), 'error');
+      return false;
+    }
+  }
+
+  /* ============================================================
+     GENERATION
+     ============================================================ */
+  function newId() {
+    return 'img-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
   }
 
   async function generate() {
     if (busy) return;
-    const prompt = $('prompt').value.trim();
-    if (!prompt) { $('prompt').focus(); return; }
-    busy = true;
-    $('generate').disabled = true;
-    $('status').innerHTML = '<span class="pulse"></span>Generating “' + esc(prompt.slice(0, 60)) + '”…';
-    await new Promise((r) => setTimeout(r, 650));
-    const src = renderPreview(prompt, style + Date.now());
-    history.unshift({ prompt, style, src, createdAt: Date.now() });
-    if (history.length > 60) history.length = 60;
-    busy = false;
-    $('generate').disabled = false;
-    $('status').textContent = 'Ready. Connect a provider in Settings for photoreal output.';
-    $('prompt').value = '';
-    save(); render();
+    const prompt = el.prompt.value.trim();
+    if (!prompt) {
+      setStatus('Describe the image you want first.', 'warn');
+      try { el.prompt.focus(); } catch (_) {}
+      return;
+    }
+    const p = currentProvider();
+    if (!p) {
+      setStatus('No image provider is available — check that the ARGON bridge is running.', 'error');
+      return;
+    }
+    if (!p.hasKey) {
+      setStatus(p.label + ' has no API key yet — paste one in Providers.', 'error');
+      openSettings(p.id);
+      return;
+    }
+
+    const request = {
+      provider: p.id,
+      prompt,
+      model: el.model.value,
+      size: el.size.value || undefined,
+      quality: el.qualityField.hidden ? undefined : el.quality.value,
+      style: el.styleField.hidden ? undefined : el.style.value,
+      aspectRatio: p.kind === 'replicate' ? el.size.value : undefined,
+    };
+
+    setBusy(true, 'Generating with ' + p.label + ' · ' + (request.model || 'default model'));
+    postTask('running', 'Generate image', 'AI Image · ' + p.label + ' · ' + (request.model || 'default'));
+    const started = Date.now();
+
+    try {
+      const result = await invoke('ai:image', request);
+      if (!result || result.ok === false) throw new Error((result && result.error) || 'The provider did not return an image');
+      const images = Array.isArray(result.images) ? result.images : [];
+      const now = Date.now();
+      const created = [];
+      images.forEach((img, i) => {
+        if (!img || typeof img.dataUrl !== 'string' || !/^data:image\//.test(img.dataUrl)) return;
+        created.push({
+          id: newId(),
+          prompt,
+          provider: p.id,
+          providerLabel: p.label,
+          model: result.model || request.model || '',
+          size: result.size || request.size || '',
+          quality: result.quality || request.quality || '',
+          style: result.style || request.style || '',
+          aspectRatio: result.aspectRatio || request.aspectRatio || '',
+          revisedPrompt: typeof img.revisedPrompt === 'string' ? img.revisedPrompt : '',
+          dataUrl: img.dataUrl,
+          createdAt: now + i,
+          elapsedMs: Number(result.elapsedMs) || (Date.now() - started),
+        });
+      });
+      if (!created.length) throw new Error('The provider returned no usable image');
+
+      history.unshift(...created);
+      for (const item of created) await persistNewItem(item);
+      while (history.length > MAX_HISTORY) {
+        const old = history.pop();
+        if (old) persistRemove(old.id);
+      }
+      if (idbBroken) writeFallback();
+
+      renderGallery();
+      syncBoardState();
+      const secs = ((Number(result.elapsedMs) || (Date.now() - started)) / 1000).toFixed(1);
+      setStatus('Generated ' + created.length + (created.length === 1 ? ' image' : ' images') + ' with ' + p.label + ' in ' + secs + 's', 'ok');
+      postTask('done', 'Generate image', 'AI Image · ' + p.label);
+      setBusy(false);
+      setStatus('Generated ' + created.length + (created.length === 1 ? ' image' : ' images') + ' with ' + p.label + ' in ' + secs + 's', 'ok');
+    } catch (error) {
+      const message = error && error.message ? error.message : String(error);
+      postTask('error', 'Generate image', 'AI Image · ' + p.label);
+      setBusy(false);
+      setStatus('Generation failed: ' + message, 'error');
+    }
   }
 
-  $('generate').addEventListener('click', generate);
-  $('prompt').addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') generate(); });
-  $('gallery').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-save]');
-    if (!btn) return;
-    const item = history[Number(btn.dataset.save)];
+  /* ============================================================
+     GALLERY
+     ============================================================ */
+  function formatTime(ts) {
+    const d = new Date(Number(ts) || Date.now());
+    const now = new Date();
+    const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+    try {
+      if (sameDay) return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    } catch (_) { return d.toISOString().slice(0, 16).replace('T', ' '); }
+  }
+
+  function formatDuration(ms) {
+    const value = Number(ms) || 0;
+    if (!value) return '';
+    if (value < 1000) return value + 'ms';
+    return (value / 1000).toFixed(value < 10000 ? 1 : 0) + 's';
+  }
+
+  function metaLine(item) {
+    return [item.providerLabel || item.provider, item.model, item.size || item.aspectRatio, formatDuration(item.elapsedMs)].filter(Boolean).join(' · ');
+  }
+
+  function emptyStateHtml() {
+    const anyKey = providers.some((p) => p.hasKey);
+    const icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><path d="M21 15l-4.5-4.5L7 21"></path></svg>';
+    if (!anyKey) {
+      return '<div class="empty">' + icon +
+        '<h4>Connect an image provider</h4>' +
+        '<p>Add an OpenAI API key or a Replicate token to generate images. Keys stay in the AKRA vault on this Mac and are only sent to the provider you pick.</p>' +
+        '<button type="button" class="btn primary" data-action="empty-settings">Set up provider</button></div>';
+    }
+    return '<div class="empty">' + icon +
+      '<h4>Nothing generated yet</h4>' +
+      '<p>Describe the image you want above and press Generate. Results are stored in this widget\u2019s local gallery and can be saved straight to Orbit.</p></div>';
+  }
+
+  function tileHtml(item, index) {
+    return '<figure class="tile" data-index="' + index + '">' +
+      '<button type="button" class="thumb" data-action="view" data-index="' + index + '" title="View full size">' +
+        '<img src="' + esc(item.dataUrl) + '" alt="' + esc(item.prompt) + '" draggable="false" loading="lazy">' +
+      '</button>' +
+      '<figcaption class="cap">' +
+        '<div class="cap-prompt" title="' + esc(item.prompt) + '">' + esc(item.prompt) + '</div>' +
+        '<div class="cap-meta">' + esc(metaLine(item)) + ' · ' + esc(formatTime(item.createdAt)) + '</div>' +
+      '</figcaption>' +
+      '<div class="tile-actions">' +
+        '<button type="button" class="tile-btn" data-action="save" data-index="' + index + '" title="Save to Orbit">Orbit</button>' +
+        '<button type="button" class="tile-btn" data-action="download" data-index="' + index + '" title="Download image">↓</button>' +
+        '<button type="button" class="tile-btn" data-action="reuse" data-index="' + index + '" title="Reuse prompt">↺</button>' +
+        '<button type="button" class="tile-btn danger" data-action="delete" data-index="' + index + '" title="Delete">✕</button>' +
+      '</div>' +
+    '</figure>';
+  }
+
+  function renderGallery() {
+    if (!el.gallery) return;
+    el.gallery.innerHTML = history.length ? history.map(tileHtml).join('') : emptyStateHtml();
+  }
+
+  /* ============================================================
+     ITEM ACTIONS
+     ============================================================ */
+  function slugify(text) {
+    return String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48);
+  }
+
+  function extFromDataUrl(dataUrl) {
+    const mime = String(dataUrl || '').slice(5, String(dataUrl || '').indexOf(';')).toLowerCase();
+    if (mime.includes('jpeg') || mime.includes('jpg')) return 'jpg';
+    if (mime.includes('webp')) return 'webp';
+    if (mime.includes('gif')) return 'gif';
+    if (mime.includes('svg')) return 'svg';
+    return 'png';
+  }
+
+  function downloadItem(item) {
     if (!item) return;
-    post('argon-widget:notify', { message: 'Saved to Orbit: ' + item.prompt.slice(0, 40) });
-    post('argon-widget:set-state', { state: { history, lastSaved: item } });
-  });
-
-  const styles = $('styles');
-  STYLES.forEach((s) => {
-    const b = document.createElement('button');
-    b.className = 'chip' + (s === style ? ' on' : '');
-    b.textContent = s;
-    b.addEventListener('click', () => {
-      style = s;
-      styles.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c === b));
-    });
-    styles.appendChild(b);
-  });
-
-  window.addEventListener('message', (e) => {
-    const d = e.data || {};
-    if (d.type === 'akra:ai-image:generate' && d.prompt) {
-      $('prompt').value = d.prompt; generate();
+    try {
+      const a = document.createElement('a');
+      const name = 'akra-' + (slugify(item.prompt) || 'image') + '-' + String(item.id).slice(-6) + '.' + extFromDataUrl(item.dataUrl);
+      a.href = item.dataUrl;
+      a.download = name;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { try { a.remove(); } catch (_) {} }, 600);
+      setStatus('Downloading ' + name, 'ok');
+    } catch (error) {
+      setStatus('Could not download the image: ' + (error && error.message ? error.message : String(error)), 'error');
     }
-    if (d.type === 'akra:ai-image:result' && d.src) {
-      history.unshift({ prompt: d.prompt || 'Generated', style: d.style || style, src: d.src, createdAt: Date.now() });
-      save(); render();
+  }
+
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (_) {}
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch (_) { return false; }
+  }
+
+  async function deleteItem(id) {
+    const index = history.findIndex((it) => it.id === id);
+    if (index < 0) return;
+    history.splice(index, 1);
+    persistRemove(id);
+    renderGallery();
+    syncBoardState();
+    if (lightboxIndex >= 0) {
+      if (!history.length) closeLightbox();
+      else showLightbox(Math.min(lightboxIndex, history.length - 1));
     }
-    if (d.type === 'akra:ai-image:save') {
-      const byId = d.imageId !== undefined && d.imageId !== null
-        ? history.find((h) => h.id === d.imageId || h.createdAt === d.imageId)
-        : null;
-      const item = byId || history[0];
-      if (item) {
-        post('argon-widget:notify', { message: 'Saved to Orbit: ' + String(item.prompt || '').slice(0, 40) });
-        post('argon-widget:set-state', { state: { history, lastSaved: item } });
+  }
+
+  function reusePrompt(item) {
+    if (!item) return;
+    el.prompt.value = item.prompt || '';
+    if (item.provider && providers.some((p) => p.id === item.provider)) {
+      el.provider.value = item.provider;
+      prefs.provider = item.provider;
+      refreshModelOptions();
+      updateKeyPill();
+      refreshIdleStatus();
+      syncBoardState();
+    }
+    try { el.prompt.focus(); el.prompt.setSelectionRange(el.prompt.value.length, el.prompt.value.length); } catch (_) {}
+  }
+
+  async function saveToOrbit(item, button) {
+    if (!item) return;
+    const label = button && button.tagName === 'BUTTON' ? button.textContent : '';
+    if (button) { button.disabled = true; button.textContent = 'Saving…'; }
+    try {
+      const comma = item.dataUrl.indexOf(',');
+      if (!item.dataUrl.startsWith('data:image/') || comma < 0) throw new Error('This image has no data to save');
+      const ext = extFromDataUrl(item.dataUrl);
+      const name = 'ai-image-' + (slugify(item.prompt) || 'image') + '-' + String(item.id).slice(-6) + '.' + ext;
+      const payload = [{ name, ext, data: item.dataUrl.slice(comma + 1) }];
+      const result = await invoke('orbit:import-buffer', payload);
+      const records = Array.isArray(result) ? result : [];
+      if (!records.length) throw new Error((result && result.error) || 'Orbit did not store the image');
+      post('argon-widget:orbit-add', { records });
+      setStatus('Saved to Orbit as ' + (records[0].name || name), 'ok');
+      if (button) {
+        button.textContent = 'Saved ✓';
+        setTimeout(() => { try { if (button.isConnected) { button.textContent = label || 'Orbit'; button.disabled = false; } } catch (_) {} }, 1600);
+      }
+    } catch (error) {
+      if (button) { try { button.textContent = label || 'Orbit'; button.disabled = false; } catch (_) {} }
+      setStatus('Could not save to Orbit: ' + (error && error.message ? error.message : String(error)), 'error');
+    }
+  }
+
+  /* ============================================================
+     LIGHTBOX
+     ============================================================ */
+  function openLightbox(index) {
+    lightboxIndex = index;
+    el.lightbox.hidden = false;
+    showLightbox(index);
+  }
+
+  function closeLightbox() {
+    lightboxIndex = -1;
+    el.lightbox.hidden = true;
+    el.lbImage.removeAttribute('src');
+  }
+
+  function showLightbox(index) {
+    const item = history[index];
+    if (!item) { closeLightbox(); return; }
+    lightboxIndex = index;
+    el.lbImage.src = item.dataUrl;
+    el.lbImage.alt = item.prompt || 'Generated image';
+    el.lbPrompt.textContent = item.prompt || '';
+    el.lbMeta.textContent = [
+      metaLine(item),
+      item.quality && !/^auto$/.test(item.quality) ? 'quality ' + item.quality : '',
+      item.style ? 'style ' + item.style : '',
+      formatTime(item.createdAt),
+    ].filter(Boolean).join(' · ');
+    if (item.revisedPrompt) {
+      el.lbRevised.textContent = 'Revised prompt: ' + item.revisedPrompt;
+      el.lbRevised.style.display = 'block';
+    } else {
+      el.lbRevised.textContent = '';
+      el.lbRevised.style.display = 'none';
+    }
+    el.lbPrev.disabled = index <= 0;
+    el.lbNext.disabled = index >= history.length - 1;
+  }
+
+  /* ============================================================
+     SETTINGS SHEET
+     ============================================================ */
+  function openSettings(providerId) {
+    if (providerId) {
+      const p = providers.find((x) => x.id === providerId);
+      if (p && el.provider) {
+        el.provider.value = p.id;
+        prefs.provider = p.id;
+        refreshModelOptions();
+        updateKeyPill();
       }
     }
-    if (d.type === 'argon-widget:state' && d.state && Array.isArray(d.state.history) && d.state.history.length) {
-      history = d.state.history; render();
-    }
-  });
+    el.settingsOverlay.hidden = false;
+    renderSettings();
+    const target = (providerId && el.settingsBody.querySelector('.prov-card[data-provider="' + providerId + '"] .key-input')) || el.settingsBody.querySelector('.key-input');
+    if (target) setTimeout(() => { try { target.focus(); } catch (_) {} }, 30);
+  }
 
-  load(); render();
-  post('argon-widget:ready', { title: 'AI Image' });
+  function closeSettings() {
+    el.settingsOverlay.hidden = true;
+  }
+
+  function renderSettings() {
+    if (!el.settingsBody) return;
+    if (!providers.length) {
+      el.settingsBody.innerHTML = '<p class="empty-note">No image providers are available. Make sure the AKRA app is fully running, then reopen this widget.</p>';
+      return;
+    }
+    el.settingsBody.innerHTML = providers.map((p) => {
+      const models = Array.isArray(p.models) && p.models.length ? p.models : [p.model].filter(Boolean);
+      return '<section class="prov-card" data-provider="' + esc(p.id) + '">' +
+        '<div class="prov-head">' +
+          '<div><h4>' + esc(p.label) + '</h4><p class="prov-hint">' + esc(p.hint || '') + '</p></div>' +
+          '<span class="badge ' + (p.hasKey ? 'ok' : 'warn') + '">' + (p.hasKey ? 'Key saved' : 'No key') + '</span>' +
+        '</div>' +
+        '<div class="row">' +
+          '<input type="password" class="input key-input" data-role="key" autocomplete="off" spellcheck="false" placeholder="' + (p.hasKey ? 'Paste a new key to replace the saved one' : 'Paste your ' + esc(p.label) + ' API key') + '">' +
+          '<button type="button" class="btn primary" data-action="save-key">Save key</button>' +
+          '<button type="button" class="btn" data-action="remove-key"' + (p.hasKey ? '' : ' disabled') + '>Remove</button>' +
+        '</div>' +
+        '<p class="prov-keyhint">' + esc(p.keyHint || '') + (p.keyUrl ? ' <button type="button" class="link-btn" data-action="open-key-url">Get a key ↗</button>' : '') + '</p>' +
+        '<div class="row wrap">' +
+          '<label class="mini-field">Default model' +
+            '<select class="input" data-role="model">' + models.map((m) => '<option value="' + esc(m) + '"' + (m === p.model ? ' selected' : '') + '>' + esc(m) + '</option>').join('') + '</select>' +
+          '</label>' +
+          '<label class="mini-field grow">API base URL' +
+            '<input type="text" class="input" data-role="baseUrl" value="' + esc(p.baseUrl || '') + '" placeholder="' + esc(p.defaultBaseUrl || '') + '" autocomplete="off" spellcheck="false">' +
+          '</label>' +
+          '<button type="button" class="btn" data-action="save-options">Save options</button>' +
+        '</div>' +
+        '<p class="prov-error" data-role="error" hidden></p>' +
+      '</section>';
+    }).join('');
+  }
+
+  function setCardError(card, message, ok) {
+    const box = card && card.querySelector('[data-role="error"]');
+    if (!box) return;
+    if (!message) { box.hidden = true; box.textContent = ''; box.className = 'prov-error'; return; }
+    box.hidden = false;
+    box.textContent = message;
+    box.className = ok ? 'prov-ok' : 'prov-error';
+  }
+
+  async function configureProvider(providerId, patch, card, okMessage) {
+    try {
+      const result = await invoke('ai:image-configure', Object.assign({ provider: providerId }, patch));
+      if (!result || result.ok === false) throw new Error((result && result.error) || 'Could not save provider settings');
+      if (Array.isArray(result.providers)) applyProviders(result.providers);
+      if (okMessage) {
+        const p = providers.find((x) => x.id === providerId);
+        setStatus(okMessage.replace('{provider}', p ? p.label : providerId), 'ok');
+      }
+      return true;
+    } catch (error) {
+      setCardError(card, error && error.message ? error.message : String(error), false);
+      return false;
+    }
+  }
+
+  async function onSettingsClick(event) {
+    const btn = event.target.closest('[data-action]');
+    if (!btn) return;
+    const card = btn.closest('.prov-card');
+    if (!card) return;
+    const providerId = card.getAttribute('data-provider');
+    const p = providers.find((x) => x.id === providerId);
+    const action = btn.getAttribute('data-action');
+
+    if (action === 'open-key-url') {
+      if (p && p.keyUrl) post('argon-widget:open', { url: p.keyUrl });
+      return;
+    }
+    if (action === 'save-key') {
+      const input = card.querySelector('[data-role="key"]');
+      const key = input ? input.value.trim() : '';
+      if (!key) { setCardError(card, 'Paste an API key first.', false); if (input) input.focus(); return; }
+      btn.disabled = true;
+      setCardError(card, '', false);
+      await configureProvider(providerId, { apiKey: key }, card, '{provider} key saved in the AKRA vault.');
+      return;
+    }
+    if (action === 'remove-key') {
+      btn.disabled = true;
+      await configureProvider(providerId, { apiKey: '' }, card, '{provider} key removed.');
+      return;
+    }
+    if (action === 'save-options') {
+      const modelSel = card.querySelector('[data-role="model"]');
+      const baseUrlInput = card.querySelector('[data-role="baseUrl"]');
+      btn.disabled = true;
+      setCardError(card, '', false);
+      await configureProvider(providerId, {
+        model: modelSel ? modelSel.value : undefined,
+        baseUrl: baseUrlInput ? baseUrlInput.value.trim() : undefined,
+      }, card, '{provider} options saved.');
+      btn.disabled = false;
+      return;
+    }
+  }
+
+  async function clearHistory() {
+    if (!history.length) { setStatus('There is no image history to clear.', 'warn'); closeSettings(); return; }
+    const count = history.length;
+    history = [];
+    await persistClear();
+    renderGallery();
+    syncBoardState();
+    closeSettings();
+    setStatus('Cleared ' + count + (count === 1 ? ' image' : ' images') + ' from history.', 'ok');
+  }
+
+  /* ============================================================
+     EVENTS
+     ============================================================ */
+  function cacheEls() {
+    const ids = ['provider', 'model', 'size', 'sizeField', 'sizeLabel', 'quality', 'qualityField', 'qualityLabel', 'style', 'styleField', 'styleLabel',
+      'prompt', 'generate', 'generateLabel', 'status', 'gallery', 'keyPill', 'settingsBtn',
+      'settingsOverlay', 'settingsBody', 'settingsClose', 'settingsDone', 'clearHistoryBtn',
+      'lightbox', 'lbImage', 'lbPrompt', 'lbMeta', 'lbRevised', 'lbClose', 'lbPrev', 'lbNext', 'lbSave', 'lbDownload', 'lbCopy', 'lbReuse', 'lbDelete'];
+    ids.forEach((id) => { el[id] = $(id); });
+  }
+
+  function bindEvents() {
+    el.provider.addEventListener('change', () => {
+      prefs.provider = el.provider.value;
+      refreshModelOptions();
+      updateKeyPill();
+      refreshIdleStatus();
+      syncBoardState();
+    });
+    el.model.addEventListener('change', () => {
+      const p = currentProvider();
+      if (p) prefs.model[p.id] = el.model.value;
+      refreshVariantOptions();
+      refreshIdleStatus();
+      syncBoardState();
+    });
+    [['size', 'size'], ['quality', 'quality'], ['style', 'style']].forEach(([key]) => {
+      el[key].addEventListener('change', () => {
+        const p = currentProvider();
+        if (p) prefs[key][p.id] = el[key].value;
+        syncBoardState();
+      });
+    });
+
+    el.generate.addEventListener('click', generate);
+    el.prompt.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); generate(); }
+    });
+
+    el.gallery.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      const action = btn.getAttribute('data-action');
+      if (action === 'empty-settings') { openSettings(); return; }
+      const index = Number(btn.getAttribute('data-index'));
+      const item = history[index];
+      if (!item) return;
+      if (action === 'view') openLightbox(index);
+      else if (action === 'save') saveToOrbit(item, btn);
+      else if (action === 'download') downloadItem(item);
+      else if (action === 'reuse') reusePrompt(item);
+      else if (action === 'delete') deleteItem(item.id);
+    });
+
+    el.settingsBtn.addEventListener('click', () => openSettings());
+    el.settingsClose.addEventListener('click', closeSettings);
+    el.settingsDone.addEventListener('click', closeSettings);
+    el.settingsOverlay.addEventListener('mousedown', (e) => { if (e.target === el.settingsOverlay) closeSettings(); });
+    el.settingsBody.addEventListener('click', onSettingsClick);
+    el.settingsBody.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      const input = e.target.closest('.key-input, [data-role="baseUrl"]');
+      if (!input) return;
+      e.preventDefault();
+      const card = input.closest('.prov-card');
+      const action = input.classList.contains('key-input') ? 'save-key' : 'save-options';
+      const btn = card && card.querySelector('[data-action="' + action + '"]');
+      if (btn && !btn.disabled) btn.click();
+    });
+    el.clearHistoryBtn.addEventListener('click', clearHistory);
+
+    el.lightbox.addEventListener('mousedown', (e) => { if (e.target === el.lightbox) closeLightbox(); });
+    el.lbClose.addEventListener('click', closeLightbox);
+    el.lbPrev.addEventListener('click', () => { if (lightboxIndex > 0) showLightbox(lightboxIndex - 1); });
+    el.lbNext.addEventListener('click', () => { if (lightboxIndex >= 0 && lightboxIndex < history.length - 1) showLightbox(lightboxIndex + 1); });
+    el.lbSave.addEventListener('click', () => { const item = history[lightboxIndex]; if (item) saveToOrbit(item, el.lbSave); });
+    el.lbDownload.addEventListener('click', () => downloadItem(history[lightboxIndex]));
+    el.lbCopy.addEventListener('click', async () => {
+      const item = history[lightboxIndex];
+      if (!item) return;
+      const ok = await copyText(item.prompt || '');
+      setStatus(ok ? 'Prompt copied to clipboard.' : 'Could not copy the prompt.', ok ? 'ok' : 'error');
+    });
+    el.lbReuse.addEventListener('click', () => { const item = history[lightboxIndex]; if (!item) return; reusePrompt(item); closeLightbox(); });
+    el.lbDelete.addEventListener('click', () => { const item = history[lightboxIndex]; if (item) deleteItem(item.id); });
+
+    document.addEventListener('keydown', (e) => {
+      if (!el.lightbox.hidden) {
+        if (e.key === 'Escape') { e.preventDefault(); closeLightbox(); }
+        else if (e.key === 'ArrowLeft' && lightboxIndex > 0) { e.preventDefault(); showLightbox(lightboxIndex - 1); }
+        else if (e.key === 'ArrowRight' && lightboxIndex < history.length - 1) { e.preventDefault(); showLightbox(lightboxIndex + 1); }
+        return;
+      }
+      if (!el.settingsOverlay.hidden && e.key === 'Escape') { e.preventDefault(); closeSettings(); }
+    });
+  }
+
+  /* ============================================================
+     BOOT
+     ============================================================ */
+  async function init() {
+    cacheEls();
+    bindEvents();
+    loadPrefs();
+    setStatus('Loading providers…', 'busy');
+    history = await loadHistory();
+    renderGallery();
+    const ok = await refreshProviders();
+    if (!ok) return;
+    syncBoardState();
+    post('argon-widget:ready', { title: 'AI Image' });
+
+    // Reset old provider setup notices; the dedicated status calls replace it.
+    if (providers.length) refreshIdleStatus();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
 })();
 </script>
 </body>

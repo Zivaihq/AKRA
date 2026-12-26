@@ -14,6 +14,9 @@ export const WIDGET_CHANNELS = Object.freeze([
   'ai:configure',
   'ai:chat',
   'ai:test',
+  'ai:image',
+  'ai:image-providers',
+  'ai:image-configure',
   // Embedded FreeLLMAPI engine status / retry
   'freellmapi:status',
   'freellmapi:restart',
@@ -94,6 +97,7 @@ export const WIDGET_CHANNELS = Object.freeze([
   'orbit:clipboard:pin',
   'orbit:clipboard:clear',
   'orbit:open-external',
+  'orbit:import-buffer',
   // Native widget runtime: CORS-free reads and the real shell session
   'remote:fetch',
   'terminal:start',

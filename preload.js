@@ -70,6 +70,26 @@ const validators = {
   })],
   'supabase:download-asset': [z.string(), z.string()],
 
+  'ai:image': [z.object({
+    provider: z.enum(['openai', 'replicate']).optional(),
+    prompt: z.string().min(1).max(4000),
+    model: z.string().max(120).optional(),
+    size: z.string().max(20).optional(),
+    quality: z.string().max(20).optional(),
+    style: z.string().max(20).optional(),
+    aspectRatio: z.string().max(12).optional(),
+  })],
+  'ai:image-configure': [z.object({
+    provider: z.enum(['openai', 'replicate']),
+    apiKey: z.string().max(4096).optional(),
+    model: z.string().max(120).optional(),
+    baseUrl: z.string().max(500).optional(),
+  })],
+  'orbit:import-buffer': [z.array(z.object({
+    data: z.string(),
+    name: z.string().max(200).optional(),
+    ext: z.string().max(16).optional(),
+  })).max(20)],
   'remote:fetch': [z.object({
     url: z.string(),
     method: z.string().optional(),

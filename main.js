@@ -2394,6 +2394,9 @@ ipcMain.handle('ai:providers', safeHandler(async () => ({ providers: await aiHub
 ipcMain.handle('ai:configure', safeHandler(async (id, patch) => ({ providers: await aiHub.configure(id, patch) })));
 ipcMain.handle('ai:chat', safeHandler((request) => aiHub.chat(request)));
 ipcMain.handle('ai:test', safeHandler((id) => aiHub.test(id)));
+ipcMain.handle('ai:image', safeHandler((request) => aiHub.image(request)));
+ipcMain.handle('ai:image-providers', safeHandler(async () => ({ providers: await aiHub.listImageProviders() })));
+ipcMain.handle('ai:image-configure', safeHandler(async (request) => ({ providers: await aiHub.configureImage(request) })));
 
 // ============================================================
 // WIDGET RUNTIME HELPERS
@@ -4025,7 +4028,7 @@ const WIDGET_NETWORK = {
   // ARGON embeds the FreeLLMAPI dashboard in its own sidebar section. The
   // embedded engine binds 31415, scanning the next 49 ports if it is busy.
   'argon': freeLlmApiOrigins(),
-  'access-control': ['https://js.whop.com', 'https://whop.com', 'https://*.whop.com'],
+  'access-control': [],
 };
 
 // FreeLLMAPI sends X-Frame-Options: SAMEORIGIN, so the board cannot show its
@@ -4058,11 +4061,9 @@ function widgetCsp(targetUrl) {
   const match = String(targetUrl || '').match(/\/renderer\/widgets\/([^/]+)\//);
   const widgetId = match ? decodeURIComponent(match[1]) : '';
   const hosts = WIDGET_NETWORK[widgetId] || [];
-  // The billing widget loads Whop's loader script and frames the checkout.
-  const embedsPayments = widgetId === 'access-control';
   const connect = ["'self'"].concat(hosts).join(' ');
-  const script = ["'self'", "'unsafe-inline'", "'unsafe-eval'"].concat(embedsPayments ? hosts : []).join(' ');
-  const frame = ["'self'", 'blob:'].concat(widgetId === 'chat-embed' || widgetId === 'argon' || embedsPayments ? hosts : []).join(' ');
+  const script = ["'self'", "'unsafe-inline'", "'unsafe-eval'"].join(' ');
+  const frame = ["'self'", 'blob:'].concat(widgetId === 'chat-embed' || widgetId === 'argon' ? hosts : []).join(' ');
   return "default-src 'self'; script-src " + script + "; style-src 'self' 'unsafe-inline'; " +
     "img-src 'self' data: blob: https:; font-src 'self' data: https:; " +
     'connect-src ' + connect + '; frame-src ' + frame + "; media-src 'self' blob: https:";

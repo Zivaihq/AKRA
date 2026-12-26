@@ -174,6 +174,7 @@ class WebClipperWidget extends BaseWidget {
     }
     
     this.applyTheme();
+    this.syncReaderToggleLabel();
     this.renderClipsList();
     this.bindEvents();
     
@@ -388,9 +389,18 @@ class WebClipperWidget extends BaseWidget {
     return doc.body ? doc.body.innerHTML : '';
   }
 
+  syncReaderToggleLabel() {
+    const btn = document.getElementById('originalToggle');
+    if (!btn) return;
+    const label = btn.querySelector('span');
+    if (label) label.textContent = this.readerMode ? 'Original Page' : 'Reader Mode';
+    btn.title = this.readerMode ? 'Switch to original page' : 'Switch to reader mode';
+  }
+
   loadClip(clip) {
     this.currentClip = clip;
     this.updateActiveClip();
+    this.syncReaderToggleLabel();
     document.getElementById('readerControls').style.display = 'flex';
     document.getElementById('openOriginalBtn').style.display = 'flex';
     this.renderCurrentView();
@@ -503,11 +513,8 @@ class WebClipperWidget extends BaseWidget {
 
   toggleReaderMode() {
     this.readerMode = !this.readerMode;
-    const controls = document.getElementById('readerControls');
-    const btn = document.getElementById('originalToggle');
-    controls.style.display = 'flex';
-    btn.querySelector('span').textContent = this.readerMode ? 'Original Page' : 'Reader Mode';
-    document.getElementById('originalToggle').title = this.readerMode ? 'Switch to original page' : 'Switch to reader mode';
+    document.getElementById('readerControls').style.display = 'flex';
+    this.syncReaderToggleLabel();
     if (this.currentClip) this.renderCurrentView();
     this.saveState();
   }

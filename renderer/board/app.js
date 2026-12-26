@@ -5798,6 +5798,24 @@
       } catch (_) {}
       return;
     }
+    // A widget saved image/file buffers to Orbit through orbit:import-buffer;
+    // add the returned records to the board's Orbit list and persist them.
+    if (d.type === 'argon-widget:orbit-add' && e.source) {
+      const target = objectEls.find((node) => {
+        const frame = node.querySelector && node.querySelector('[data-w-frame]');
+        return frame && frame.contentWindow === e.source;
+      });
+      if (!target) return;
+      const records = Array.isArray(d.records) ? d.records : [];
+      const items = records
+        .filter((record) => record && record.id && record.kind)
+        .map(orbRecordToItem);
+      if (items.length) {
+        orbAddItems(items);
+        orbToast('Saved ' + items.length + (items.length === 1 ? ' item' : ' items') + ' to Orbit');
+      }
+      return;
+    }
     if (d.type === 'argon-widget:error' && e.source) {
       const id = widgetOfSource(e.source);
       if (!id || widgetRuntimeErrors[id]) return;

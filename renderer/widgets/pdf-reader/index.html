@@ -6,173 +6,1382 @@
 <title>PDF Reader</title>
 <style>
   *{box-sizing:border-box;margin:0;padding:0}
-  html,body{height:100%;font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#fafafa;color:#1a1a2e;overflow:hidden}
-  .widget{height:100%;display:flex;flex-direction:column}
-  .toolbar{display:flex;align-items:center;gap:6px;padding:9px 11px;border-bottom:1px solid #e5e5e5;background:#fff;flex-shrink:0}
-  .toolbar .name{font-size:12px;font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#444}
-  .btn{padding:6px 9px;border:none;background:#f5f5f5;border-radius:6px;font-size:11px;cursor:pointer;color:#333}
-  .btn:hover{background:#e8e8e8}
-  .btn.primary{background:#3b82f6;color:#fff}
-  .btn.primary:hover{background:#2563eb}
-  .body{flex:1;display:flex;min-height:0}
-  .viewer{flex:1;position:relative;background:#e9eaee;min-width:0}
-  .pdf-card{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;color:#555;font-size:12px;background:#fff}
-  .pdf-card b{font-size:15px;color:#222}
-  .drop{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#888;font-size:13px;padding:24px;pointer-events:none}
-  .drop b{display:block;font-size:15px;color:#555;margin-bottom:6px}
-  .side{width:230px;border-left:1px solid #e5e5e5;background:#fff;display:flex;flex-direction:column;flex-shrink:0}
-  .side-head{padding:10px 12px;font-size:11px;font-weight:600;color:#666;text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid #f0f0f0;display:flex;align-items:center;justify-content:space-between}
-  .annos{flex:1;overflow-y:auto;padding:8px}
-  .anno{border-left:3px solid #f59e0b;background:#fffbeb;border-radius:6px;padding:8px 9px;margin-bottom:8px;font-size:11px;line-height:1.45;position:relative}
-  .anno .page{font-weight:600;color:#b45309;font-size:10px;text-transform:uppercase;letter-spacing:.04em}
-  .anno .del{position:absolute;top:4px;right:4px;border:none;background:none;color:#d97706;cursor:pointer;font-size:11px;opacity:.6}
-  .anno .del:hover{opacity:1}
-  .side-foot{padding:8px;border-top:1px solid #f0f0f0;display:flex;gap:6px}
+  [hidden]{display:none !important}
+  html,body{height:100%;font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#f4f4f5;color:#18181b;overflow:hidden}
+  button,input,textarea{font-family:inherit}
+  .widget{height:100%;display:flex;flex-direction:column;min-height:0}
+  .toolbar{display:flex;align-items:center;gap:5px;padding:7px 10px;background:#fff;border-bottom:1px solid #e4e4e7;flex-shrink:0;flex-wrap:wrap}
+  .docname{font-size:12px;font-weight:600;max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#27272a}
+  .sep{width:1px;height:20px;background:#e4e4e7;margin:0 2px;flex-shrink:0}
+  .spacer{flex:1}
+  .btn{height:28px;padding:0 9px;border:1px solid #e4e4e7;background:#fff;border-radius:7px;font-size:11.5px;font-weight:600;color:#3f3f46;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:4px;line-height:1}
+  .btn:hover{background:#f4f4f5}
+  .btn:disabled{opacity:.45;cursor:default}
+  .btn.icon{width:28px;padding:0;font-size:15px}
+  .btn.primary{background:#18181b;border-color:#18181b;color:#fff}
+  .btn.primary:hover{background:#3f3f46}
+  .btn.active{background:#eef2ff;border-color:#93c5fd;color:#1d4ed8}
+  .btn.danger{color:#b91c1c}
+  .btn.danger:hover{background:#fef2f2}
+  .pagenav{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:#52525b;white-space:nowrap}
+  .pagenav input{width:42px;height:26px;text-align:center;border:1px solid #e4e4e7;border-radius:6px;font-size:11.5px;color:#18181b;background:#fff}
+  .pagenav input::-webkit-inner-spin-button{opacity:.4}
+  .statusbar{display:flex;align-items:center;gap:6px;padding:5px 11px;font-size:11px;line-height:1.4;min-height:25px;color:#71717a;background:#fafafa;border-bottom:1px solid #e4e4e7;flex-shrink:0;word-break:break-word}
+  .statusbar:empty{display:none}
+  .statusbar::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex-shrink:0}
+  .statusbar.ok{color:#15803d}
+  .statusbar.warn{color:#a16207;background:#fffbeb}
+  .statusbar.error{color:#b91c1c;background:#fef2f2}
+  .statusbar.busy{color:#2563eb;background:#f5f9ff}
+  .statusbar.busy::before{width:9px;height:9px;background:transparent;border:2px solid rgba(37,99,235,.25);border-top-color:#2563eb;animation:spin .7s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .main{flex:1;display:flex;min-height:0}
+  .viewer{flex:1;min-width:0;overflow:auto;background:#525659;position:relative;padding:14px 12px 40px;scroll-behavior:auto}
+  .drop{min-height:100%;display:flex;align-items:center;justify-content:center;padding:24px}
+  .drop-inner{max-width:340px;text-align:center;color:#d4d4d8;font-size:12.5px;line-height:1.65;border:1.5px dashed rgba(255,255,255,.28);border-radius:16px;padding:34px 26px;background:rgba(255,255,255,.04)}
+  .drop-inner b{display:block;font-size:15px;color:#fff;margin-bottom:6px}
+  .drop-inner svg{width:38px;height:38px;margin-bottom:10px;opacity:.8}
+  .drop-inner .btn{margin-top:12px;height:32px;background:#fff;border-color:#fff;color:#18181b}
+  .drop-inner .btn:hover{background:#e4e4e7}
+  .drop.over .drop-inner{border-color:#93c5fd;background:rgba(59,130,246,.12)}
+
+  .pdf-page{position:relative;margin:0 auto 14px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.35);overflow:hidden;isolation:isolate}
+  .pdf-canvas{position:absolute;inset:0;display:block;z-index:1}
+  .hl-layer{position:absolute;inset:0;z-index:2;pointer-events:none}
+  .hl-mark{position:absolute;background:rgba(250,204,21,.42);border-radius:2px;mix-blend-mode:multiply}
+  .textLayer{position:absolute;inset:0;z-index:3;overflow:hidden;opacity:.25;line-height:1;text-align:initial;transform-origin:0 0;forced-color-adjust:none;text-size-adjust:none;user-select:text;-webkit-user-select:text}
+  .textLayer span,.textLayer br{color:transparent;position:absolute;white-space:pre;cursor:text;transform-origin:0% 0%}
+  .textLayer span.markedContent{top:0;height:0}
+  .textLayer .endOfContent{display:block;position:absolute;inset:100% 0 0;z-index:-1;cursor:default;user-select:none}
+  .textLayer ::selection{background:rgba(37,99,235,.38)}
+  .ink-layer{position:absolute;inset:0;z-index:4;pointer-events:none;touch-action:none}
+  .tool-ink .ink-layer{pointer-events:auto;cursor:crosshair}
+  .tool-ink .textLayer{pointer-events:none;user-select:none}
+  .note-layer{position:absolute;inset:0;z-index:5;pointer-events:none}
+  .note-pin{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;border:2px solid #fff;background:#f59e0b;color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;box-shadow:0 2px 6px rgba(0,0,0,.35);line-height:1}
+  .note-pin:hover{background:#d97706;transform:scale(1.08)}
+  .note-pin.hl{background:#2563eb}
+  .note-pin.hl:hover{background:#1d4ed8}
+  .page-badge{position:absolute;right:8px;bottom:6px;z-index:1;font-size:9.5px;color:#71717a;background:rgba(255,255,255,.82);border-radius:4px;padding:1px 5px;pointer-events:none;opacity:0;transition:opacity .15s ease}
+  .pdf-page:hover .page-badge{opacity:1}
+  .page-loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#a1a1aa;font-size:11px;background:#fafafa;z-index:0}
+  .pdf-page.rendered .page-loading{display:none}
+
+  .side{width:228px;flex-shrink:0;border-left:1px solid #e4e4e7;background:#fff;display:flex;flex-direction:column;min-height:0}
+  .side-head{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid #f0f0f2;font-size:12px;font-weight:700;color:#3f3f46}
+  .pill{font-size:10.5px;font-weight:700;background:#f4f4f5;color:#52525b;border-radius:99px;padding:1px 7px;min-width:20px;text-align:center}
+  .annos{flex:1;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:6px;min-height:0}
+  .annos .empty{font-size:11.5px;color:#8a8f98;line-height:1.6;text-align:center;padding:26px 12px}
+  .anno{position:relative;border:1px solid #ececef;border-radius:9px;padding:8px 28px 8px 9px;background:#fcfcfd;cursor:pointer;transition:border-color .12s ease,background .12s ease}
+  .anno:hover{border-color:#d4d4d8;background:#fff}
+  .anno .a-top{display:flex;align-items:center;gap:5px;margin-bottom:3px}
+  .anno .chip{font-size:9px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;border-radius:4px;padding:1px 5px;color:#fff;background:#f59e0b}
+  .anno .chip.highlight{background:#2563eb}
+  .anno .chip.ink{background:#e11d48}
+  .anno .pg{font-size:10px;color:#8a8f98;font-weight:600}
+  .anno .a-text{font-size:11.5px;color:#3f3f46;line-height:1.45;word-break:break-word;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap}
+  .anno .a-quote{font-size:10.5px;color:#71717a;font-style:italic;margin-top:3px;border-left:2px solid #e4e4e7;padding-left:5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .anno .del{position:absolute;top:5px;right:5px;width:20px;height:20px;border:none;background:transparent;color:#a1a1aa;border-radius:5px;cursor:pointer;font-size:11px;line-height:1;display:flex;align-items:center;justify-content:center}
+  .anno .del:hover{background:#fef2f2;color:#b91c1c}
+  .side-foot{display:flex;gap:6px;padding:9px 10px;border-top:1px solid #f0f0f2}
   .side-foot .btn{flex:1}
-  .empty{color:#9aa0a6;font-size:11px;text-align:center;padding:16px 8px;line-height:1.5}
-  input[type=file]{display:none}
+
+  .overlay{position:fixed;inset:0;z-index:60;background:rgba(15,17,22,.52);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px;animation:fade .14s ease}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  .sheet{width:min(470px,100%);max-height:100%;overflow-y:auto;background:#fff;border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.32)}
+  .sheet-head{display:flex;align-items:center;gap:10px;padding:14px 16px 11px;border-bottom:1px solid #eef0f2}
+  .sheet-head h3{font-size:14px;font-weight:700}
+  .sheet-head .btn{margin-left:auto}
+  .sheet-body{padding:13px 16px;display:flex;flex-direction:column;gap:10px}
+  .field{display:flex;flex-direction:column;gap:4px}
+  .field label{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#8a8f98}
+  .field textarea{min-height:110px;resize:vertical;border:1px solid #dfe2e7;border-radius:8px;padding:8px 10px;font-size:12.5px;line-height:1.55;color:#14161a}
+  .field textarea:focus,.field input:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+  .field input{height:32px;border:1px solid #dfe2e7;border-radius:8px;padding:0 9px;font-size:12px;color:#14161a}
+  .field-row{display:flex;gap:10px}
+  .field-row .field:first-child{flex:1}
+  .field-row .field:last-child{width:92px}
+  .quote-box{font-size:11.5px;line-height:1.5;color:#52525b;background:#f8f8fa;border-left:3px solid #93c5fd;border-radius:0 7px 7px 0;padding:7px 9px;max-height:76px;overflow-y:auto;font-style:italic;white-space:pre-wrap;word-break:break-word}
+  .sheet-foot{display:flex;align-items:center;gap:7px;padding:11px 16px;border-top:1px solid #eef0f2;background:#fcfcfd}
+  .sheet-foot .spacer{flex:1}
+  @media(max-width:600px){.side{width:150px}.docname{max-width:90px}}
+
+  .viewer::-webkit-scrollbar,.annos::-webkit-scrollbar{width:10px;height:10px}
+  .viewer::-webkit-scrollbar-thumb{background:rgba(255,255,255,.28);border-radius:99px;border:2px solid transparent;background-clip:padding-box}
+  .viewer::-webkit-scrollbar-track{background:rgba(0,0,0,.12)}
+  .annos::-webkit-scrollbar-thumb{background:rgba(0,0,0,.16);border-radius:99px;border:2px solid transparent;background-clip:padding-box}
 </style>
 </head>
 <body>
-<div class="widget">
+<div class="widget" id="widget">
   <div class="toolbar">
-    <span class="name" id="docName">No document open</span>
-    <button class="btn" id="open">Open PDF</button>
-    <button class="btn" id="zoomOut" title="Zoom out">−</button>
-    <button class="btn" id="zoomIn" title="Zoom in">+</button>
-    <button class="btn primary" id="annotate">+ Note</button>
-    <input type="file" id="file" accept="application/pdf">
+    <button class="btn" id="openBtn" type="button" title="Open a PDF from this Mac">Open PDF</button>
+    <input type="file" id="file" accept="application/pdf,.pdf" hidden>
+    <span class="docname" id="docName" title="No PDF open">No PDF</span>
+    <span class="sep"></span>
+    <button class="btn icon" id="prevPage" type="button" title="Previous page (←)" aria-label="Previous page" disabled>‹</button>
+    <span class="pagenav"><input id="pageInput" type="number" min="1" value="1" aria-label="Page number" disabled> / <span id="pageCount">0</span></span>
+    <button class="btn icon" id="nextPage" type="button" title="Next page (→)" aria-label="Next page" disabled>›</button>
+    <span class="sep"></span>
+    <button class="btn icon" id="zoomOut" type="button" title="Zoom out (⌘−)" aria-label="Zoom out" disabled>−</button>
+    <button class="btn" id="fitBtn" type="button" title="Fit page width" disabled>Fit</button>
+    <button class="btn icon" id="zoomIn" type="button" title="Zoom in (⌘+)" aria-label="Zoom in" disabled>+</button>
+    <button class="btn icon" id="rotateBtn" type="button" title="Rotate clockwise" aria-label="Rotate clockwise" disabled>⟳</button>
+    <span class="spacer"></span>
+    <button class="btn" id="toolSelect" type="button" title="Select text, notes and highlights" disabled>Select</button>
+    <button class="btn" id="toolInk" type="button" title="Draw ink on pages" disabled>Ink</button>
+    <button class="btn" id="highlightBtn" type="button" title="Highlight the selected text" disabled>Highlight</button>
+    <button class="btn primary" id="noteBtn" type="button" title="Add a note to the current page" disabled>+ Note</button>
   </div>
-  <div class="body">
-    <div class="viewer" id="viewer">
-      <div class="drop" id="drop"><div><b>Drop a PDF here</b>Or use “Open PDF”. Annotations stay with this widget.</div></div>
+  <div class="statusbar" id="status" role="status" aria-live="polite"></div>
+  <div class="main">
+    <div class="viewer" id="viewer" tabindex="0">
+      <div class="drop" id="drop">
+        <div class="drop-inner">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path><path d="M14 3v5h5"></path><path d="M9 13h6M9 17h4"></path></svg>
+          <b>Drop a PDF here</b>
+          Open any PDF on this Mac to read it here — zoom, rotate, select text, highlight, draw ink and attach notes. Annotations are saved per document.
+          <br><button class="btn" id="dropOpen" type="button">Choose a PDF…</button>
+        </div>
+      </div>
     </div>
-    <div class="side">
-      <div class="side-head"><span>Annotations</span><span id="count">0</span></div>
+    <aside class="side" aria-label="Annotations">
+      <div class="side-head"><span>Annotations</span><span class="pill" id="count">0</span></div>
       <div class="annos" id="annos"></div>
-      <div class="side-foot"><button class="btn" id="export">Export notes</button></div>
+      <div class="side-foot">
+        <button class="btn" id="exportBtn" type="button" title="Download annotations as JSON">Export notes</button>
+        <button class="btn danger" id="clearBtn" type="button" title="Remove all annotations from this document">Clear</button>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<!-- Note editor -->
+<div class="overlay" id="noteOverlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="noteTitle">
+    <div class="sheet-head">
+      <h3 id="noteTitle">Add note</h3>
+      <button class="btn icon" id="noteClose" type="button" aria-label="Close">✕</button>
+    </div>
+    <div class="sheet-body">
+      <div class="field">
+        <label for="noteText">Note</label>
+        <textarea id="noteText" placeholder="Write a thought about this page…" spellcheck="true"></textarea>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="noteQuote">Quoted text (optional)</label>
+          <input id="noteQuote" type="text" placeholder="Selected passage" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="notePage">Page</label>
+          <input id="notePage" type="number" min="1" value="1" inputmode="numeric">
+        </div>
+      </div>
+      <div class="quote-box" id="noteQuotePreview" hidden></div>
+    </div>
+    <div class="sheet-foot">
+      <button class="btn danger" id="noteDelete" type="button" hidden>Delete</button>
+      <span class="spacer"></span>
+      <button class="btn" id="noteCancel" type="button">Cancel</button>
+      <button class="btn primary" id="noteSave" type="button">Save note</button>
     </div>
   </div>
 </div>
+
+<script src="./vendor/pdf.min.js"></script>
 <script>
 (function () {
   'use strict';
-  const KEY = 'akra:pdf:v1';
+
+  const VENDOR = new URL('./vendor/', window.location.href).href.replace(/\/widgets\/pdf-reader\/index\.html.*$/, '/widgets/pdf-reader/vendor/');
+  // The widget virtual window may report the board URL, so build the vendor
+  // path from the origin and the widget's fixed route instead.
+  const VENDOR_BASE = window.location.origin + '/renderer/widgets/pdf-reader/vendor/';
+  const DB_NAME = 'akra-pdf-reader';
+  const DB_STORE = 'docs';
+  const STORE_KEY = 'akra:pdf:v2';
+  const MAX_ANNOTATIONS = 2000;
+  const HIGHLIGHT_COLORS = ['#facc15'];
+  const INK_COLORS = { ink: '#e11d48', highlight: '#2563eb' };
+
+  const S = {
+    pdf: null,
+    loadingTask: null,
+    docKey: '',
+    docName: '',
+    pageCount: 0,
+    pageEls: new Map(),
+    pageSizes: new Map(),
+    scale: 1.2,
+    zoomMode: 'fit',
+    rotationOffset: 0,
+    currentPage: 1,
+    annotations: [],
+    store: { lastKey: '', docs: {} },
+    generation: 0,
+    observer: null,
+    tool: 'select',
+    pending: null, // { page, text, rects }
+    drawing: null,
+    editingId: null,
+    busy: false,
+  };
+
   const $ = (id) => document.getElementById(id);
-  let annotations = [];
-  let docName = '';
-  let zoom = 100;
-  let objectUrl = '';
-
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
   function post(type, payload) { try { parent.postMessage(Object.assign({ type }, payload || {}), '*'); } catch (_) {} }
-  function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ annotations, docName })); } catch (_) {}
-    post('argon-widget:set-state', { state: { pdfUrl: docName, annotations } });
-  }
-  function load() {
-    try { const d = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; annotations = Array.isArray(d.annotations) ? d.annotations : []; docName = d.docName || ''; } catch (_) {}
-    if (docName) $('docName').textContent = docName;
-    renderAnnos();
-  }
-  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
-  function renderAnnos() {
-    $('count').textContent = annotations.length;
-    if (!annotations.length) { $('annos').innerHTML = '<div class="empty">No annotations yet.<br>Use “+ Note” to add one.</div>'; return; }
-    $('annos').innerHTML = annotations.map((a) =>
-      '<div class="anno" data-id="' + esc(a.id) + '">' +
-        '<button class="del" data-del="' + esc(a.id) + '" title="Delete">✕</button>' +
-        '<div class="page">Page ' + esc(a.page || 1) + '</div>' +
-        esc(a.text) +
-      '</div>'
-    ).join('');
+  function setStatus(text, kind) {
+    const el = $('status');
+    el.textContent = text || '';
+    el.className = 'statusbar' + (kind ? ' ' + kind : '');
   }
 
-  function showPdf(url, name) {
-    docName = name || 'Document.pdf';
-    $('docName').textContent = docName;
-    const viewer = $('viewer');
-    viewer.querySelectorAll('.pdf-card').forEach((n) => n.remove());
-    const card = document.createElement('div');
-    card.className = 'pdf-card';
-    const title = document.createElement('b');
-    title.textContent = docName;
-    const note = document.createElement('span');
-    note.textContent = 'PDF opens in your browser. AKRA does not embed PDFs.';
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'btn primary';
-    btn.textContent = 'Open PDF';
-    btn.addEventListener('click', () => {
-      if (/^https?:\/\//i.test(url)) post('argon-widget:open', { url });
-      else window.open(url, '_blank', 'noopener');
+  /* ============================================================
+     PDF.JS SETUP
+     ============================================================ */
+  let pdfReady = false;
+  let pdfSetupError = '';
+  function setupPdfJs() {
+    if (pdfReady) return true;
+    if (!window.pdfjsLib) { pdfSetupError = 'The bundled PDF engine did not load.'; return false; }
+    try {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = VENDOR_BASE + 'pdf.worker.min.js';
+      pdfReady = true;
+      return true;
+    } catch (error) {
+      pdfSetupError = (error && error.message) || 'Could not start the PDF engine';
+      return false;
+    }
+  }
+
+  /* ============================================================
+     PERSISTENCE
+     ============================================================ */
+  function readStore() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+      if (raw && typeof raw === 'object') {
+        S.store = {
+          lastKey: typeof raw.lastKey === 'string' ? raw.lastKey : '',
+          docs: raw.docs && typeof raw.docs === 'object' ? raw.docs : {},
+        };
+      }
+    } catch (_) { S.store = { lastKey: '', docs: {} }; }
+  }
+
+  function writeStore() {
+    try {
+      // Keep only the 30 most recently touched documents.
+      const docs = S.store.docs || {};
+      const keys = Object.keys(docs);
+      if (keys.length > 30) {
+        keys.sort((a, b) => (Number(docs[b].updatedAt) || 0) - (Number(docs[a].updatedAt) || 0));
+        keys.slice(30).forEach((key) => { delete docs[key]; });
+      }
+      localStorage.setItem(STORE_KEY, JSON.stringify(S.store));
+    } catch (_) {}
+  }
+
+  function loadAnnotations(key, name) {
+    const entry = S.store.docs[key];
+    S.annotations = entry && Array.isArray(entry.annotations) ? entry.annotations.filter((a) => a && typeof a.id === 'string' && a.page > 0) : [];
+    if (name && !S.store.docs[key]) S.store.docs[key] = { name, annotations: [], updatedAt: Date.now() };
+  }
+
+  function saveAnnotations() {
+    if (!S.docKey) return;
+    S.store.lastKey = S.docKey;
+    S.store.docs[S.docKey] = { name: S.docName, annotations: S.annotations, updatedAt: Date.now() };
+    writeStore();
+    syncBoardState();
+  }
+
+  function syncBoardState() {
+    post('argon-widget:set-state', {
+      state: {
+        pdfUrl: S.docName,
+        pdfKey: S.docKey,
+        pageCount: S.pageCount,
+        currentPage: S.currentPage,
+        annotations: S.annotations.slice(0, 200).map((a) => ({
+          id: a.id, type: a.type, page: a.page, text: a.text || '', quote: a.quote || '', createdAt: a.createdAt,
+        })),
+      },
     });
-    card.appendChild(title);
-    card.appendChild(note);
-    card.appendChild(btn);
-    viewer.appendChild(card);
-    $('drop').style.display = 'none';
-    save();
   }
 
-  function openFile(file) {
-    if (!file || (file.type && file.type !== 'application/pdf')) return;
-    if (objectUrl) { try { URL.revokeObjectURL(objectUrl); } catch (_) {} }
-    objectUrl = URL.createObjectURL(file);
-    showPdf(objectUrl, file.name);
+  /* ============================================================
+     INDEXEDDB DOCUMENT CACHE
+     ============================================================ */
+  let dbPromise = null;
+  function openDb() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve, reject) => {
+      if (!window.indexedDB) { reject(new Error('IndexedDB is unavailable')); return; }
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(DB_STORE)) db.createObjectStore(DB_STORE, { keyPath: 'key' });
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error('Could not open the document cache'));
+    }).catch((error) => { dbPromise = null; throw error; });
+    return dbPromise;
+  }
+  function txDone(tx) {
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('Document cache transaction failed'));
+      tx.onabort = () => reject(tx.error || new Error('Document cache transaction aborted'));
+    });
+  }
+  async function cachePut(doc) {
+    const db = await openDb();
+    const tx = db.transaction(DB_STORE, 'readwrite');
+    tx.objectStore(DB_STORE).put(doc);
+    await txDone(tx);
+  }
+  async function cacheGet(key) {
+    const db = await openDb();
+    return new Promise((resolve, reject) => {
+      const req = db.transaction(DB_STORE, 'readonly').objectStore(DB_STORE).get(key);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error || new Error('Could not read the cached document'));
+    });
+  }
+  async function cacheClearExcept(keys) {
+    try {
+      const db = await openDb();
+      const tx = db.transaction(DB_STORE, 'readwrite');
+      const store = tx.objectStore(DB_STORE);
+      const keep = new Set(keys);
+      const req = store.openCursor();
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) return;
+        if (!keep.has(cursor.key)) { try { cursor.delete(); } catch (_) {} }
+        cursor.continue();
+      };
+      await txDone(tx);
+    } catch (_) {}
   }
 
-  $('open').addEventListener('click', () => $('file').click());
-  $('file').addEventListener('change', (e) => {
-    const file = (e.target.files || [])[0];
-    e.target.value = '';
-    if (file) openFile(file);
-  });
-  ['dragenter', 'dragover'].forEach((evt) => $('viewer').addEventListener(evt, (e) => { e.preventDefault(); }));
-  $('viewer').addEventListener('drop', (e) => {
-    e.preventDefault();
-    const file = e.dataTransfer.files && e.dataTransfer.files[0];
-    if (file) openFile(file);
-  });
-  $('zoomIn').addEventListener('click', () => { zoom = Math.min(300, zoom + 20); });
-  $('zoomOut').addEventListener('click', () => { zoom = Math.max(50, zoom - 20); });
-  $('annotate').addEventListener('click', () => {
-    const page = window.prompt('Page number', '1');
-    if (page === null) return;
-    const text = window.prompt('Annotation', '');
-    if (!text || !text.trim()) return;
-    annotations.push({ id: Math.random().toString(36).slice(2), page: Number(page) || 1, text: text.trim(), createdAt: Date.now() });
-    save(); renderAnnos();
-  });
-  $('annos').addEventListener('click', (e) => {
-    const del = e.target.closest('[data-del]');
-    if (!del) return;
-    annotations = annotations.filter((a) => a.id !== del.dataset.del);
-    save(); renderAnnos();
-  });
-  $('export').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ doc: docName, annotations }, null, 2)], { type: 'application/json' });
+  /* ============================================================
+     UI STATE
+     ============================================================ */
+  function updateControls() {
+    const has = !!S.pdf;
+    ['prevPage', 'nextPage', 'pageInput', 'zoomOut', 'zoomIn', 'fitBtn', 'rotateBtn', 'toolSelect', 'toolInk', 'noteBtn'].forEach((id) => { $(id).disabled = !has; });
+    $('pageCount').textContent = S.pageCount || '0';
+    $('pageInput').value = S.currentPage || 1;
+    $('pageInput').max = S.pageCount || 1;
+    $('prevPage').disabled = !has || S.currentPage <= 1;
+    $('nextPage').disabled = !has || S.currentPage >= S.pageCount;
+    $('toolSelect').classList.toggle('active', S.tool === 'select');
+    $('toolInk').classList.toggle('active', S.tool === 'ink');
+    $('toolInk').disabled = !has;
+    $('widget').classList.toggle('tool-ink', S.tool === 'ink');
+    $('highlightBtn').disabled = !has || !S.pending;
+    $('highlightBtn').classList.toggle('active', !!S.pending);
+  }
+
+  function setTool(tool) {
+    S.tool = tool === 'ink' ? 'ink' : 'select';
+    if (S.tool === 'ink') clearPending();
+    updateControls();
+  }
+
+  function clearPending() {
+    S.pending = null;
+    $('highlightBtn').disabled = true;
+    $('highlightBtn').classList.remove('active');
+    try { const sel = selectionApi(); if (sel) sel.removeAllRanges(); } catch (_) {}
+  }
+
+  /* ============================================================
+     LOADING A DOCUMENT
+     ============================================================ */
+  function showDrop(show) {
+    $('drop').hidden = !show;
+  }
+
+  async function openDocument(buffer, name, options = {}) {
+    if (!setupPdfJs()) {
+      setStatus(pdfSetupError || 'The PDF engine is not available', 'error');
+      return;
+    }
+    if (S.loadingTask) {
+      try { await S.loadingTask.destroy(); } catch (_) {}
+      S.loadingTask = null;
+    }
+    if (S.observer) { try { S.observer.disconnect(); } catch (_) {} S.observer = null; }
+    S.pdf = null;
+    S.annotations = [];
+    S.generation += 1;
+    S.pageEls.clear();
+    S.pageSizes.clear();
+    S.currentPage = 1;
+    S.rotationOffset = 0;
+    S.zoomMode = 'fit';
+    S.docName = name || 'Document.pdf';
+    S.pending = null;
+    $('docName').textContent = S.docName;
+    $('docName').title = S.docName;
+    const viewer = $('viewer');
+    viewer.querySelectorAll('.pdf-page').forEach((n) => n.remove());
+    showDrop(false);
+    setStatus('Opening ' + S.docName + '…', 'busy');
+    S.busy = true;
+    updateControls();
+
+    const copy = buffer instanceof ArrayBuffer ? buffer.slice(0) : buffer;
+    const task = window.pdfjsLib.getDocument({
+      data: new Uint8Array(copy),
+      cMapUrl: VENDOR_BASE + 'cmaps/',
+      cMapPacked: true,
+      standardFontDataUrl: VENDOR_BASE + 'standard_fonts/',
+    });
+    S.loadingTask = task;
+    let passwordTries = 0;
+    task.onPassword = (updatePassword, reason) => {
+      passwordTries += 1;
+      if (passwordTries > 4) {
+        try { task.destroy(); } catch (_) {}
+        setStatus('Wrong PDF password — the document could not be opened.', 'error');
+        return;
+      }
+      const password = window.prompt(reason === 1 ? 'This PDF is password protected. Enter the password:' : 'That password was not correct. Try again:');
+      if (password === null) { try { task.destroy(); } catch (_) {} setStatus('Password entry cancelled.', 'warn'); return; }
+      updatePassword(password);
+    };
+
+    try {
+      const pdf = await task.promise;
+      if (task !== S.loadingTask) { try { await task.destroy(); } catch (_) {} return; }
+      S.pdf = pdf;
+      S.pageCount = pdf.numPages;
+      S.docKey = options.key || ('pdf:' + S.docName + ':' + (buffer.byteLength || (buffer.length || 0)));
+      loadAnnotations(S.docKey, S.docName);
+      $('pageInput').max = S.pageCount;
+      $('pageCount').textContent = S.pageCount;
+      S.busy = false;
+      renderSidebar();
+      await layoutPages();
+      setStatus('Opened ' + S.docName + ' · ' + S.pageCount + (S.pageCount === 1 ? ' page' : ' pages') + (S.annotations.length ? ' · ' + S.annotations.length + ' saved annotations' : ''), 'ok');
+      saveAnnotations();
+      // Persist the opened document bytes so the widget restores it next time.
+      if (options.cache !== false) {
+        const toStore = buffer instanceof ArrayBuffer ? buffer.slice(0) : buffer;
+        cachePut({ key: S.docKey, name: S.docName, data: toStore, size: toStore.byteLength || 0, updatedAt: Date.now() }).catch(() => {});
+      }
+    } catch (error) {
+      if (task !== S.loadingTask) return;
+      S.busy = false;
+      const message = error && error.message ? error.message : String(error);
+      if (!/destroyed|abort/i.test(message)) {
+        setStatus('Could not open the PDF: ' + message, 'error');
+      }
+      if (!S.pdf) {
+        $('docName').textContent = 'No PDF';
+        showDrop(true);
+        renderSidebar();
+      }
+      updateControls();
+    }
+  }
+
+  /* ============================================================
+     LAYOUT + PAGE RENDERING
+     ============================================================ */
+  async function layoutPages() {
+    if (!S.pdf) return;
+    const pdf = S.pdf;
+    const viewer = $('viewer');
+    const generation = ++S.generation;
+    if (S.observer) { try { S.observer.disconnect(); } catch (_) {} S.observer = null; }
+
+    let firstPage;
+    try { firstPage = await pdf.getPage(1); } catch (_) { return; }
+    if (generation !== S.generation || S.pdf !== pdf) return;
+    const rotBase = ((firstPage.rotate || 0) + S.rotationOffset + 360) % 360;
+    const baseViewport = firstPage.getViewport({ scale: 1, rotation: rotBase });
+    const available = Math.max(220, viewer.clientWidth - 28);
+    if (S.zoomMode === 'fit') S.scale = clamp(available / baseViewport.width, 0.2, 4);
+    const baseW = baseViewport.width * S.scale;
+    const baseH = baseViewport.height * S.scale;
+
+    // Cancel any in-flight page renders and rebuild the page shells.
+    S.pageEls.forEach((el) => {
+      try { el._renderTask && el._renderTask.cancel(); } catch (_) {}
+      try { el._textTask && el._textTask.cancel(); } catch (_) {}
+    });
+    viewer.querySelectorAll('.pdf-page').forEach((n) => n.remove());
+    S.pageEls.clear();
+    showDrop(false);
+
+    const fragment = document.createDocumentFragment();
+    for (let n = 1; n <= pdf.numPages; n += 1) {
+      const pageEl = document.createElement('div');
+      pageEl.className = 'pdf-page';
+      pageEl.dataset.page = String(n);
+      pageEl.style.width = baseW + 'px';
+      pageEl.style.height = baseH + 'px';
+      pageEl.style.setProperty('--scale-factor', String(S.scale));
+      const loading = document.createElement('div');
+      loading.className = 'page-loading';
+      loading.textContent = 'Page ' + n;
+      const canvas = document.createElement('canvas');
+      canvas.className = 'pdf-canvas';
+      const hl = document.createElement('div');
+      hl.className = 'hl-layer';
+      const textLayer = document.createElement('div');
+      textLayer.className = 'textLayer';
+      const ink = document.createElement('canvas');
+      ink.className = 'ink-layer';
+      ink.dataset.page = String(n);
+      const notes = document.createElement('div');
+      notes.className = 'note-layer';
+      const badge = document.createElement('span');
+      badge.className = 'page-badge';
+      badge.textContent = 'Page ' + n;
+      pageEl.append(loading, canvas, hl, textLayer, ink, notes, badge);
+      S.pageEls.set(n, pageEl);
+      fragment.appendChild(pageEl);
+    }
+    viewer.appendChild(fragment);
+
+    // Paint annotations for the fresh shells (ink/highlights/notes).
+    S.pageEls.forEach((pageEl, n) => paintPageAnnotations(n));
+
+    if (typeof IntersectionObserver === 'function') {
+      S.observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          const pageEl = entry.target;
+          if (generation !== S.generation) return;
+          renderPage(Number(pageEl.dataset.page));
+        });
+      }, { root: viewer, rootMargin: '700px 0px', threshold: 0.01 });
+      S.pageEls.forEach((pageEl) => S.observer.observe(pageEl));
+    } else {
+      const visible = Math.min(pdf.numPages, S.currentPage + 2);
+      for (let n = 1; n <= visible; n += 1) renderPage(n);
+    }
+    updateControls();
+    updateCurrentPageFromScroll();
+  }
+
+  async function renderPage(n) {
+    const pageEl = S.pageEls.get(n);
+    const pdf = S.pdf;
+    if (!pageEl || !pdf) return;
+    const generation = S.generation;
+    const scale = S.scale;
+    const key = scale.toFixed(5) + '|' + S.rotationOffset + '|' + generation;
+    if (pageEl.dataset.renderKey === key) return;
+    if (pageEl._renderKeyInFlight === key) return;
+    pageEl._renderKeyInFlight = key;
+    try { pageEl._renderTask && pageEl._renderTask.cancel(); } catch (_) {}
+    try { pageEl._textTask && pageEl._textTask.cancel(); } catch (_) {}
+    try {
+      const page = await pdf.getPage(n);
+      if (generation !== S.generation || pageEl.dataset.page !== String(n) || !pageEl.isConnected) return;
+      const rotation = ((page.rotate || 0) + S.rotationOffset + 360) % 360;
+      const viewport = page.getViewport({ scale, rotation });
+      pageEl.style.width = viewport.width + 'px';
+      pageEl.style.height = viewport.height + 'px';
+      pageEl.style.setProperty('--scale-factor', String(scale));
+      const canvas = pageEl.querySelector('.pdf-canvas');
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const pixelW = Math.max(1, Math.floor(viewport.width * dpr));
+      const pixelH = Math.max(1, Math.floor(viewport.height * dpr));
+      if (canvas.width !== pixelW) canvas.width = pixelW;
+      if (canvas.height !== pixelH) canvas.height = pixelH;
+      canvas.style.width = viewport.width + 'px';
+      canvas.style.height = viewport.height + 'px';
+      const ctx = canvas.getContext('2d', { alpha: false });
+      ctx.save();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, pixelW, pixelH);
+      ctx.restore();
+      const renderTask = page.render({
+        canvasContext: ctx,
+        viewport,
+        transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
+      });
+      pageEl._renderTask = renderTask;
+      await renderTask.promise;
+      if (generation !== S.generation || !pageEl.isConnected) return;
+
+      // Selectable text layer aligned with the canvas.
+      const textLayer = pageEl.querySelector('.textLayer');
+      try { pageEl._textTask && pageEl._textTask.cancel(); } catch (_) {}
+      textLayer.textContent = '';
+      if (window.pdfjsLib.renderTextLayer) {
+        const textContent = await page.getTextContent();
+        if (generation !== S.generation) return;
+        const textTask = window.pdfjsLib.renderTextLayer({ textContentSource: textContent, container: textLayer, viewport, textDivs: [] });
+        pageEl._textTask = textTask;
+        try { await textTask.promise; } catch (_) {}
+      }
+      if (generation !== S.generation) return;
+      pageEl.dataset.renderKey = key;
+      pageEl.classList.add('rendered');
+      paintPageAnnotations(n);
+    } catch (error) {
+      const name = error && error.name;
+      if (name === 'RenderingCancelledException' || /cancel/i.test(String(error && error.message))) return;
+      if (generation !== S.generation) return;
+      pageEl.classList.add('rendered');
+      console.warn('Could not render page', n, error);
+    } finally {
+      if (pageEl._renderKeyInFlight === key) pageEl._renderKeyInFlight = '';
+    }
+  }
+
+  /* ============================================================
+     ANNOTATION PAINTING
+     ============================================================ */
+  function annotationsOnPage(n) {
+    return S.annotations.filter((a) => Number(a.page) === n);
+  }
+
+  function paintPageAnnotations(n) {
+    const pageEl = S.pageEls.get(n);
+    if (!pageEl) return;
+    const list = annotationsOnPage(n);
+
+    // Highlights
+    const hl = pageEl.querySelector('.hl-layer');
+    if (hl) {
+      hl.innerHTML = '';
+      list.filter((a) => a.type === 'highlight' && Array.isArray(a.rects)).forEach((a) => {
+        a.rects.forEach((r) => {
+          const mark = document.createElement('div');
+          mark.className = 'hl-mark';
+          mark.style.left = (clamp(Number(r.x) || 0, 0, 1) * 100) + '%';
+          mark.style.top = (clamp(Number(r.y) || 0, 0, 1) * 100) + '%';
+          mark.style.width = (clamp(Number(r.w) || 0, 0, 1) * 100) + '%';
+          mark.style.height = (clamp(Number(r.h) || 0, 0, 1) * 100) + '%';
+          mark.style.background = a.color || HIGHLIGHT_COLORS[0];
+          hl.appendChild(mark);
+        });
+      });
+    }
+
+    // Notes + highlight pins (so they can be opened from the page too)
+    const notes = pageEl.querySelector('.note-layer');
+    if (notes) {
+      notes.innerHTML = '';
+      const withPin = list.filter((a) => a.type === 'note' || (a.type === 'highlight' && a.note));
+      withPin.forEach((a, index) => {
+        const pin = document.createElement('button');
+        pin.type = 'button';
+        pin.className = 'note-pin' + (a.type === 'highlight' ? ' hl' : '');
+        pin.dataset.noteId = a.id;
+        pin.textContent = a.type === 'highlight' ? 'H' : String(withPin.filter((x, i) => i <= index && x.type === 'note').length);
+        pin.title = (a.type === 'highlight' ? 'Highlight: ' + (a.text || '') : a.text || 'Note');
+        pin.style.left = (a.type === 'highlight' ? 3 : 97) + '%';
+        pin.style.top = (4 + (a.type === 'highlight' ? withPin.filter((x) => x.type === 'highlight').indexOf(a) : withPin.filter((x, i) => i <= index && x.type === 'note').indexOf(a)) * 6.5 + 2) + '%';
+        notes.appendChild(pin);
+      });
+    }
+
+    // Ink
+    paintInk(n);
+  }
+
+  function paintInk(n) {
+    const pageEl = S.pageEls.get(n);
+    if (!pageEl) return;
+    const canvas = pageEl.querySelector('.ink-layer');
+    if (!canvas) return;
+    const vw = pageEl.clientWidth || parseFloat(pageEl.style.width) || 1;
+    const vh = pageEl.clientHeight || parseFloat(pageEl.style.height) || 1;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const pw = Math.max(1, Math.round(vw * dpr));
+    const ph = Math.max(1, Math.round(vh * dpr));
+    if (canvas.width !== pw) canvas.width = pw;
+    if (canvas.height !== ph) canvas.height = ph;
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, pw, ph);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const strokes = annotationsOnPage(n).filter((a) => a.type === 'ink' && Array.isArray(a.points) && a.points.length);
+    strokes.forEach((a) => drawStroke(ctx, a, vw, vh));
+    if (S.drawing && S.drawing.page === n) drawStroke(ctx, S.drawing, vw, vh);
+  }
+
+  function drawStroke(ctx, stroke, vw, vh) {
+    const pts = stroke.points || [];
+    if (!pts.length) return;
+    const width = Math.max(1.4, Math.min(3.2, Number(stroke.width) || 1.4)) * (vw / 612);
+    ctx.strokeStyle = stroke.color || INK_COLORS.ink;
+    ctx.fillStyle = stroke.color || INK_COLORS.ink;
+    ctx.lineWidth = Math.max(1.2, Math.min(6, width));
+    if (pts.length === 1) {
+      ctx.beginPath();
+      ctx.arc(pts[0][0] * vw, pts[0][1] * vh, ctx.lineWidth / 2, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0] * vw, pts[0][1] * vh);
+    for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i][0] * vw, pts[i][1] * vh);
+    ctx.stroke();
+  }
+
+  function repaintVisible() {
+    S.pageEls.forEach((_el, n) => paintPageAnnotations(n));
+  }
+
+  /* ============================================================
+     SIDEBAR
+     ============================================================ */
+  const TYPE_LABEL = { note: 'Note', highlight: 'Highlight', ink: 'Ink' };
+
+  function annPreview(a) {
+    if (a.type === 'note') return a.text || '';
+    if (a.type === 'highlight') return a.text || a.note || '';
+    return a.label || 'Ink stroke';
+  }
+
+  function renderSidebar() {
+    $('count').textContent = String(S.annotations.length);
+    const box = $('annos');
+    if (!S.annotations.length) {
+      box.innerHTML = '<div class="empty">No annotations yet.<br>Select text to highlight, use “+ Note” for a sticky note, or switch to Ink to draw on a page.</div>';
+      return;
+    }
+    const sorted = S.annotations.slice().sort((a, b) => (Number(a.page) - Number(b.page)) || ((Number(a.createdAt) || 0) - (Number(b.createdAt) || 0)));
+    box.innerHTML = sorted.map((a) => {
+      const type = ['note', 'highlight', 'ink'].includes(a.type) ? a.type : 'note';
+      const quote = a.type === 'highlight' && a.note
+        ? '<div class="a-quote">' + esc(a.note) + '</div>'
+        : (a.type === 'note' && a.quote ? '<div class="a-quote">' + esc(a.quote) + '</div>' : '');
+      return '<div class="anno" data-anno="' + esc(a.id) + '" title="Jump to page ' + esc(a.page) + '">' +
+        '<button class="del" type="button" data-del="' + esc(a.id) + '" title="Delete" aria-label="Delete annotation">✕</button>' +
+        '<div class="a-top"><span class="chip ' + type + '">' + TYPE_LABEL[type] + '</span><span class="pg">Page ' + esc(a.page) + '</span></div>' +
+        '<div class="a-text">' + esc(annPreview(a)) + '</div>' + quote +
+      '</div>';
+    }).join('');
+  }
+
+  function removeAnnotation(id) {
+    const index = S.annotations.findIndex((a) => a.id === id);
+    if (index < 0) return;
+    const removed = S.annotations[index];
+    S.annotations.splice(index, 1);
+    saveAnnotations();
+    paintPageAnnotations(Number(removed.page));
+    renderSidebar();
+    updateControls();
+  }
+
+  function jumpToPage(n) {
+    const target = clamp(Number(n) || 1, 1, S.pageCount || 1);
+    S.currentPage = target;
+    const pageEl = S.pageEls.get(target);
+    const viewer = $('viewer');
+    if (pageEl) {
+      viewer.scrollTop = Math.max(0, pageEl.offsetTop - viewer.offsetTop - 10);
+      if (S.observer) renderPage(target);
+    }
+    updateControls();
+  }
+
+  /* ============================================================
+     TEXT SELECTION → HIGHLIGHT
+     ============================================================ */
+  function selectionApi() {
+    try {
+      const viewer = $('viewer');
+      const root = viewer && viewer.getRootNode ? viewer.getRootNode() : null;
+      if (root && typeof root.getSelection === 'function') {
+        const sel = root.getSelection();
+        if (sel && sel.rangeCount) return sel;
+      }
+    } catch (_) {}
+    try { return window.getSelection(); } catch (_) { return null; }
+  }
+
+  function nodeInside(el, node) {
+    let cur = node;
+    while (cur) {
+      if (cur === el) return true;
+      cur = cur.parentNode || (cur.host || null);
+    }
+    return false;
+  }
+
+  function evaluateSelection() {
+    if (S.tool === 'ink' || !S.pdf) { S.pending = null; updateControls(); return; }
+    const sel = selectionApi();
+    if (!sel || !sel.rangeCount || sel.isCollapsed) { S.pending = null; updateControls(); return; }
+    const text = String(sel.toString() || '').replace(/\s+/g, ' ').trim();
+    if (!text) { S.pending = null; updateControls(); return; }
+    let range;
+    try { range = sel.getRangeAt(0); } catch (_) { S.pending = null; updateControls(); return; }
+    // Find the page whose text layer contains the selection.
+    let pageEl = null;
+    for (const [n, el] of S.pageEls.entries()) {
+      const layer = el.querySelector('.textLayer');
+      if (layer && nodeInside(layer, range.startContainer) && nodeInside(layer, range.endContainer)) { pageEl = el; break; }
+    }
+    if (!pageEl) {
+      // Anchor can sit on the text layer itself rather than a span.
+      for (const [n, el] of S.pageEls.entries()) {
+        const layer = el.querySelector('.textLayer');
+        if (layer && nodeInside(layer, range.startContainer)) { pageEl = el; break; }
+      }
+    }
+    if (!pageEl) { S.pending = null; updateControls(); return; }
+    const pr = pageEl.getBoundingClientRect();
+    if (!pr.width || !pr.height) { S.pending = null; updateControls(); return; }
+    const rects = [];
+    let clientRects = [];
+    try { clientRects = Array.from(range.getClientRects()); } catch (_) {}
+    clientRects.forEach((r) => {
+      if (r.width < 1 || r.height < 1) return;
+      const x = (r.left - pr.left) / pr.width;
+      const y = (r.top - pr.top) / pr.height;
+      const w = r.width / pr.width;
+      const h = r.height / pr.height;
+      if (x > 1 || y > 1 || x + w < 0 || y + h < 0) return;
+      const cx = clamp(x, 0, 1);
+      const cy = clamp(y, 0, 1);
+      rects.push({ x: cx, y: cy, w: clamp(w, 0, 1 - cx), h: clamp(h, 0, 1 - cy) });
+    });
+    if (!rects.length) { S.pending = null; updateControls(); return; }
+    S.pending = { page: Number(pageEl.dataset.page), text: text.slice(0, 1000), rects: rects.slice(0, 200) };
+    updateControls();
+  }
+
+  function addHighlight() {
+    if (!S.pending) return;
+    const p = S.pending;
+    const annotation = {
+      id: 'a-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7),
+      type: 'highlight',
+      page: clamp(Number(p.page) || 1, 1, S.pageCount || 1),
+      text: p.text,
+      rects: p.rects,
+      note: '',
+      color: HIGHLIGHT_COLORS[0],
+      createdAt: Date.now(),
+    };
+    S.annotations.push(annotation);
+    if (S.annotations.length > MAX_ANNOTATIONS) S.annotations.splice(0, S.annotations.length - MAX_ANNOTATIONS);
+    clearPending();
+    saveAnnotations();
+    paintPageAnnotations(annotation.page);
+    renderSidebar();
+    setStatus('Highlighted ' + annotation.text.length + ' characters on page ' + annotation.page + '.', 'ok');
+  }
+
+  /* ============================================================
+     INK DRAWING
+     ============================================================ */
+  function inkPoint(pageEl, event) {
+    const r = pageEl.getBoundingClientRect();
+    return [clamp((event.clientX - r.left) / (r.width || 1), 0, 1), clamp((event.clientY - r.top) / (r.height || 1), 0, 1)];
+  }
+
+  function onInkPointerDown(event) {
+    if (S.tool !== 'ink' || !S.pdf || event.button > 0 && event.pointerType === 'mouse') return;
+    const canvas = event.currentTarget;
+    const pageEl = canvas.closest('.pdf-page');
+    if (!pageEl) return;
+    event.preventDefault();
+    const n = Number(pageEl.dataset.page);
+    try { canvas.setPointerCapture(event.pointerId); } catch (_) {}
+    S.drawing = {
+      id: 'a-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7),
+      type: 'ink',
+      page: n,
+      color: INK_COLORS.ink,
+      width: 1.6,
+      points: [inkPoint(pageEl, event)],
+      createdAt: Date.now(),
+    };
+    paintInk(n);
+  }
+
+  function onInkPointerMove(event) {
+    if (!S.drawing) return;
+    const canvas = event.currentTarget;
+    const pageEl = canvas.closest('.pdf-page');
+    if (!pageEl || Number(pageEl.dataset.page) !== S.drawing.page) return;
+    event.preventDefault();
+    const pt = inkPoint(pageEl, event);
+    const pts = S.drawing.points;
+    const last = pts[pts.length - 1];
+    // Skip sub-pixel noise so strokes stay light in storage.
+    if (last && Math.abs(last[0] - pt[0]) + Math.abs(last[1] - pt[1]) < 0.002) return;
+    pts.push(pt);
+    paintInk(S.drawing.page);
+  }
+
+  function onInkPointerUp(event) {
+    if (!S.drawing) return;
+    const canvas = event.currentTarget;
+    try { canvas.releasePointerCapture(event.pointerId); } catch (_) {}
+    const stroke = S.drawing;
+    S.drawing = null;
+    if (!stroke.points.length) { paintInk(stroke.page); return; }
+    S.annotations.push(stroke);
+    if (S.annotations.length > MAX_ANNOTATIONS) S.annotations.splice(0, S.annotations.length - MAX_ANNOTATIONS);
+    saveAnnotations();
+    renderSidebar();
+    paintInk(stroke.page);
+  }
+
+  /* ============================================================
+     NOTE EDITOR
+     ============================================================ */
+  function selectedQuoteFor(page) {
+    if (S.pending && S.pending.page === page) return S.pending.text.slice(0, 300);
+    return '';
+  }
+
+  function openNoteEditor(options = {}) {
+    if (!S.pdf) return;
+    S.editingId = options.id || null;
+    const existing = S.editingId ? S.annotations.find((a) => a.id === S.editingId) : null;
+    const page = existing ? existing.page : (options.page || S.currentPage || 1);
+    $('noteTitle').textContent = existing ? (existing.type === 'highlight' ? 'Edit highlight note' : 'Edit note') : 'Add note';
+    $('noteText').value = existing ? (existing.type === 'highlight' ? (existing.note || '') : (existing.text || '')) : '';
+    $('noteQuote').value = existing ? (existing.type === 'highlight' ? (existing.text || '') : (existing.quote || '')) : selectedQuoteFor(page);
+    $('notePage').value = String(page);
+    $('notePage').max = String(S.pageCount || 1);
+    $('noteDelete').hidden = !existing;
+    const preview = $('noteQuotePreview');
+    preview.hidden = true;
+    preview.textContent = '';
+    $('noteOverlay').hidden = false;
+    setTimeout(() => { try { $('noteText').focus(); } catch (_) {} }, 30);
+  }
+
+  function closeNoteEditor() {
+    $('noteOverlay').hidden = true;
+    S.editingId = null;
+  }
+
+  function saveNoteEditor() {
+    const text = $('noteText').value.trim();
+    const quote = $('noteQuote').value.trim();
+    const page = clamp(Number($('notePage').value) || 1, 1, S.pageCount || 1);
+    if (!text && !quote) {
+      $('noteText').focus();
+      setStatus('Write a note or quote some text first.', 'warn');
+      return;
+    }
+    if (S.editingId) {
+      const existing = S.annotations.find((a) => a.id === S.editingId);
+      if (existing) {
+        const oldPage = existing.page;
+        if (existing.type === 'highlight') { existing.note = text; }
+        else { existing.text = text || quote; existing.quote = quote; }
+        existing.page = page;
+        existing.editedAt = Date.now();
+        saveAnnotations();
+        paintPageAnnotations(oldPage);
+        if (page !== oldPage) paintPageAnnotations(page);
+        setStatus('Annotation updated.', 'ok');
+      }
+    } else {
+      const annotation = {
+        id: 'a-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7),
+        type: 'note',
+        page,
+        text: text || quote,
+        quote: quote && text ? quote : '',
+        createdAt: Date.now(),
+      };
+      S.annotations.push(annotation);
+      saveAnnotations();
+      paintPageAnnotations(page);
+      clearPending();
+      setStatus('Note added to page ' + page + '.', 'ok');
+    }
+    renderSidebar();
+    closeNoteEditor();
+  }
+
+  /* ============================================================
+     ZOOM / ROTATE / PAGE NAV
+     ============================================================ */
+  let relayoutTimer = null;
+  function scheduleLayout(delay = 60) {
+    clearTimeout(relayoutTimer);
+    relayoutTimer = setTimeout(() => { layoutPages(); }, delay);
+  }
+
+  function setZoom(nextScale) {
+    if (!S.pdf) return;
+    S.zoomMode = 'manual';
+    S.scale = clamp(nextScale, 0.25, 4.5);
+    layoutPages();
+  }
+
+  function zoomBy(factor) { setZoom(S.scale * factor); }
+
+  function fitWidth() {
+    if (!S.pdf) return;
+    S.zoomMode = 'fit';
+    layoutPages();
+  }
+
+  function rotate() {
+    if (!S.pdf) return;
+    S.rotationOffset = (S.rotationOffset + 90) % 360;
+    layoutPages();
+  }
+
+  function updateCurrentPageFromScroll() {
+    if (!S.pdf) return;
+    const viewer = $('viewer');
+    const viewerRect = viewer.getBoundingClientRect();
+    const probeY = viewerRect.top + Math.min(viewerRect.height * 0.35, 220);
+    let best = S.currentPage;
+    let bestDist = Infinity;
+    S.pageEls.forEach((el, n) => {
+      const r = el.getBoundingClientRect();
+      if (r.bottom < viewerRect.top + 4 || r.top > viewerRect.bottom - 4) return;
+      const dist = Math.abs(r.top - probeY);
+      if (r.top <= probeY && r.bottom > probeY) { best = n; bestDist = -1; return; }
+      if (bestDist !== -1 && dist < bestDist) { bestDist = dist; best = n; }
+    });
+    if (best !== S.currentPage) {
+      S.currentPage = best;
+      updateControls();
+      syncBoardState();
+    }
+  }
+
+  /* ============================================================
+     FILE INPUT + DRAG/DROP
+     ============================================================ */
+  function openFilePicker() { $('file').click(); }
+
+  async function openLocalFile(file) {
+    if (!file) return;
+    const isPdf = (file.type && file.type === 'application/pdf') || /\.pdf$/i.test(file.name || '');
+    if (!isPdf) { setStatus('That file is not a PDF — choose a .pdf document.', 'warn'); return; }
+    try {
+      setStatus('Reading ' + (file.name || 'PDF') + '…', 'busy');
+      const buffer = await file.arrayBuffer();
+      if (!buffer || !buffer.byteLength) { setStatus('The PDF file is empty.', 'error'); return; }
+      await openDocument(buffer, file.name || 'Document.pdf');
+    } catch (error) {
+      setStatus('Could not read the file: ' + ((error && error.message) || String(error)), 'error');
+    }
+  }
+
+  /* ============================================================
+     EXPORT
+     ============================================================ */
+  function exportNotes() {
+    if (!S.pdf) { setStatus('Open a PDF first.', 'warn'); return; }
+    const payload = {
+      document: S.docName,
+      pages: S.pageCount,
+      exportedAt: new Date().toISOString(),
+      annotations: S.annotations.map((a) => ({
+        id: a.id, type: a.type, page: a.page, createdAt: a.createdAt,
+        text: a.text || '', quote: a.quote || '', note: a.note || '',
+        ...(a.type === 'highlight' && a.rects ? { rects: a.rects } : {}),
+        ...(a.type === 'ink' && a.points ? { points: a.points } : {}),
+      })),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = (docName || 'document').replace(/\.pdf$/i, '') + '-annotations.json';
+    a.href = url;
+    a.download = (S.docName || 'document').replace(/\.pdf$/i, '') + '-annotations.json';
+    a.style.display = 'none';
+    document.body.appendChild(a);
     a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    setTimeout(() => { try { a.remove(); } catch (_) {} try { URL.revokeObjectURL(url); } catch (_) {} }, 1500);
+    setStatus('Exported ' + S.annotations.length + ' annotation' + (S.annotations.length === 1 ? '' : 's') + '.', 'ok');
+  }
+
+  function clearAnnotations() {
+    if (!S.annotations.length) { setStatus('There are no annotations to clear.', 'warn'); return; }
+    if (!window.confirm('Remove all ' + S.annotations.length + ' annotations from this document?')) return;
+    S.annotations = [];
+    saveAnnotations();
+    repaintVisible();
+    renderSidebar();
+    setStatus('Cleared all annotations for ' + S.docName + '.', 'ok');
+  }
+
+  /* ============================================================
+     EVENTS
+     ============================================================ */
+  const viewer = $('viewer');
+
+  $('openBtn').addEventListener('click', openFilePicker);
+  $('dropOpen').addEventListener('click', openFilePicker);
+  $('file').addEventListener('change', (event) => {
+    const file = (event.target.files || [])[0];
+    event.target.value = '';
+    if (file) openLocalFile(file);
+  });
+  ['dragenter', 'dragover'].forEach((name) => {
+    viewer.addEventListener(name, (event) => { if (event.dataTransfer && Array.from(event.dataTransfer.types || []).includes('Files')) { event.preventDefault(); $('drop').classList.add('over'); } });
+  });
+  viewer.addEventListener('dragleave', (event) => { if (!viewer.contains(event.relatedTarget)) $('drop').classList.remove('over'); });
+  viewer.addEventListener('drop', (event) => {
+    $('drop').classList.remove('over');
+    const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+    if (!file) return;
+    event.preventDefault();
+    openLocalFile(file);
   });
 
-  window.addEventListener('message', (e) => {
-    const d = e.data || {};
-    if (d.type === 'akra:pdf:open' && d.url) showPdf(d.url, d.name || 'Document.pdf');
+  $('prevPage').addEventListener('click', () => jumpToPage(S.currentPage - 1));
+  $('nextPage').addEventListener('click', () => jumpToPage(S.currentPage + 1));
+  $('pageInput').addEventListener('change', () => jumpToPage($('pageInput').value));
+  $('pageInput').addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); jumpToPage($('pageInput').value); } });
+  $('zoomIn').addEventListener('click', () => zoomBy(1.15));
+  $('zoomOut').addEventListener('click', () => zoomBy(1 / 1.15));
+  $('fitBtn').addEventListener('click', fitWidth);
+  $('rotateBtn').addEventListener('click', rotate);
+  $('toolSelect').addEventListener('click', () => setTool('select'));
+  $('toolInk').addEventListener('click', () => setTool('ink'));
+  $('highlightBtn').addEventListener('mousedown', (event) => event.preventDefault());
+  $('highlightBtn').addEventListener('click', addHighlight);
+  $('noteBtn').addEventListener('click', () => openNoteEditor());
+
+  // Selecting text arms the Highlight button.
+  viewer.addEventListener('mouseup', () => setTimeout(evaluateSelection, 0));
+  viewer.addEventListener('keyup', () => setTimeout(evaluateSelection, 0));
+  viewer.addEventListener('scroll', () => { updateCurrentPageFromScroll(); }, { passive: true });
+
+  // Draw directly on any ink canvas.
+  viewer.addEventListener('pointerdown', (event) => {
+    const canvas = event.target.closest && event.target.closest('.ink-layer');
+    if (!canvas) return;
+    if (S.tool !== 'ink') return;
+    onInkPointerDown(Object.assign({}, event, { currentTarget: canvas, preventDefault: () => event.preventDefault() }));
+  });
+  // Pointer move/up are bound on the viewer element itself, then forwarded to
+  // the canvas that started the stroke, so drawing keeps working off-page.
+  let inkCanvas = null;
+  viewer.addEventListener('pointerdown', (event) => {
+    if (S.tool !== 'ink') return;
+    const canvas = event.target.closest && event.target.closest('.ink-layer');
+    if (!canvas) return;
+    inkCanvas = canvas;
+    try { canvas.setPointerCapture(event.pointerId); } catch (_) {}
+  }, true);
+  viewer.addEventListener('pointermove', (event) => {
+    if (!S.drawing || !inkCanvas) return;
+    onInkPointerMove(Object.assign({}, event, { currentTarget: inkCanvas, preventDefault: () => event.preventDefault() }));
+  });
+  const endStroke = (event) => {
+    if (!S.drawing || !inkCanvas) return;
+    onInkPointerUp(Object.assign({}, event, { currentTarget: inkCanvas }));
+    inkCanvas = null;
+  };
+  viewer.addEventListener('pointerup', endStroke);
+  viewer.addEventListener('pointercancel', endStroke);
+
+  // Clicking a note/highlight pin opens its editor.
+  viewer.addEventListener('click', (event) => {
+    const pin = event.target.closest && event.target.closest('.note-pin');
+    if (!pin) return;
+    event.preventDefault();
+    const annotation = S.annotations.find((a) => a.id === pin.dataset.noteId);
+    if (annotation) openNoteEditor({ id: annotation.id });
+  });
+
+  // Sidebar actions
+  $('annos').addEventListener('click', (event) => {
+    const del = event.target.closest('[data-del]');
+    if (del) { event.stopPropagation(); removeAnnotation(del.dataset.del); return; }
+    const card = event.target.closest('[data-anno]');
+    if (!card) return;
+    const annotation = S.annotations.find((a) => a.id === card.dataset.anno);
+    if (!annotation) return;
+    jumpToPage(annotation.page);
+    if (annotation.type !== 'ink') openNoteEditor({ id: annotation.id });
+  });
+  $('exportBtn').addEventListener('click', exportNotes);
+  $('clearBtn').addEventListener('click', clearAnnotations);
+
+  // Note editor
+  $('noteClose').addEventListener('click', closeNoteEditor);
+  $('noteCancel').addEventListener('click', closeNoteEditor);
+  $('noteSave').addEventListener('click', saveNoteEditor);
+  $('noteDelete').addEventListener('click', () => {
+    if (!S.editingId) return;
+    const id = S.editingId;
+    const existing = S.annotations.find((a) => a.id === id);
+    closeNoteEditor();
+    if (existing && existing.type === 'highlight') {
+      // Removing the note from a highlight keeps the highlight itself.
+      existing.note = '';
+      existing.editedAt = Date.now();
+      saveAnnotations();
+      paintPageAnnotations(Number(existing.page));
+      renderSidebar();
+      setStatus('Highlight note removed.', 'ok');
+    } else {
+      removeAnnotation(id);
+      setStatus('Note deleted.', 'ok');
+    }
+  });
+  $('noteOverlay').addEventListener('mousedown', (event) => { if (event.target === $('noteOverlay')) closeNoteEditor(); });
+  $('noteQuote').addEventListener('input', () => {
+    const v = $('noteQuote').value.trim();
+    const preview = $('noteQuotePreview');
+    preview.hidden = !v;
+    preview.textContent = v;
+  });
+  $('noteText').addEventListener('keydown', (event) => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') { event.preventDefault(); saveNoteEditor(); } });
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', (event) => {
+    if (!$('noteOverlay').hidden) {
+      if (event.key === 'Escape') { event.preventDefault(); closeNoteEditor(); }
+      return;
+    }
+    const tag = (event.target && event.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (!S.pdf) return;
+    if ((event.metaKey || event.ctrlKey) && (event.key === '=' || event.key === '+')) { event.preventDefault(); zoomBy(1.15); }
+    else if ((event.metaKey || event.ctrlKey) && event.key === '-') { event.preventDefault(); zoomBy(1 / 1.15); }
+    else if ((event.metaKey || event.ctrlKey) && event.key === '0') { event.preventDefault(); fitWidth(); }
+    else if (event.metaKey || event.ctrlKey) return;
+    else if (event.key === 'ArrowLeft' || event.key === 'PageUp') { event.preventDefault(); jumpToPage(S.currentPage - 1); }
+    else if (event.key === 'ArrowRight' || event.key === 'PageDown') { event.preventDefault(); jumpToPage(S.currentPage + 1); }
+    else if (event.key === 'Escape') { if (S.tool === 'ink') setTool('select'); else clearPending(); }
+  });
+
+  // Ctrl/⌘ + wheel zooms (trackpad pinch sends ctrlKey wheel events).
+  let wheelTimer = null;
+  let wheelScale = 1;
+  let wheelActive = false;
+  viewer.addEventListener('wheel', (event) => {
+    if (!S.pdf || !(event.ctrlKey || event.metaKey)) return;
+    event.preventDefault();
+    if (!wheelActive) { wheelActive = true; wheelScale = S.scale; }
+    wheelScale = clamp(wheelScale * (event.deltaY < 0 ? 1.08 : 1 / 1.08), 0.25, 4.5);
+    S.zoomMode = 'manual';
+    S.scale = wheelScale;
+    clearTimeout(wheelTimer);
+    wheelTimer = setTimeout(() => { wheelActive = false; layoutPages(); }, 140);
+  }, { passive: false });
+
+  // Resize keeps fit-width pages filling the pane.
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    if (!S.pdf) return;
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      if (S.zoomMode === 'fit') { S.generation += 1; layoutPages(); }
+    }, 160);
+  });
+
+  // Board messages
+  window.addEventListener('message', (event) => {
+    const d = event.data || {};
+    if (d.type === 'akra:pdf:open' && d.url) {
+      (async () => {
+        try {
+          if (/^(blob:|data:)/i.test(d.url)) {
+            const res = await fetch(d.url);
+            const buffer = await res.arrayBuffer();
+            await openDocument(buffer, d.name || 'Document.pdf');
+          } else if (/^https?:\/\//i.test(d.url)) {
+            if (!setupPdfJs()) throw new Error(pdfSetupError || 'PDF engine unavailable');
+            try { await S.loadingTask?.destroy(); } catch (_) {}
+            S.annotations = [];
+            S.docName = d.name || decodeURIComponent((String(d.url).split('/').pop() || 'Document.pdf').split('?')[0]);
+            const task = window.pdfjsLib.getDocument({ url: d.url, cMapUrl: VENDOR_BASE + 'cmaps/', cMapPacked: true, standardFontDataUrl: VENDOR_BASE + 'standard_fonts/' });
+            S.loadingTask = task;
+            S.pdf = await task.promise;
+            S.pageCount = S.pdf.numPages;
+            S.docKey = 'url:' + d.url;
+            loadAnnotations(S.docKey, S.docName);
+            $('docName').textContent = S.docName;
+            await layoutPages();
+            renderSidebar();
+            setStatus('Opened ' + S.docName + ' from the web.', 'ok');
+          } else {
+            setStatus('That PDF address is not supported.', 'warn');
+          }
+        } catch (error) {
+          setStatus('Could not open the PDF: ' + ((error && error.message) || String(error)), 'error');
+        }
+      })();
+    }
     if (d.type === 'akra:pdf:annotate' && d.text) {
-      annotations.push({ id: Math.random().toString(36).slice(2), page: Number(d.page) || 1, text: d.text, createdAt: Date.now() });
-      save(); renderAnnos();
+      const page = clamp(Number(d.page) || S.currentPage || 1, 1, S.pageCount || 1);
+      if (!S.pdf) return;
+      S.annotations.push({
+        id: 'a-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7),
+        type: 'note', page, text: String(d.text), quote: '', createdAt: Date.now(),
+      });
+      saveAnnotations();
+      paintPageAnnotations(page);
+      renderSidebar();
+      setStatus('Note added to page ' + page + '.', 'ok');
     }
-    if (d.type === 'argon-widget:state' && d.state && Array.isArray(d.state.annotations)) {
-      annotations = d.state.annotations; renderAnnos();
+    if (d.type === 'argon-widget:state' && d.state && Array.isArray(d.state.annotations) && !S.docKey) {
+      // Nothing open yet: adopt annotations supplied by the board only if a
+      // document is later opened under the same key (handled by loadAnnotations).
     }
   });
 
-  load();
-  post('argon-widget:ready', { title: 'PDF Reader' });
+  /* ============================================================
+     BOOT
+     ============================================================ */
+  async function init() {
+    readStore();
+    updateControls();
+    renderSidebar();
+    if (!setupPdfJs()) {
+      setStatus(pdfSetupError || 'The bundled PDF engine is missing.', 'error');
+    } else if (typeof window.pdfjsLib === 'undefined') {
+      setStatus('The bundled PDF engine is still loading — reopen this widget if it does not start.', 'warn');
+    }
+
+    // Restore the last document from the local cache when there is one.
+    let restored = false;
+    if (S.store.lastKey) {
+      try {
+        const cached = await cacheGet(S.store.lastKey);
+        if (cached && cached.data) {
+          await openDocument(cached.data, cached.name || 'Document.pdf', { key: cached.key, cache: false });
+          restored = !!S.pdf;
+        }
+      } catch (error) {
+        console.warn('Could not restore the last PDF', error);
+      }
+    }
+    if (!restored) {
+      if (pdfReady) {
+        const saved = S.store.lastKey && S.store.docs[S.store.lastKey];
+        setStatus(saved ? 'Open a PDF to continue annotating — your saved notes for ' + saved.name + ' are ready.' : 'Open or drop a PDF to start reading.', '');
+      }
+    }
+    // Drop cached document bytes for documents whose annotations were pruned.
+    const keep = Object.keys(S.store.docs).map((key) => key);
+    if (S.docKey && !keep.includes(S.docKey)) keep.push(S.docKey);
+    cacheClearExcept(keep).catch(() => {});
+    post('argon-widget:ready', { title: 'PDF Reader' });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
 })();
 </script>
 </body>

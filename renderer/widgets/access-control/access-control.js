@@ -23,7 +23,11 @@
     note: '',
   };
 
-  let checkoutLoader = false;
+  function openExternal(url) {
+    if (!url) return;
+    try { parent.postMessage({ type: 'argon-widget:open', url: String(url) }, '*'); }
+    catch (_) { try { window.open(String(url), '_blank', 'noopener'); } catch (__) {} }
+  }
 
   const esc = (value) => String(value === undefined || value === null ? '' : value).replace(/[&<>"']/g, (ch) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
@@ -145,24 +149,38 @@
   function billingTab() {
     const plan = S.billing && S.billing.planId ? S.billing.planId : FALLBACK_PLAN;
     const link = S.billing && S.billing.checkoutUrl ? S.billing.checkoutUrl : FALLBACK_CHECKOUT;
+    const trialDays = S.policy.trialDays || 30;
     return (
       '<div class="ac-card">' +
         '<div class="ac-plan">' +
-          '<div><strong>AKRA plan</strong><span>Plan ID ' + esc(plan) + ' · charged through Whop</span></div>' +
-          '<span class="chip trial">' + (S.policy.trialDays || 30) + '-day free trial</span>' +
+          '<div><strong>AKRA plan</strong><span>Plan ID ' + esc(plan) + ' · billed through Whop</span></div>' +
+          '<span class="chip trial">' + trialDays + '-day free trial</span>' +
         '</div>' +
-        '<div class="ac-checkout" id="acCheckout"><div class="ac-empty">Loading checkout…</div></div>' +
+        '<div class="ac-checkout">' +
+          '<div class="ac-pay">' +
+            '<span class="ac-pay-brand">Whop</span>' +
+            '<h3>Subscribe to AKRA</h3>' +
+            '<p class="ac-pay-lead">Checkout is handled on Whop\u2019s secure hosted page. AKRA opens it in your browser \u2014 card details never touch this app.</p>' +
+            '<ol class="ac-pay-steps">' +
+              '<li><b>Start the plan.</b> Add a card on Whop\u2019s checkout page for plan <code>' + esc(plan) + '</code>.</li>' +
+              '<li><b>Trial first.</b> Nothing is charged for the first ' + trialDays + ' days. Whop bills the card when the trial ends.</li>' +
+              '<li><b>Unlock here.</b> After paying, press \u201cMark paid\u201d on the account row to unlock it immediately.</li>' +
+            '</ol>' +
+            '<button class="ac-pay-btn" type="button" data-act="open-checkout"><span>Continue to secure checkout</span><span aria-hidden="true">\u2197</span></button>' +
+            '<p class="ac-pay-note">Plan <code>' + esc(plan) + '</code> · you\u2019ll return to AKRA after paying.</p>' +
+          '</div>' +
+        '</div>' +
         '<div class="ac-foot">' +
           '<span>Users pay here after their trial ends.</span>' +
-          '<a href="' + esc(link) + '" target="_blank" rel="noreferrer">Open checkout page</a>' +
+          '<a href="' + esc(link) + '" data-act="open-checkout">Open checkout page</a>' +
         '</div>' +
       '</div>' +
       '<div class="ac-card">' +
         '<h2>How the trial works</h2>' +
-        '<p class="ac-muted" style="margin:0 0 8px">1. A new account gets ' + (S.policy.trialDays || 30) + ' free days. No card is needed.</p>' +
+        '<p class="ac-muted" style="margin:0 0 8px">1. A new account gets ' + trialDays + ' free days. No card is needed.</p>' +
         '<p class="ac-muted" style="margin:0 0 8px">2. When the days run out, AKRA locks the board and shows this checkout.</p>' +
-        '<p class="ac-muted" style="margin:0 0 8px">3. The card is charged after the 30 days. Turn on the free trial for this plan in the Whop dashboard too, so Whop bill the card only after the trial.</p>' +
-        '<p class="ac-muted" style="margin:0">4. After a payment, press “Mark paid” on the user row to unlock the account at once.</p>' +
+        '<p class="ac-muted" style="margin:0 0 8px">3. The card is charged after the ' + trialDays + ' days. Turn on the free trial for this plan in the Whop dashboard too, so Whop bill the card only after the trial.</p>' +
+        '<p class="ac-muted" style="margin:0">4. After a payment, press \u201cMark paid\u201d on the user row to unlock the account at once.</p>' +
       '</div>'
     );
   }
@@ -197,32 +215,6 @@
       (S.note ? '<div class="ac-note">' + esc(S.note) + '</div>' : '') +
       stats() +
       (S.tab === 'billing' ? billingTab() : peopleTab());
-
-    if (S.tab === 'billing') mountCheckout();
-  }
-
-  function mountCheckout() {
-    const box = document.getElementById('acCheckout');
-    if (!box || box.dataset.mounted === '1') return;
-    box.dataset.mounted = '1';
-    box.innerHTML = '';
-    const mount = document.createElement('div');
-    mount.id = 'whop-embedded-checkout';
-    mount.setAttribute('data-whop-checkout-plan-id', (S.billing && S.billing.planId) || FALLBACK_PLAN);
-    mount.setAttribute('data-whop-checkout-theme', 'light');
-    mount.setAttribute('data-whop-checkout-theme-accent-color', '#2563eb');
-    mount.setAttribute('data-whop-checkout-skip-redirect', 'true');
-    const append = () => box.appendChild(mount);
-    if (checkoutLoader) { append(); return; }
-    checkoutLoader = true;
-    const script = document.createElement('script');
-    script.src = 'https://js.whop.com/static/checkout/loader.js';
-    script.async = true;
-    script.onload = append;
-    script.onerror = () => {
-      box.innerHTML = '<div class="ac-empty">The checkout did not load. Use “Open checkout page”.</div>';
-    };
-    document.head.appendChild(script);
   }
 
   async function load() {
@@ -280,6 +272,11 @@
     }
     const action = event.target.closest('[data-act]');
     if (action) {
+      if (action.dataset.act === 'open-checkout') {
+        event.preventDefault();
+        openExternal((S.billing && S.billing.checkoutUrl) || FALLBACK_CHECKOUT);
+        return;
+      }
       act(action.dataset.act, action.dataset.key);
       return;
     }

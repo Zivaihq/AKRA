@@ -6,132 +6,740 @@
 <title>Email Preview</title>
 <style>
   *{box-sizing:border-box;margin:0;padding:0}
+  [hidden]{display:none !important}
   html,body{height:100%;font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#fafafa;color:#1a1a2e;overflow:hidden}
-  .widget{height:100%;display:flex;flex-direction:column}
-  .toolbar{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #e5e5e5;background:#fff;flex-shrink:0}
-  .toolbar h3{font-size:14px;font-weight:600}
-  .badge{background:#ef4444;color:#fff;font-size:10px;font-weight:700;padding:1px 6px;border-radius:99px;margin-left:2px}
+  button,input,select{font-family:inherit}
+  .widget{height:100%;display:flex;flex-direction:column;min-height:0}
+  .toolbar{display:flex;align-items:center;gap:6px;padding:8px 11px;border-bottom:1px solid #e5e5e5;background:#fff;flex-shrink:0;flex-wrap:wrap}
+  .toolbar h3{font-size:14px;font-weight:600;white-space:nowrap;display:flex;align-items:center;gap:4px}
+  .badge{background:#ef4444;color:#fff;font-size:10px;font-weight:700;padding:1px 6px;border-radius:99px;min-width:18px;text-align:center;line-height:1.45}
+  .badge.zero{background:#d4d4d8}
   .spacer{flex:1}
-  .btn{padding:6px 10px;border:none;background:#f5f5f5;border-radius:6px;font-size:11px;cursor:pointer;color:#333}
+  .search{flex:1 1 130px;min-width:100px;max-width:260px;position:relative}
+  .search input{width:100%;height:28px;border:1px solid #e2e2e6;border-radius:7px;padding:0 9px 0 26px;font-size:11.5px;background:#fafafa;color:#222}
+  .search input:focus{outline:none;background:#fff;border-color:#93c5fd;box-shadow:0 0 0 3px rgba(59,130,246,.13)}
+  .search svg{position:absolute;left:8px;top:50%;transform:translateY(-50%);width:12px;height:12px;color:#9aa0a6;pointer-events:none}
+  .btn{padding:6px 10px;border:none;background:#f5f5f5;border-radius:6px;font-size:11px;cursor:pointer;color:#333;white-space:nowrap;display:inline-flex;align-items:center;gap:4px;line-height:1.3}
   .btn:hover{background:#e8e8e8}
-  .btn.primary{background:#3b82f6;color:#fff}
+  .btn:disabled{opacity:.5;cursor:default}
+  .btn.icon{padding:6px 8px}
+  .btn.primary{background:#2563eb;color:#fff}
+  .btn.primary:hover{background:#1d4ed8}
+  .btn svg{width:12px;height:12px}
+  .statusbar{display:flex;align-items:center;gap:6px;padding:5px 12px;font-size:11px;line-height:1.4;min-height:26px;color:#6b7280;background:#fafafa;border-bottom:1px solid #eee;flex-shrink:0;word-break:break-word}
+  .statusbar:empty{display:none}
+  .statusbar::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex-shrink:0}
+  .statusbar.ok{color:#15803d}
+  .statusbar.warn{color:#a16207;background:#fffbeb}
+  .statusbar.error{color:#b91c1c;background:#fef2f2}
+  .statusbar.busy{color:#2563eb;background:#f5f9ff}
+  .statusbar.busy::before{width:9px;height:9px;background:transparent;border:2px solid rgba(37,99,235,.25);border-top-color:#2563eb;animation:spin .7s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
   .body{flex:1;display:flex;min-height:0}
-  .list{width:46%;min-width:180px;border-right:1px solid #e5e5e5;overflow-y:auto;background:#fff}
-  .thread{flex:1;overflow-y:auto;padding:16px}
-  .mail{padding:11px 13px;border-bottom:1px solid #f2f2f2;cursor:pointer;position:relative}
+  .list{width:45%;min-width:190px;max-width:330px;border-right:1px solid #e5e5e5;overflow-y:auto;background:#fff;flex-shrink:0}
+  .thread{flex:1;overflow-y:auto;padding:16px;min-width:0;position:relative}
+  .mail{padding:10px 12px 10px 16px;border-bottom:1px solid #f2f2f2;cursor:pointer;position:relative}
   .mail:hover{background:#fafafa}
   .mail.on{background:#eff6ff}
-  .mail.unread .from,.mail.unread .subject{font-weight:700}
+  .mail.unread .from span:first-child,.mail.unread .subject{font-weight:700}
   .mail .from{font-size:12px;color:#333;display:flex;justify-content:space-between;gap:8px}
-  .mail .subject{font-size:12px;color:#444;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mail .from span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mail .subject{font-size:12px;color:#444;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
   .mail .snippet{font-size:11px;color:#999;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .mail .time{font-size:10px;color:#999;font-weight:400;flex-shrink:0}
-  .dot{position:absolute;left:4px;top:50%;transform:translateY(-50%);width:5px;height:5px;border-radius:50%;background:#3b82f6}
-  .thread h4{font-size:15px;line-height:1.35;margin-bottom:10px}
-  .thread .meta{font-size:11px;color:#888;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid #eee}
-  .thread .content{font-size:13px;line-height:1.65;color:#333;white-space:pre-wrap}
-  .empty{flex:1;display:grid;place-items:center;text-align:center;color:#9aa0a6;font-size:12px;padding:24px;line-height:1.6}
-  .empty b{display:block;color:#555;font-size:14px;margin-bottom:6px}
-  .connect{display:flex;flex-direction:column;align-items:center;gap:10px;padding:24px}
+  .mail .dot{position:absolute;left:5px;top:50%;transform:translateY(-50%);width:6px;height:6px;border-radius:50%;background:#3b82f6}
+  .thread h4{font-size:15px;line-height:1.4;margin-bottom:10px;word-break:break-word}
+  .thread .meta{font-size:11.5px;color:#777;margin-bottom:12px;padding-bottom:11px;border-bottom:1px solid #eee;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .thread .meta .who{color:#333;font-weight:600}
+  .thread .content{font-size:13px;line-height:1.65;color:#333;white-space:pre-wrap;word-break:break-word}
+  .thread-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:16px;padding-top:12px;border-top:1px solid #eee}
+  .empty{height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#8a8f98;font-size:12px;padding:24px;line-height:1.65}
+  .empty b{display:block;color:#333;font-size:14px;margin-bottom:5px}
+  .empty .btn{margin-top:10px}
+  .skeleton{padding:12px 14px;display:flex;flex-direction:column;gap:7px}
+  .skeleton i{display:block;height:9px;border-radius:5px;background:linear-gradient(90deg,#eef0f3 25%,#f7f8fa 37%,#eef0f3 63%);background-size:400% 100%;animation:shimmer 1.3s ease infinite}
+  @keyframes shimmer{0%{background-position:100% 0}100%{background-position:0 0}}
+  .overlay{position:fixed;inset:0;z-index:50;background:rgba(15,17,22,.5);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px;animation:fade .14s ease}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  .sheet{width:min(520px,100%);max-height:100%;overflow-y:auto;background:#fff;border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.3)}
+  .sheet-head{display:flex;align-items:flex-start;gap:10px;padding:15px 16px 12px;border-bottom:1px solid #eef0f2}
+  .sheet-head h3{font-size:14.5px;font-weight:700}
+  .sheet-head p{font-size:11.5px;color:#7a8089;line-height:1.5;margin-top:3px}
+  .sheet-head .btn{margin-left:auto}
+  .sheet-body{padding:14px 16px;display:flex;flex-direction:column;gap:11px}
+  .sheet-foot{padding:11px 16px;border-top:1px solid #eef0f2;display:flex;align-items:center;gap:8px;background:#fcfcfd}
+  .field{display:flex;flex-direction:column;gap:4px}
+  .field label{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#8a8f98}
+  .field input{width:100%;height:34px;border:1px solid #dfe2e7;border-radius:8px;padding:0 10px;font-size:12px;color:#14161a}
+  .field input:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+  .hint{font-size:11.5px;color:#7a8089;line-height:1.55}
+  .hint code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;background:#f1f2f4;padding:1px 4px;border-radius:4px}
+  .hint a{color:#2563eb;text-decoration:none;font-weight:600}
+  .hint a:hover{text-decoration:underline}
+  .msg{padding:7px 10px;border-radius:8px;font-size:11.5px;line-height:1.45}
+  .msg.err{background:#fef2f2;color:#b91c1c}
+  .msg.ok{background:#f0fdf4;color:#15803d}
+  .steps{font-size:11.5px;color:#555;line-height:1.6;padding-left:18px}
+  .steps li{margin-bottom:3px}
+  @media(max-width:520px){.body{flex-direction:column}.list{width:100%;max-width:none;max-height:42%;border-right:none;border-bottom:1px solid #e5e5e5}.search{order:5;max-width:none;flex-basis:100%}}
 </style>
 </head>
 <body>
 <div class="widget">
   <div class="toolbar">
-    <h3>Inbox <span class="badge" id="unread">0</span></h3>
+    <h3>Inbox <span class="badge zero" id="unread">0</span></h3>
+    <div class="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+      <input id="query" type="search" placeholder="Search mail (Gmail query)" autocomplete="off" spellcheck="false" aria-label="Search mail">
+    </div>
     <div class="spacer"></div>
-    <button class="btn" id="refresh">Refresh</button>
-    <button class="btn primary" id="connect">Connect Gmail</button>
+    <button class="btn icon" id="refresh" title="Sync inbox" aria-label="Sync inbox">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4"></path><path d="M21 3v6h-6"></path></svg>
+    </button>
+    <button class="btn icon" id="openGmail" title="Open Gmail" aria-label="Open Gmail">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"></path><path d="M20 4L10 14"></path><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"></path></svg>
+    </button>
+    <button class="btn" id="settingsBtn" title="Gmail connection settings">Settings</button>
   </div>
+  <div class="statusbar" id="status" role="status" aria-live="polite"></div>
   <div class="body">
-    <div class="list" id="list"></div>
-    <div class="thread" id="thread"><div class="empty"><div><b>Read-only preview</b>Connect Gmail to sync your inbox, or select a sample message.</div></div></div>
+    <div class="list" id="list" aria-label="Messages"></div>
+    <div class="thread" id="thread" aria-label="Message"></div>
   </div>
 </div>
+
+<div class="overlay" id="settingsOverlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="sheet-head">
+      <div>
+        <h3 id="settingsTitle">Gmail connection</h3>
+        <p>Read-only inbox access through the Gmail API. The token is stored in the AKRA vault on this Mac and only sent to gmail.googleapis.com.</p>
+      </div>
+      <button class="btn icon" id="settingsClose" aria-label="Close">✕</button>
+    </div>
+    <div class="sheet-body">
+      <div class="hint" id="tokenState"></div>
+      <div class="field">
+        <label for="tokenInput">Google OAuth access token</label>
+        <input id="tokenInput" type="password" placeholder="ya29.…" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="msg err" id="settingsMsg" hidden></div>
+      <ol class="steps">
+        <li>Open <a href="#" data-link="https://developers.google.com/oauthplayground" data-external="1">Google OAuth Playground</a> and sign in with the Gmail account you want to read.</li>
+        <li>In step 1 pick <code>Gmail API v1</code> → <code>https://www.googleapis.com/auth/gmail.readonly</code> (add <code>gmail.modify</code> too if you want mark read/unread).</li>
+        <li>Authorise, exchange the authorization code for tokens in step 2, then paste the <b>Access token</b> here.</li>
+      </ol>
+      <div class="hint">Access tokens expire after about an hour. If sync reports 401, paste a fresh token. A token already saved for Calendar (<code>google-calendar-token</code>) is reused automatically when it carries the Gmail scope.</div>
+    </div>
+    <div class="sheet-foot">
+      <button class="btn" id="disconnectBtn" type="button">Disconnect</button>
+      <span class="spacer"></span>
+      <button class="btn primary" id="saveTokenBtn" type="button">Save &amp; sync</button>
+    </div>
+  </div>
+</div>
+
 <script>
 (function () {
   'use strict';
-  const KEY = 'akra:email:v1';
+
+  const CACHE_KEY = 'akra:email:v2';
+  const TOKEN_KEYS = ['google-gmail-token', 'google-calendar-token'];
+  const MAX_MESSAGES = 20;
+  const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me';
   const $ = (id) => document.getElementById(id);
-  let emails = [];
-  let selected = 0;
-  let connected = false;
 
-  const SAMPLE = [
-    { id: 'm1', from: 'Maya Chen', subject: 'Design review tomorrow', time: '9:42', unread: true, body: 'Hi — the new board layout looks great. Can we review the widget states at 10:00 tomorrow?\n\nI left notes on the gallery flow and the LOD cards.\n\nThanks,\nMaya' },
-    { id: 'm2', from: 'GitHub', subject: '[Zivaihq/AKRA] Release 1.2.20', time: '8:15', unread: true, body: 'A new release has been published for Zivaihq/AKRA.\n\nView the release notes on GitHub to see what changed in this version.' },
-    { id: 'm3', from: 'Stripe', subject: 'Your payout is on the way', time: 'Yesterday', unread: false, body: 'Your payout of $1,240.00 is on its way to your bank account. It should arrive within 2 business days.' },
-    { id: 'm4', from: 'Ana Torres', subject: 'Notes from the call', time: 'Yesterday', unread: false, body: 'Quick recap of what we agreed:\n\n• Ship the canvas polish first\n• Test auto-update on a signed build\n• Keep local-first data as the default\n\nLet me know if I missed anything.' }
-  ];
+  const S = {
+    emails: [],
+    selectedId: null,
+    token: '',
+    tokenLoaded: false,
+    tokenFrom: '',
+    connected: false,
+    syncing: false,
+    loading: false,
+    lastSyncAt: 0,
+    query: '',
+    status: '',
+    statusKind: '',
+    settingsMsg: '',
+    settingsMsgKind: 'err',
+    busyIds: {},
+  };
 
-  function post(type, payload) { try { parent.postMessage(Object.assign({ type }, payload || {}), '*'); } catch (_) {} }
-  function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ emails, connected })); } catch (_) {}
-    post('argon-widget:set-state', { state: { emails, unreadCount: emails.filter((e) => e.unread).length, connected } });
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
-  function load() {
+  function post(type, payload) {
+    try { parent.postMessage(Object.assign({ type }, payload || {}), '*'); } catch (_) {}
+  }
+  function openExternal(url) {
+    if (!url) return;
+    post('argon-widget:open', { url: String(url) });
+  }
+  function invoke(channel, ...args) {
+    const api = window.electronAPI;
+    if (api && typeof api.invoke === 'function') return api.invoke(channel, ...args);
+    if (window.AKRAWidgetBridge && typeof window.AKRAWidgetBridge.invoke === 'function') {
+      return window.AKRAWidgetBridge.invoke(channel, ...args);
+    }
+    return Promise.reject(new Error('The AKRA bridge is not available'));
+  }
+
+  /* ---------------- status + cache ---------------- */
+
+  function setStatus(text, kind) {
+    S.status = text || '';
+    S.statusKind = kind || '';
+    const el = $('status');
+    el.textContent = S.status;
+    el.className = 'statusbar' + (kind ? ' ' + kind : '');
+  }
+
+  function saveCache() {
     try {
-      const d = JSON.parse(localStorage.getItem(KEY) || '{}') || {};
-      if (Array.isArray(d.emails) && d.emails.length) emails = d.emails;
-      connected = !!d.connected;
+      localStorage.setItem(CACHE_KEY, JSON.stringify({
+        emails: S.emails.slice(0, MAX_MESSAGES),
+        connected: S.connected,
+        lastSyncAt: S.lastSyncAt,
+        selectedId: S.selectedId,
+      }));
     } catch (_) {}
-    if (!emails.length) { emails = SAMPLE.slice(); save(); }
   }
-  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
-  function render() {
-    $('unread').textContent = emails.filter((e) => e.unread).length;
-    $('list').innerHTML = emails.map((m, i) =>
-      '<div class="mail ' + (i === selected ? 'on' : '') + (m.unread ? ' unread' : '') + '" data-i="' + i + '">' +
-        (m.unread ? '<span class="dot"></span>' : '') +
-        '<div class="from"><span>' + esc(m.from) + '</span><span class="time">' + esc(m.time || '') + '</span></div>' +
-        '<div class="subject">' + esc(m.subject) + '</div>' +
-        '<div class="snippet">' + esc((m.body || '').replace(/\s+/g, ' ').slice(0, 70)) + '</div>' +
-      '</div>'
-    ).join('');
+  function loadCache() {
+    try {
+      const d = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+      if (!d || typeof d !== 'object') return;
+      if (Array.isArray(d.emails)) {
+        S.emails = d.emails.filter((m) => m && typeof m.id === 'string' && typeof m.subject === 'string');
+      }
+      S.connected = !!d.connected;
+      S.lastSyncAt = Number(d.lastSyncAt) || 0;
+      S.selectedId = typeof d.selectedId === 'string' ? d.selectedId : (S.emails[0] ? S.emails[0].id : null);
+    } catch (_) {}
+  }
+
+  function syncBoardState() {
+    post('argon-widget:set-state', {
+      state: {
+        connected: S.connected,
+        unreadCount: S.emails.filter((m) => m.unread).length,
+        lastSyncAt: S.lastSyncAt,
+        emails: S.emails.slice(0, 12).map((m) => ({
+          id: m.id, threadId: m.threadId, from: m.from, email: m.email, subject: m.subject,
+          snippet: m.snippet, time: m.time, unread: m.unread, internalDate: m.internalDate,
+        })),
+      },
+    });
+  }
+
+  /* ---------------- vault token ---------------- */
+
+  async function loadToken() {
+    if (S.tokenLoaded) return S.token;
+    S.tokenLoaded = true;
+    for (const key of TOKEN_KEYS) {
+      try {
+        const value = await invoke('vault:get', key);
+        if (typeof value === 'string' && value.trim()) {
+          S.token = value.trim();
+          S.tokenFrom = key;
+          break;
+        }
+      } catch (_) {}
+    }
+    return S.token;
+  }
+
+  async function storeToken(value) {
+    const token = String(value || '').trim();
+    if (token) {
+      await invoke('vault:set', 'google-gmail-token', token, { metadata: { type: 'oauth-token', provider: 'google', scope: 'gmail' } });
+      S.token = token;
+      S.tokenFrom = 'google-gmail-token';
+      S.tokenLoaded = true;
+      return;
+    }
+    await invoke('vault:delete', 'google-gmail-token');
+    if (S.tokenFrom === 'google-gmail-token') { S.token = ''; S.tokenFrom = ''; }
+    S.connected = false;
+  }
+
+  /* ---------------- Gmail API ---------------- */
+
+  async function gmailApi(path, options = {}) {
+    const token = await loadToken();
+    if (!token) throw new Error('Add a Gmail access token in Settings first.');
+    const headers = { Authorization: 'Bearer ' + token, Accept: 'application/json' };
+    const init = { url: GMAIL + path, method: options.method || 'GET', headers, timeoutMs: 30000 };
+    if (options.body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(options.body);
+    }
+    const res = await invoke('remote:fetch', init);
+    if (!res || res.ok === false) throw new Error((res && res.error) || 'Could not reach Gmail');
+    let payload = {};
+    try { payload = res.text ? JSON.parse(res.text) : {}; } catch (_) {
+      if (res.status >= 400) throw new Error('Gmail returned HTTP ' + res.status);
+      throw new Error('Gmail returned invalid JSON');
+    }
+    if (res.status === 401) throw new Error('Gmail rejected the access token (expired or missing gmail.readonly scope). Paste a fresh token in Settings.');
+    if (res.status === 403) {
+      const detail = payload && payload.error && payload.error.message;
+      throw new Error(detail || 'Gmail refused the request (missing scope or API not enabled).');
+    }
+    if (res.status >= 400) {
+      const detail = payload && payload.error && payload.error.message;
+      throw new Error(detail || ('Gmail returned HTTP ' + res.status));
+    }
+    return payload;
+  }
+
+  function b64urlToText(data) {
+    try {
+      const b64 = String(data || '').replace(/-/g, '+').replace(/_/g, '/');
+      const bin = atob(b64 + '==='.slice(0, (4 - (b64.length % 4)) % 4));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder('utf-8').decode(bytes);
+    } catch (_) { return ''; }
+  }
+
+  function htmlToText(html) {
+    try {
+      const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+      doc.querySelectorAll('script,style,head,noscript').forEach((n) => n.remove());
+      doc.querySelectorAll('br').forEach((n) => n.replaceWith('\n'));
+      doc.querySelectorAll('p,div,li,tr,h1,h2,h3,h4,h5,h6,blockquote').forEach((n) => {
+        n.insertAdjacentText('afterend', '\n');
+      });
+      return String(doc.body ? doc.body.textContent : '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    } catch (_) { return ''; }
+  }
+
+  function extractBody(payload) {
+    let text = '';
+    let html = '';
+    (function walk(part) {
+      if (!part) return;
+      const mime = String(part.mimeType || '').toLowerCase();
+      const filename = String(part.filename || '');
+      if (part.body && part.body.data && !filename) {
+        if (mime === 'text/plain') text += b64urlToText(part.body.data) + '\n';
+        else if (mime === 'text/html' && !html) html = b64urlToText(part.body.data);
+      }
+      if (Array.isArray(part.parts)) part.parts.forEach(walk);
+    })(payload);
+    text = text.trim();
+    if (!text && html) text = htmlToText(html);
+    if (!text && payload && payload.body && payload.body.data && String(payload.mimeType || '').startsWith('text/')) {
+      const raw = b64urlToText(payload.body.data);
+      text = String(payload.mimeType).includes('html') ? htmlToText(raw) : raw.trim();
+    }
+    return text;
+  }
+
+  function header(headers, name) {
+    const want = String(name).toLowerCase();
+    const hit = (Array.isArray(headers) ? headers : []).find((h) => h && String(h.name || '').toLowerCase() === want);
+    return hit && typeof hit.value === 'string' ? hit.value : '';
+  }
+
+  function parseAddress(raw) {
+    const value = String(raw || '').trim();
+    const m = value.match(/^(.*?)\s*<([^>]+)>\s*$/);
+    if (m) return { name: (m[1] || '').replace(/^["']|["']$/g, '').trim() || m[2], email: m[2].trim() };
+    return { name: value, email: value };
+  }
+
+  function formatMailTime(ms) {
+    if (!ms) return '';
+    const d = new Date(Number(ms));
+    if (Number.isNaN(d.getTime())) return '';
+    const now = new Date();
+    const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+    try {
+      if (sameDay) return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      if (d.getFullYear() === now.getFullYear()) return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+      return d.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
+    } catch (_) { return d.toISOString().slice(0, 10); }
+  }
+
+  function parseMessage(raw) {
+    const payload = raw.payload || {};
+    const headers = payload.headers || [];
+    const addr = parseAddress(header(headers, 'From'));
+    const subject = header(headers, 'Subject') || '(no subject)';
+    const dateHeader = header(headers, 'Date');
+    const internalDate = Number(raw.internalDate) || (dateHeader ? Date.parse(dateHeader) : 0) || Date.now();
+    const labels = Array.isArray(raw.labelIds) ? raw.labelIds : [];
+    const body = extractBody(payload);
+    return {
+      id: String(raw.id || ''),
+      threadId: String(raw.threadId || raw.id || ''),
+      from: addr.name || addr.email || '(unknown sender)',
+      email: addr.email || '',
+      to: header(headers, 'To'),
+      subject,
+      snippet: String(raw.snippet || body.replace(/\s+/g, ' ').slice(0, 140) || ''),
+      body: body || String(raw.snippet || ''),
+      time: formatMailTime(internalDate),
+      internalDate,
+      unread: labels.includes('UNREAD'),
+      labels,
+      messageId: header(headers, 'Message-ID') || header(headers, 'Message-Id'),
+    };
+  }
+
+  async function fetchMessage(id) {
+    return gmailApi('/messages/' + encodeURIComponent(id) + '?format=full');
+  }
+
+  async function sync() {
+    if (S.syncing) return;
+    S.syncing = true;
+    S.loading = !S.emails.length;
+    setStatus('Syncing inbox…', 'busy');
+    renderControls();
+    renderList();
+    try {
+      const token = await loadToken();
+      if (!token) throw new Error('Connect Gmail in Settings first.');
+      const q = S.query.trim() || 'in:inbox';
+      const listing = await gmailApi('/messages?maxResults=' + MAX_MESSAGES + '&q=' + encodeURIComponent(q));
+      const ids = Array.isArray(listing.messages) ? listing.messages.map((m) => m && m.id).filter(Boolean) : [];
+      const previous = new Map(S.emails.map((m) => [m.id, m]));
+      const results = new Array(ids.length);
+      let cursor = 0;
+      async function worker() {
+        while (cursor < ids.length) {
+          const index = cursor;
+          cursor += 1;
+          try { results[index] = parseMessage(await fetchMessage(ids[index])); }
+          catch (error) {
+            const cached = previous.get(ids[index]);
+            results[index] = cached || { id: ids[index], threadId: ids[index], from: '', email: '', subject: '(could not load message)', snippet: '', body: '', time: '', internalDate: 0, unread: false, labels: [], error: error.message || String(error) };
+          }
+        }
+      }
+      const workers = Math.max(1, Math.min(4, ids.length));
+      await Promise.all(Array.from({ length: workers }, worker));
+      const next = results.filter((m) => m && m.id);
+      const usable = next.filter((m) => !m.error);
+      if (ids.length && !usable.length) {
+        const reason = next[0] && next[0].error ? next[0].error : 'Gmail did not return any readable messages';
+        throw new Error(reason);
+      }
+      S.emails = next;
+      S.connected = true;
+      S.lastSyncAt = Date.now();
+      if (!S.emails.some((m) => m.id === S.selectedId)) S.selectedId = S.emails[0] ? S.emails[0].id : null;
+      saveCache();
+      syncBoardState();
+      renderAll();
+      if (!S.emails.length) setStatus('Inbox is empty' + (S.query.trim() ? ' for "' + S.query.trim() + '"' : '') + '.', 'ok');
+      else {
+        const failed = S.emails.filter((m) => m.error).length;
+        setStatus('Synced ' + S.emails.length + (S.emails.length === 1 ? ' message' : ' messages') + ' at ' + formatMailTime(S.lastSyncAt) + (failed ? ' · ' + failed + ' could not load' : ''), failed ? 'warn' : 'ok');
+      }
+    } catch (error) {
+      const message = error && error.message ? error.message : String(error);
+      setStatus('Sync failed: ' + message, 'error');
+      if (!S.emails.length) S.loading = false;
+    }
+    S.syncing = false;
+    renderControls();
+    renderList();
+  }
+
+  async function setUnread(id, unread) {
+    if (!id || S.busyIds[id]) return;
+    S.busyIds[id] = true;
+    renderThread();
+    try {
+      await gmailApi('/messages/' + encodeURIComponent(id) + '/modify', {
+        method: 'POST',
+        body: unread ? { addLabelIds: ['UNREAD'] } : { removeLabelIds: ['UNREAD'] },
+      });
+      const mail = S.emails.find((m) => m.id === id);
+      if (mail) {
+        mail.unread = unread;
+        if (unread) { if (!mail.labels.includes('UNREAD')) mail.labels.push('UNREAD'); }
+        else mail.labels = mail.labels.filter((l) => l !== 'UNREAD');
+      }
+      saveCache();
+      syncBoardState();
+      renderList();
+      setStatus(unread ? 'Marked unread.' : 'Marked read.', 'ok');
+    } catch (error) {
+      const message = error && error.message ? error.message : String(error);
+      setStatus((unread ? 'Could not mark unread: ' : 'Could not mark read: ') + message, 'error');
+      // Roll back the optimistic change made when opening the message.
+      const mail = S.emails.find((m) => m.id === id);
+      if (mail && !unread) { mail.unread = true; renderList(); }
+    }
+    delete S.busyIds[id];
     renderThread();
   }
 
-  function renderThread() {
-    const m = emails[selected];
-    if (!m) { $('thread').innerHTML = '<div class="empty"><div><b>No message</b>Choose a message from the list.</div></div>'; return; }
-    $('thread').innerHTML =
-      '<h4>' + esc(m.subject) + '</h4>' +
-      '<div class="meta">' + esc(m.from) + (m.email ? ' &lt;' + esc(m.email) + '&gt;' : '') + ' · ' + esc(m.time || '') + '</div>' +
-      '<div class="content">' + esc(m.body || '') + '</div>';
+  /* ---------------- render ---------------- */
+
+  function selected() {
+    return S.emails.find((m) => m.id === S.selectedId) || null;
   }
 
-  $('list').addEventListener('click', (e) => {
-    const row = e.target.closest('[data-i]');
-    if (!row) return;
-    selected = Number(row.dataset.i);
-    if (emails[selected]) emails[selected].unread = false;
-    save(); render();
-  });
-  $('connect').addEventListener('click', () => {
-    post('argon-widget:ask', { prompt: 'Connect my Gmail account to the Email Preview widget (read-only).' });
-    $('thread').innerHTML = '<div class="empty"><div class="connect"><b>Connect Gmail</b><span>AKRA will walk you through a read-only Google sign-in. Nothing is ever sent or deleted.</span><button class="btn primary" id="openSettings">Open connection settings</button></div></div>';
-    const b = document.getElementById('openSettings');
-    if (b) b.addEventListener('click', () => post('argon-widget:open', { url: 'https://myaccount.google.com/permissions' }));
-  });
-  $('refresh').addEventListener('click', () => { render(); post('argon-widget:notify', { message: 'Inbox refreshed.' }); });
+  function renderControls() {
+    const badge = $('unread');
+    const count = S.emails.filter((m) => m.unread).length;
+    badge.textContent = String(count);
+    badge.className = 'badge' + (count ? '' : ' zero');
+    $('refresh').disabled = S.syncing;
+    $('refresh').title = S.syncing ? 'Syncing…' : (S.lastSyncAt ? 'Synced ' + formatMailTime(S.lastSyncAt) : 'Sync inbox');
+  }
 
-  window.addEventListener('message', (e) => {
-    const d = e.data || {};
-    if (d.type === 'akra:email:set-inbox' && Array.isArray(d.emails)) {
-      emails = d.emails; selected = 0; connected = true; save(); render();
+  function renderList() {
+    const list = $('list');
+    if (S.loading) {
+      list.innerHTML = Array.from({ length: 5 }, () => '<div class="skeleton"><i style="width:38%"></i><i style="width:72%"></i><i style="width:55%"></i></div>').join('');
+      return;
     }
-    if (d.type === 'argon-widget:state' && d.state && Array.isArray(d.state.emails) && d.state.emails.length) {
-      emails = d.state.emails; render();
+    if (!S.emails.length) {
+      const hasToken = !!S.token;
+      list.innerHTML = '<div class="empty"><div><b>' + (hasToken ? 'No messages' : 'Gmail is not connected') + '</b>' +
+        (hasToken ? 'Nothing matches this view yet. Press refresh to sync, or clear the search.' : 'Connect a Gmail access token to sync your inbox read-only.') +
+        '<br><button class="btn primary" type="button" data-action="' + (hasToken ? 'refresh' : 'settings') + '">' + (hasToken ? 'Sync now' : 'Connect Gmail') + '</button></div></div>';
+      return;
+    }
+    list.innerHTML = S.emails.map((m) => (
+      '<div class="mail' + (m.id === S.selectedId ? ' on' : '') + (m.unread ? ' unread' : '') + '" data-id="' + esc(m.id) + '" role="button" tabindex="0">' +
+        (m.unread ? '<span class="dot" aria-label="Unread"></span>' : '') +
+        '<div class="from"><span>' + esc(m.from || '(unknown)') + '</span><span class="time">' + esc(m.time || '') + '</span></div>' +
+        '<div class="subject">' + esc(m.subject || '(no subject)') + '</div>' +
+        '<div class="snippet">' + esc((m.snippet || '').slice(0, 120)) + '</div>' +
+      '</div>'
+    )).join('');
+  }
+
+  function renderThread() {
+    const box = $('thread');
+    const mail = selected();
+    if (!mail) {
+      box.innerHTML = '<div class="empty"><div><b>' + (S.emails.length ? 'Choose a message' : 'No message selected') + '</b>' +
+        (S.emails.length ? 'Pick a conversation on the left to read it here.' : 'Your inbox preview appears here after Gmail syncs.') + '</div></div>';
+      return;
+    }
+    const busy = !!S.busyIds[mail.id];
+    box.innerHTML =
+      '<h4>' + esc(mail.subject || '(no subject)') + '</h4>' +
+      '<div class="meta"><span class="who">' + esc(mail.from || '(unknown sender)') + '</span>' +
+        (mail.email && mail.email !== mail.from ? '<span>&lt;' + esc(mail.email) + '&gt;</span>' : '') +
+        '<span>·</span><span>' + esc(mail.time || (mail.internalDate ? formatMailTime(mail.internalDate) : '')) + '</span>' +
+        (mail.unread ? '<span class="badge" style="background:#3b82f6">Unread</span>' : '') +
+      '</div>' +
+      (mail.error ? '<div class="msg err" style="margin-bottom:10px">Could not load this message: ' + esc(mail.error) + '</div>' : '') +
+      '<div class="content">' + esc(mail.body || mail.snippet || '(This message has no text body.)') + '</div>' +
+      '<div class="thread-actions">' +
+        '<button class="btn primary" type="button" data-action="open-message">Open in Gmail ↗</button>' +
+        '<button class="btn" type="button" data-action="toggle-unread"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Saving…' : (mail.unread ? 'Mark as read' : 'Mark as unread')) + '</button>' +
+        '<button class="btn" type="button" data-action="reply-gmail">Reply in Gmail</button>' +
+      '</div>';
+  }
+
+  function renderAll() {
+    renderControls();
+    renderList();
+    renderThread();
+  }
+
+  function renderTokenState() {
+    const box = $('tokenState');
+    if (S.token) {
+      box.innerHTML = '<span class="msg ok" style="display:inline-block">Connected with a saved access token' +
+        (S.tokenFrom === 'google-calendar-token' ? ' (shared from Calendar)' : '') + '.</span>';
+      $('disconnectBtn').disabled = false;
+    } else {
+      box.innerHTML = '<span class="msg err" style="display:inline-block">No Gmail token saved yet.</span>';
+      $('disconnectBtn').disabled = true;
+    }
+  }
+
+  function setSettingsMsg(text, kind) {
+    const el = $('settingsMsg');
+    S.settingsMsg = text || '';
+    S.settingsMsgKind = kind || 'err';
+    el.hidden = !S.settingsMsg;
+    el.textContent = S.settingsMsg;
+    el.className = 'msg ' + S.settingsMsgKind;
+  }
+
+  function openSettings() {
+    $('tokenInput').value = '';
+    setSettingsMsg('', 'err');
+    renderTokenState();
+    $('settingsOverlay').hidden = false;
+    setTimeout(() => { try { $('tokenInput').focus(); } catch (_) {} }, 30);
+  }
+  function closeSettings() { $('settingsOverlay').hidden = true; }
+
+  /* ---------------- events ---------------- */
+
+  function selectMessage(id, options = {}) {
+    const mail = S.emails.find((m) => m.id === id);
+    if (!mail) return;
+    S.selectedId = id;
+    saveCache();
+    renderList();
+    renderThread();
+    if (mail.unread && !options.keepUnread) {
+      // Opening a message marks it read in Gmail (gmail.modify scope).
+      setUnread(id, false);
+    }
+  }
+
+  $('list').addEventListener('click', (event) => {
+    const action = event.target.closest('[data-action]');
+    if (action) {
+      if (action.dataset.action === 'settings') openSettings();
+      else if (action.dataset.action === 'refresh') sync();
+      return;
+    }
+    const row = event.target.closest('[data-id]');
+    if (row) selectMessage(row.dataset.id);
+  });
+  $('list').addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const row = event.target.closest('[data-id]');
+    if (row) { event.preventDefault(); selectMessage(row.dataset.id); }
+  });
+
+  $('thread').addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-action]');
+    if (!btn) return;
+    const mail = selected();
+    if (!mail) return;
+    const action = btn.dataset.action;
+    if (action === 'open-message') {
+      openExternal('https://mail.google.com/mail/u/0/#inbox/' + encodeURIComponent(mail.threadId || mail.id));
+    } else if (action === 'toggle-unread') {
+      setUnread(mail.id, !mail.unread);
+    } else if (action === 'reply-gmail') {
+      openExternal('https://mail.google.com/mail/u/0/#inbox/' + encodeURIComponent(mail.threadId || mail.id) + '?compose');
+    }
+  });
+
+  $('refresh').addEventListener('click', () => sync());
+  $('openGmail').addEventListener('click', () => openExternal('https://mail.google.com/mail/u/0/#inbox'));
+  $('settingsBtn').addEventListener('click', openSettings);
+  $('settingsClose').addEventListener('click', closeSettings);
+  $('settingsOverlay').addEventListener('mousedown', (event) => { if (event.target === $('settingsOverlay')) closeSettings(); });
+  $('settingsOverlay').addEventListener('click', (event) => {
+    const link = event.target.closest('[data-external]');
+    if (link) { event.preventDefault(); openExternal(link.dataset.link); }
+  });
+  $('saveTokenBtn').addEventListener('click', async () => {
+    const value = $('tokenInput').value.trim();
+    if (!value) { setSettingsMsg('Paste an access token first.', 'err'); $('tokenInput').focus(); return; }
+    const btn = $('saveTokenBtn');
+    btn.disabled = true;
+    setSettingsMsg('', 'err');
+    try {
+      await storeToken(value);
+      S.connected = true;
+      setSettingsMsg('Token saved in the AKRA vault. Syncing inbox…', 'ok');
+      renderTokenState();
+      $('tokenInput').value = '';
+      closeSettings();
+      await sync();
+    } catch (error) {
+      setSettingsMsg('Could not save the token: ' + (error && error.message ? error.message : String(error)), 'err');
+    }
+    btn.disabled = false;
+  });
+  $('disconnectBtn').addEventListener('click', async () => {
+    const btn = $('disconnectBtn');
+    btn.disabled = true;
+    try {
+      await storeToken('');
+      S.connected = false;
+      S.lastSyncAt = 0;
+      setSettingsMsg('Gmail token removed from the vault. Cached messages stay on this Mac until you clear them.', 'ok');
+      renderTokenState();
+      renderAll();
+      syncBoardState();
+      setStatus('Disconnected from Gmail.', 'warn');
+    } catch (error) {
+      setSettingsMsg('Could not remove the token: ' + (error && error.message ? error.message : String(error)), 'err');
+      btn.disabled = false;
+    }
+  });
+  $('tokenInput').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') { event.preventDefault(); $('saveTokenBtn').click(); }
+  });
+
+  let searchTimer = null;
+  $('query').addEventListener('input', () => {
+    S.query = $('query').value;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => { if (S.token) sync(); else renderList(); }, 650);
+  });
+  $('query').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') { event.preventDefault(); clearTimeout(searchTimer); sync(); }
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !$('settingsOverlay').hidden) closeSettings();
+  });
+
+  window.addEventListener('message', (event) => {
+    const d = event.data || {};
+    if (d.type === 'akra:email:set-inbox' && Array.isArray(d.emails)) {
+      S.emails = d.emails.filter((m) => m && typeof m.id === 'string').map((m) => ({
+        id: String(m.id), threadId: String(m.threadId || m.id), from: m.from || '', email: m.email || '',
+        subject: m.subject || '(no subject)', snippet: m.snippet || '', body: m.body || m.snippet || '',
+        time: m.time || '', internalDate: Number(m.internalDate) || 0, unread: !!m.unread, labels: Array.isArray(m.labels) ? m.labels : [],
+      }));
+      S.connected = true;
+      S.lastSyncAt = Number(d.lastSyncAt) || Date.now();
+      if (!S.emails.some((m) => m.id === S.selectedId)) S.selectedId = S.emails[0] ? S.emails[0].id : null;
+      saveCache();
+      renderAll();
+      syncBoardState();
+      setStatus('Inbox updated by the board.', 'ok');
     }
     if (d.type === 'akra:email:mark-read') {
-      const mail = emails.find((m) => m && m.id === d.emailId);
-      if (mail) { mail.unread = false; save(); render(); }
+      const mail = S.emails.find((m) => m.id === d.emailId || m.threadId === d.emailId);
+      if (mail) { mail.unread = false; saveCache(); renderAll(); syncBoardState(); }
+    }
+    if (d.type === 'argon-widget:state' && d.state && Array.isArray(d.state.emails) && d.state.emails.length && !S.emails.length) {
+      S.emails = d.state.emails.map((m) => Object.assign({ body: m.snippet || '', labels: [], internalDate: 0 }, m));
+      S.selectedId = S.emails[0] ? S.emails[0].id : null;
+      renderAll();
     }
   });
 
-  load(); render();
-  post('argon-widget:ready', { title: 'Email' });
+  /* ---------------- boot ---------------- */
+
+  async function init() {
+    loadCache();
+    renderAll();
+    setStatus('Checking Gmail connection…', 'busy');
+    const token = await loadToken();
+    if (!token) {
+      S.loading = false;
+      renderAll();
+      setStatus('Gmail is not connected — open Settings to add a read-only access token.', 'warn');
+    } else {
+      renderAll();
+      if (S.emails.length && S.lastSyncAt) setStatus('Showing cached messages from ' + new Date(S.lastSyncAt).toLocaleString() + '. Syncing…', 'busy');
+      await sync();
+    }
+    syncBoardState();
+    post('argon-widget:ready', { title: 'Email' });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
 })();
 </script>
 </body>
