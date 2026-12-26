@@ -3222,7 +3222,6 @@
      ============================================================ */
   const rakazoAgentStage = document.getElementById('rakazoAgentStage');
   let rakazoFrame = null;
-  const rakazoOpenBtn = document.getElementById('rakazoOpenBtn');
 
   const rakazoState = document.getElementById('rakazoState');
   const rakazoStateTitle = document.getElementById('rakazoStateTitle');
@@ -3274,8 +3273,8 @@
         rakazoStateTitle.textContent = 'ARGON is not running';
         rakazoStateSub.textContent = 'The ARGON interface could not be loaded from the local server.';
       });
-    // If the native mount stays empty (for example a broken build), fall back
-    // to the ready card with its Open in window button so ARGON stays usable.
+    // If the native mount stays empty (for example a broken build), show the
+    // status card again with Retry. ARGON never leaves the board.
     setTimeout(() => {
       if (rakazoNativeUrl !== base) return;
       try {
@@ -3283,9 +3282,9 @@
         if (body && body.children.length) return;
         clearRakazoNative();
         rakazoState.style.display = '';
-        rakazoStateTitle.textContent = 'ARGON is ready';
-        rakazoStateSub.textContent = 'ARGON runs in its own window. Open it to chat.';
-        if (rakazoOpenBtn) rakazoOpenBtn.hidden = false;
+        rakazoRetry.style.display = '';
+        rakazoStateTitle.textContent = 'ARGON did not open';
+        rakazoStateSub.textContent = 'The local ARGON interface did not load. Choose Start ARGON.';
       } catch (_) {}
     }, 9000);
     return true;
@@ -3315,7 +3314,6 @@
     const state = rakazoStatus.state || 'idle';
     rakazoState.classList.remove('off');
     rakazoRetry.style.display = 'none';
-    if (rakazoOpenBtn) rakazoOpenBtn.hidden = true;
 
     if (state === 'ready' && rakazoStatus.url) {
       rakazoLoadedUrl = rakazoStatus.url;
@@ -3374,16 +3372,6 @@
       if (window.electronAPI) window.electronAPI.invoke('restart-rakazo').then(rakazoApply).catch(() => {});
     } catch (_) {}
   });
-  if (rakazoOpenBtn) {
-    rakazoOpenBtn.addEventListener('click', () => {
-      if (!rakazoStatus.url) return;
-      try {
-        if (window.electronAPI && window.electronAPI.invoke) window.electronAPI.invoke('orbit:open-external', rakazoStatus.url);
-        else window.open(rakazoStatus.url, '_blank', 'noopener');
-      } catch (_) {}
-    });
-  }
-
   /* ARGON sidebar: the agent app, plus the FreeLLMAPI router dashboard as a
      section of the same card. */
   const rkRail = document.getElementById('rakazoSide');
@@ -3470,7 +3458,6 @@
       label: RK_SERVICES[id].label,
       hint: RK_SERVICES[id].hint,
       status: pane.querySelector('[data-rk-status]'),
-      open: pane.querySelector('[data-rk-open]'),
       url: '',
       empty: pane.querySelector('[data-rk-empty]'),
       emptyTitle: pane.querySelector('[data-rk-empty-title]'),
@@ -3553,17 +3540,15 @@
       const base = result.url ? String(result.url).replace(/\/+$/, '') : '';
       const url = base ? base + (RK_SERVICES[id].path || '/') : '';
       st.url = url;
-      if (st.open) { st.open.dataset.url = url; st.open.hidden = !(result.running && result.healthy && url); }
       if (result.running && result.healthy) {
         clearTimeout(st.timer);
         setStatus('on', 'Running');
         if (st.native && window.NF && window.NF.NativeWidgetHost && url) {
-          if (st.open) st.open.hidden = true;
           if (st.empty) st.empty.hidden = true;
           mountNative(url);
           return;
         }
-        if (st.empty) { st.empty.hidden = false; if (url) setEmpty(st.label + ' is running', 'It runs in its own window. Choose Open in window.'); }
+        if (st.empty) { st.empty.hidden = false; setEmpty(st.label + ' needs the AKRA desktop app', 'The service UI runs inside AKRA.'); }
         return;
       }
       if (st.clearNative) st.clearNative();
@@ -3615,16 +3600,6 @@
     };
     if (st.reload) {
       st.reload.addEventListener('click', () => { if (st.clearNative) st.clearNative(); st.kick(false); });
-    }
-    if (st.open) {
-      st.open.addEventListener('click', () => {
-        const target = st.open.dataset.url;
-        if (!target) return;
-        try {
-          if (window.electronAPI && window.electronAPI.invoke) window.electronAPI.invoke('orbit:open-external', target);
-          else window.open(target, '_blank', 'noopener');
-        } catch (_) {}
-      });
     }
     if (st.retry) {
       st.retry.addEventListener('click', () => st.kick(true));
@@ -4154,8 +4129,7 @@
         : kind === 'zivaibot'
           ? '<span class="n-dot" data-n-dot></span>' +
             '<span class="n-status" data-n-status>Idle</span>' +
-            '<button type="button" data-n-use class="n-dark">Use widget</button>' +
-            '<button type="button" data-n-open>Open</button>'
+            '<button type="button" data-n-use class="n-dark">Use widget</button>'
           : kind === 'silver-3d-card'
             ? '<span class="n-dot" data-n-dot></span>' +
               '<span class="n-status" data-n-status>In wallet</span>' +
@@ -4163,8 +4137,7 @@
             : '<span class="n-dot" data-n-dot></span>' +
               '<span class="n-status" data-n-status>Checking…</span>' +
               '<button type="button" data-n-setup>Set up</button>' +
-              '<button type="button" data-n-start class="n-dark">Start</button>' +
-              '<button type="button" data-n-open>Open</button>';
+              '<button type="button" data-n-start class="n-dark">Start</button>';
 
     const stage = kind === 'wallet'
       ? '<div class="native-stage" data-n-stage><div class="native-overlay" data-n-overlay></div></div>'
@@ -5097,13 +5070,31 @@
       if (setup) setup.style.display = ready ? 'none' : '';
     };
 
+    // The e-wallet UI is served by AKRA on loopback and mounted in Shadow DOM
+    // on the board, so no window and no iframe are involved.
+    const walletUrl = 'http://127.0.0.1:3100/';
+    const walletStage = host.querySelector('[data-n-stage]');
+    let walletMounted = false;
+    const mountWalletUi = () => {
+      if (!walletStage || !window.NF || !window.NF.NativeWidgetHost) return;
+      if (walletMounted) return;
+      walletMounted = true;
+      fetch(walletUrl, { cache: 'no-cache' })
+        .then((res) => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.text(); })
+        .then((html) => window.NF.NativeWidgetHost.mountHtml(walletStage, html, {
+          baseUrl: walletUrl,
+          widgetId: 'wallet',
+          widgetName: 'Wallet',
+          fill: true,
+        }))
+        .then(() => nativeClearOverlay(host))
+        .catch(() => { walletMounted = false; });
+    };
+
     const showFrame = (on) => {
       if (on && !running) {
         running = true;
-        nativeOverlay(host,
-          '<div class="n-card"><strong>Wallet is running</strong>' +
-          '<span>The local wallet opens in its own window.</span>' +
-          '<button type="button" data-n-open>Open wallet</button></div>');
+        mountWalletUi();
       } else if (!on && running) {
         running = false;
       }
@@ -5198,11 +5189,9 @@
       if (target.closest('[data-n-start]')) {
         nativeStatus(host, 'Starting…', 'warn');
         await nativeInvoke('wallet:start');
+        setTimeout(() => { mountWalletUi(); }, 1500);
         setTimeout(check, 1500);
         return;
-      }
-      if (target.closest('[data-n-open]')) {
-        nativeInvoke('wallet:open');
       }
     };
     host.addEventListener('click', onControlClick);

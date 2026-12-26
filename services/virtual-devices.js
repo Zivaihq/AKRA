@@ -1230,6 +1230,21 @@ function walletFrontendRoot() {
   return path.join(walletDir(), 'frontend', 'build');
 }
 
+// The wallet UI is prebuilt from the vendored e-wallet repo and ships inside
+// AKRA, so opening the widget never waits for npm on the user's Mac.
+function bundledWalletFrontendRoot() {
+  const roots = [];
+  try { roots.push(path.join(app.getAppPath(), 'vendor', 'e-wallet', 'frontend', 'build')); } catch (_) {}
+  try { if (process.resourcesPath) roots.push(path.join(process.resourcesPath, 'vendor', 'e-wallet', 'frontend', 'build')); } catch (_) {}
+  return roots.find((root) => {
+    try { return fs.existsSync(path.join(root, 'index.html')); } catch (_) { return false; }
+  }) || '';
+}
+
+function walletFrontendCandidates() {
+  return [walletFrontendRoot(), bundledWalletFrontendRoot()].filter(Boolean);
+}
+
 function walletInstalled() {
   try {
     return fs.existsSync(walletJarPath()) && fs.existsSync(path.join(walletFrontendRoot(), 'index.html'));
@@ -1303,9 +1318,9 @@ const WALLET_MIME = {
 /* Serve the built wallet frontend on 127.0.0.1:3100 with SPA fallback. */
 function walletServeFrontend() {
   if (services.wallet.server) return Promise.resolve(true);
-  const root = walletFrontendRoot();
+  const root = walletFrontendCandidates().find((dir) => fs.existsSync(path.join(dir, 'index.html')));
   return new Promise((resolve) => {
-    if (!fs.existsSync(path.join(root, 'index.html'))) return resolve(false);
+    if (!root) return resolve(false);
     const server = http.createServer((req, res) => {
       let pathname = '/';
       try { pathname = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname); } catch (_) {}
@@ -1543,9 +1558,9 @@ function walletPatchFrontend(frontendDir) {
   }
 }
 
-function walletBuildHasBridge() {
+function walletBuildHasBridge(buildRoot) {
   try {
-    const jsDir = path.join(walletFrontendRoot(), 'static', 'js');
+    const jsDir = path.join(buildRoot || walletFrontendRoot(), 'static', 'js');
     if (!fs.existsSync(jsDir)) return false;
     return fs.readdirSync(jsDir).some((name) => {
       if (!name.endsWith('.js')) return false;
@@ -1613,7 +1628,8 @@ function walletSetup() {
       setWalletSetup({ step: 4, message: 'Building the wallet app (first time only)…' });
       const frontendDir = path.join(dir, 'frontend');
       walletPatchFrontend(frontendDir);
-      if (!fs.existsSync(path.join(walletFrontendRoot(), 'index.html')) || !walletBuildHasBridge()) {
+      const builtRoot = walletFrontendCandidates().find((dir) => fs.existsSync(path.join(dir, 'index.html')) && walletBuildHasBridge(dir));
+      if (!builtRoot) {
         if (!fs.existsSync(path.join(frontendDir, 'node_modules'))) {
           const deps = await run('npm', ['ci'], { timeout: 0, cwd: frontendDir });
           if (!deps.ok) throw new Error(deps.stderr.split('\n').filter(Boolean).slice(-3).join(' ') || 'Could not install the wallet frontend packages.');
@@ -1632,13 +1648,6 @@ function walletSetup() {
     }
   })();
   return { ok: true, running: true, setup: services.wallet.setup };
-}
-
-async function walletOpen() {
-  const url = 'http://localhost:' + WALLET_FRONTEND_PORT + '/';
-  await walletServeFrontend();
-  await shell.openExternal(url);
-  return { ok: true, url };
 }
 
 /* --------------------------------------------------------------- IPC wiring */
@@ -1666,13 +1675,12 @@ module.exports = function initVirtualDevices() {
   ipcMain.handle('wallet:status', guard(walletStatus));
   ipcMain.handle('wallet:setup', guard(async () => walletSetup()));
   ipcMain.handle('wallet:start', guard(walletStart));
-  ipcMain.handle('wallet:open', guard(walletOpen));
   ipcMain.handle('wallet:get-install-info', guard(walletStatus));
   ipcMain.handle('wallet:start-service', guard(walletStart));
   ipcMain.handle('wallet:uninstall', guard(async () => ({ ok: true, note: 'The wallet stays installed so it starts again next time.' })));
   ipcMain.handle('wallet:install-complete', guard(walletStart));
   return {
     osList, osFrame, osInput, osLifecycle, osSetup, osSetupStatus,
-    walletStatus, walletStart, walletSetup, walletOpen,
+    walletStatus, walletStart, walletSetup,
   };
 };

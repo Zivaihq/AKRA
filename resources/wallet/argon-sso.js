@@ -16,9 +16,16 @@ const LAST_KEY = 'argon:sso:last';
 let inFlight = false;
 let starterBusy = false;
 
+// AKRA mounts the wallet inside its own page (Shadow DOM), so the message can
+// arrive from the board origin or from the widget's own loopback origin. Both
+// belong to AKRA. Accept either one.
 function fromBoard(event) {
   const origin = event.origin || '';
-  return origin === 'http://127.0.0.1:54321' || origin === 'http://localhost:54321';
+  if (!origin) return true;
+  if (origin === 'http://127.0.0.1:54321' || origin === 'http://localhost:54321') return true;
+  if (origin === window.location.origin) return true;
+  if (/^https?:\/\/127\.0\.0\.1(:\d+)?$/.test(origin)) return true;
+  return /^https?:\/\/localhost(:\d+)?$/.test(origin);
 }
 
 function ack(event, payload) {
@@ -174,6 +181,22 @@ window.addEventListener('message', (event) => {
   if (!fromBoard(event)) return;
   const data = event.data;
   if (!data) return;
+  // The board posts the signed-in AKRA account. Its wallet credentials are the
+  // sign-in for this local e-wallet, so the person never types them again.
+  if (data.type === 'argon-account') {
+    const wallet = (data.account && data.account.wallet) || {};
+    if (wallet.username && wallet.password) {
+      handleAuth(event, {
+        username: wallet.username,
+        password: wallet.password,
+        email: wallet.email,
+        firstName: wallet.firstName,
+        lastName: wallet.lastName,
+        name: data.account && data.account.name,
+      });
+    }
+    return;
+  }
   if (data.type === 'argon-signout') {
     localStorage.removeItem('user');
     localStorage.removeItem(LAST_KEY);

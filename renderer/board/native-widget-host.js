@@ -573,6 +573,22 @@
       return items.map((it) => '__exports[' + JSON.stringify(it.exported) + '] = ' + it.local + ';').join('\n');
     });
 
+    // Second pass for export lists the scanner skipped. Minified bundles put
+    // regex and quote characters on the same line, which can make the code
+    // scanner think the rest of the file is a string, so an export list at the
+    // end of a chunk would never be rewritten and the chunk would expose no
+    // names. This pattern only accepts identifier lists, which cannot be valid
+    // JavaScript inside a string used as a module export.
+    out = out.replace(/(?<![\w$.])export\s*\{([\w$\s,:]+)\}\s*;?/g, (_m, list) => {
+      const items = parseSpecList(list);
+      return items.map((it) => '__exports[' + JSON.stringify(it.exported) + '] = ' + it.local + ';').join('\n');
+    });
+
+    // Same idea for the remaining declaration exports.
+    out = out.replace(/(?<![\w$.])export\s+default\s+/g, () => '__exports["default"] = ');
+    out = out.replace(/(?<![\w$.])export\s+(const|let|var|function\s*\*?|async\s+function\s*\*?|class)\s+([A-Za-z_$][\w$]*)/g,
+      (m, kw, name) => { addExport(name); return kw.replace(/\s+/g, ' ') + ' ' + name; });
+
     // export const a = 1, b = 2; -- additional comma names need exporting too
     // (already exported first name; scan unminified declarations for extras)
     re = /(?:^|\n)\s*(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=[^;\n]*?(?:,\s*([A-Za-z_$][\w$]*)\s*=)/g;
@@ -1353,7 +1369,10 @@
     if (state.moduleCache.has(url)) return state.moduleCache.get(url);
     const exportsObj = {};
     state.moduleCache.set(url, exportsObj);
-    const transformed = transformModule(code, url);
+    // A sourceURL keeps stack traces pointing at the widget's own module, so a
+    // failure names the file instead of "eval at runModuleCode".
+    const sourceUrl = String(url || '').split('\n')[0].replace(/\s+/g, '%20');
+    const transformed = transformModule(code, url) + '\n//# sourceURL=' + sourceUrl;
     const factory = new Function('__scope', '__nf_import__', '__exports',
       'with(__scope){ return (async function(){\n' + transformed + '\nreturn __exports;\n}).call(__scope.window); }');
     try {

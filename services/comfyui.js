@@ -96,6 +96,21 @@ function init(options) {
   return snapshot();
 }
 
+// Built frontend assets that ship with the app: <vendor>/comfyui_frontend/dist.
+// In development that is vendor/comfyui_frontend/dist; in a packaged build the
+// source folder is copied into <Resources>/vendor/comfyui_frontend.
+function frontendRoot() {
+  if (!config) return '';
+  const candidates = [
+    path.join(config.sourceRoot, '..', 'comfyui_frontend', 'dist'),
+    path.join(config.sourceRoot, 'web'),
+  ];
+  for (const dir of candidates) {
+    try { if (fs.existsSync(path.join(dir, 'index.html'))) return dir; } catch (_) {}
+  }
+  return '';
+}
+
 function depsReady() {
   return Boolean(config && fs.existsSync(config.markerPath) && fs.existsSync(config.venvPython));
 }
@@ -270,11 +285,20 @@ async function spawnAndWait() {
     return;
   }
   let proc = child && child.exitCode === null ? child : null;
-  if (!proc) proc = spawn(
-    config.venvPython,
-    [mainPy, '--listen', '127.0.0.1', '--port', String(PORT), '--user-directory', config.userDir, '--disable-auto-launch'],
-    { cwd: config.sourceRoot, env: { ...buildEnv(), PYTHONUNBUFFERED: '1' } }
-  );
+  if (!proc) {
+    // The built ComfyUI frontend ships beside the backend source, so the app
+    // never downloads a frontend package at runtime. CORS lets the board mount
+    // the UI in Shadow DOM on its own origin instead of an iframe.
+    const args = [mainPy, '--listen', '127.0.0.1', '--port', String(PORT), '--user-directory', config.userDir, '--disable-auto-launch'];
+    const frontend = frontendRoot();
+    if (frontend) args.push('--front-end-root', frontend);
+    args.push('--enable-cors-header', '*');
+    proc = spawn(
+      config.venvPython,
+      args,
+      { cwd: config.sourceRoot, env: { ...buildEnv(), PYTHONUNBUFFERED: '1' } }
+    );
+  }
   if (child !== proc) attachChild(proc);
   const deadline = Date.now() + 10 * 60 * 1000;
   while (Date.now() < deadline) {

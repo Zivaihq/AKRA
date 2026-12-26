@@ -71,7 +71,6 @@ frontend/.pnp.js
 frontend/coverage
 
 # production
-frontend/build
 
 # misc
 frontend/.DS_Store
@@ -86,3 +85,7 @@ frontend/yarn-debug.log*
 frontend/yarn-error.log*
 
 frontend/.eslintcache
+
+# AKRA ships the prebuilt wallet UI inside the app
+!frontend/build/
+!frontend/build/**
