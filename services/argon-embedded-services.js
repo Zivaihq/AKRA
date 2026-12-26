@@ -12,6 +12,18 @@ const path = require('path');
 const { execFileSync, spawn } = require('child_process');
 const { app } = require('electron');
 
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
+  '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf',
+  '.mp4': 'video/mp4', '.webm': 'video/webm', '.wasm': 'application/wasm',
+  '.map': 'application/json; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
+};
+// Static UI servers that sit in front of a service API.
+const uiServers = new Map();
+
 const SERVICES_ROOT = path.join(app.getPath('userData'), 'services');
 
 const SERVICE_SPECS = {
@@ -31,9 +43,14 @@ const SERVICE_SPECS = {
     repo: 'https://github.com/heygen-com/hyperframes.git',
     branch: 'main',
     port: 5190,
-    healthPath: '/',
+    // The production UI is served as plain files on 5191 and its API calls are
+    // relayed to the Vite server on 5190. A Vite dev page cannot load inside
+    // the board's widget host; a built page can.
+    uiPort: 5191,
+    apiUrl: 'http://127.0.0.1:5190',
+    healthPath: '/api/projects',
     readyMarker: 'hyperframes-ready',
-    url: 'http://127.0.0.1:5190',
+    url: 'http://127.0.0.1:5191',
   },
 };
 
@@ -499,7 +516,7 @@ async function spawnHyperframes() {
   const viteBin = resolveViteBin(dir);
   if (!viteBin) throw new Error('hyperframes Vite binary is missing');
   await patchHyperframesServeConfig(dir);
-  if (await probe(spec.url + '/')) {
+  if (await probe(spec.apiUrl + '/api/projects')) {
     states.hyperframes.running = true;
     states.hyperframes.healthy = true;
     states.hyperframes.starting = false;
@@ -512,7 +529,56 @@ async function spawnHyperframes() {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   attachProcess('hyperframes', proc, path.join(dir, 'hyperframes.log'));
-  await waitHealthy('hyperframes', '/', 120000, proc);
+  await waitHealthy('hyperframes', '/api/projects', 120000, proc);
+  await serveHyperframesUi(dir);
+}
+
+// Static UI for Studio plus a relay to the API routes the Vite plugin adds.
+function serveHyperframesUi(dir) {
+  const spec = SERVICE_SPECS.hyperframes;
+  const root = path.join(dir, 'packages', 'studio', 'dist');
+  return new Promise((resolve, reject) => {
+    if (!fs.existsSync(path.join(root, 'index.html'))) {
+      reject(new Error('hyperframes UI build is missing (packages/studio/dist/index.html)'));
+      return;
+    }
+    const server = http.createServer((req, res) => {
+      let pathname = '/';
+      try { pathname = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname); } catch (_) {}
+      const relay = pathname.startsWith('/api/') || pathname === '/__hyperframes_config';
+      if (relay) {
+        const headers = Object.fromEntries(Object.entries(req.headers)
+          .filter(([k]) => k !== 'origin' && k !== 'referer')
+          .concat([['host', '127.0.0.1:' + spec.port]]));
+        const upstream = http.request({ host: '127.0.0.1', port: spec.port, path: req.url, method: req.method, headers }, (answer) => {
+          res.writeHead(answer.statusCode || 502, { ...answer.headers, 'Access-Control-Allow-Origin': '*' });
+          answer.pipe(res);
+        });
+        upstream.on('error', () => { res.writeHead(502, { 'Content-Type': 'text/plain' }); res.end('Studio API is not running'); });
+        req.pipe(upstream);
+        return;
+      }
+      let file = path.normalize(path.join(root, pathname));
+      if (!file.startsWith(root)) file = path.join(root, 'index.html');
+      fs.stat(file, (err, stat) => {
+        if (err || !stat.isFile()) {
+          if (path.extname(pathname)) { res.writeHead(404); res.end('Not found'); return; }
+          file = path.join(root, 'index.html');
+        }
+        fs.readFile(file, (readErr, data) => {
+          if (readErr) { res.writeHead(404); res.end('Not found'); return; }
+          res.writeHead(200, {
+            'Content-Type': MIME_TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream',
+            'Cache-Control': 'no-cache',
+            'Access-Control-Allow-Origin': '*',
+          });
+          res.end(data);
+        });
+      });
+    });
+    server.on('error', (error) => { try { server.close(); } catch (_) {} reject(error); });
+    server.listen(spec.uiPort, '127.0.0.1', () => { uiServers.set('hyperframes', server); log('hyperframes UI on ' + spec.url); resolve(true); });
+  });
 }
 
 async function waitHealthy(id, healthPath, timeoutMs, proc) {
@@ -527,7 +593,7 @@ async function waitHealthy(id, healthPath, timeoutMs, proc) {
       st.error = spec.name + ' exited during startup (see ' + path.join(serviceDir(id), id + '.log') + ')';
       return;
     }
-    if (await probe(spec.url + healthPath, 2000)) {
+    if (await probe((spec.apiUrl || spec.url) + healthPath, 2000)) {
       st.running = true;
       st.healthy = true;
       st.starting = false;
@@ -591,6 +657,8 @@ function stopService(id) {
   if (!spec) throw new Error('Unknown embedded service: ' + id);
   const proc = processes.get(id);
   processes.delete(id);
+  const ui = uiServers.get(id);
+  if (ui) { try { ui.close(); } catch (_) {} uiServers.delete(id); }
   const st = states[id];
   st.running = false;
   st.healthy = false;

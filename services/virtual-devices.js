@@ -1242,12 +1242,24 @@ function bundledWalletFrontendRoot() {
 }
 
 function walletFrontendCandidates() {
-  return [walletFrontendRoot(), bundledWalletFrontendRoot()].filter(Boolean);
+  const user = walletFrontendRoot();
+  const bundled = bundledWalletFrontendRoot();
+  // Serve whichever build is newer. An app update ships a new prebuilt UI,
+  // and an old copy in the profile must not win over it.
+  if (bundled) {
+    try {
+      const a = fs.statSync(path.join(bundled, 'index.html')).mtimeMs;
+      const b = fs.statSync(path.join(user, 'index.html')).mtimeMs;
+      if (b >= a) return [user, bundled];
+    } catch (_) {}
+    return [bundled].concat(user ? [user] : []);
+  }
+  return [user].filter(Boolean);
 }
 
 function walletInstalled() {
   try {
-    return fs.existsSync(walletJarPath()) && fs.existsSync(path.join(walletFrontendRoot(), 'index.html'));
+    return fs.existsSync(walletJarPath()) && walletFrontendCandidates().some((dir) => fs.existsSync(path.join(dir, 'index.html')));
   } catch (_) {
     return false;
   }
@@ -1324,6 +1336,37 @@ function walletServeFrontend() {
     const server = http.createServer((req, res) => {
       let pathname = '/';
       try { pathname = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname); } catch (_) {}
+      // The UI calls the backend on its own origin (/api/...), so the browser
+      // never needs a cross-origin preflight. The request is relayed here.
+      if (pathname.startsWith('/api/')) {
+        // The board page mounts the wallet, so calls come from the board
+        // origin. Answer the preflight here and allow that origin.
+        const cors = {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+          'Access-Control-Allow-Headers': req.headers['access-control-request-headers'] || 'content-type, authorization',
+        };
+        if (req.method === 'OPTIONS') {
+          res.writeHead(204, { ...cors, 'Access-Control-Max-Age': '600' });
+          res.end();
+          return;
+        }
+        const proxied = http.request({
+          host: '127.0.0.1', port: WALLET_BACKEND_PORT, path: req.url,
+          method: req.method,
+          // Drop Origin/Referer: they belong to the board page, and the
+          // backend would treat the call as cross-origin and refuse it.
+          headers: Object.fromEntries(Object.entries(req.headers)
+            .filter(([k]) => k !== 'origin' && k !== 'referer')
+            .concat([['host', '127.0.0.1:' + WALLET_BACKEND_PORT]])),
+        }, (upstream) => {
+          res.writeHead(upstream.statusCode || 502, { ...upstream.headers, ...cors });
+          upstream.pipe(res);
+        });
+        proxied.on('error', () => { res.writeHead(502, { 'Content-Type': 'text/plain' }); res.end('Wallet backend is not running'); });
+        req.pipe(proxied);
+        return;
+      }
       let file = path.normalize(path.join(root, pathname));
       if (!file.startsWith(root)) file = path.join(root, 'index.html');
       fs.stat(file, (err, stat) => {

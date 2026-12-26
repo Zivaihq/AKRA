@@ -661,6 +661,7 @@
       rootEl: null,
       shadow: null,
       onReload: opts.onReload || null,
+      options: opts || {},
       windowTarget: typeof EventTarget !== 'undefined' ? new EventTarget() : null,
     };
     return state;
@@ -709,6 +710,15 @@
 
     /* ----- virtual location ----- */
     const locUrl = new URL(state.baseUrl);
+    function setVirtualUrl(next) {
+      let u;
+      try { u = new URL(String(next), locUrl.href); } catch (_) { return; }
+      state.virtualUrl = u.href;
+      Object.assign(locationProxy, {
+        href: u.href, origin: u.origin, protocol: u.protocol, host: u.host, hostname: u.hostname,
+        port: u.port, pathname: u.pathname, search: u.search, hash: u.hash,
+      });
+    }
     const locationProxy = {
       href: locUrl.href,
       origin: locUrl.origin,
@@ -721,13 +731,60 @@
       hash: locUrl.hash,
       toString() { return this.href; },
       reload() {
+        // A widget page must never reload the board. Run this page again
+        // inside its own frame instead.
         if (typeof state.onReload === 'function') { try { state.onReload(); return; } catch (_) {} }
+        if (state.options) {
+          try { mount(state.frame, state.options); return; } catch (_) {}
+        }
         state.frame.dispatchEvent(new CustomEvent('akra:native-reload', { detail: state.widgetId }));
       },
-      assign(url) { try { const u = new URL(String(url), state.baseUrl); if (realWin.electronAPI && realWin.electronAPI.invoke) realWin.electronAPI.invoke('orbit:open-external', u.href); } catch (_) {} },
+      assign(url) {
+        // Same-site navigation stays inside the widget (its router shows the
+        // page). A foreign link opens in the browser as before.
+        try {
+          const u = new URL(String(url), locUrl.href);
+          if (u.origin === locUrl.origin) { setVirtualUrl(u.href); return; }
+          if (realWin.electronAPI && realWin.electronAPI.invoke) realWin.electronAPI.invoke('orbit:open-external', u.href);
+        } catch (_) {}
+      },
       replace(url) { this.assign(url); },
     };
     state.locationProxy = locationProxy;
+    state.virtualUrl = locUrl.href;
+
+    // Relative XHR URLs must use the widget's base URL. The real document is
+    // the board, so an unpatched XHR would hit the board's own server.
+    class ScopedXMLHttpRequest extends realWin.XMLHttpRequest {
+      open(method, url, async, user, password) {
+        let next = url;
+        try { next = new URL(String(url), state.baseUrl).href; } catch (_) {}
+        return super.open(method, next, async === undefined ? true : async, user, password);
+      }
+    }
+    state.XMLHttpRequest = ScopedXMLHttpRequest;
+
+    /* ----- virtual history ----- */
+    // Single-page apps push routes with window.history. The real board shares
+    // that object, so without this the wallet changed the board's own URL to
+    // /login and the board page was replaced.
+    const historyProxy = {
+      get length() { return 1; },
+      get state() { return state.historyState == null ? null : state.historyState; },
+      scrollRestoration: 'auto',
+      pushState(data, _title, url) {
+        state.historyState = data;
+        if (url != null) setVirtualUrl(url);
+        // React Router and other clients listen for popstate on the window.
+        try { if (state.windowTarget) state.windowTarget.dispatchEvent(new Event('popstate')); } catch (_) {}
+      },
+      replaceState(data, _title, url) {
+        state.historyState = data;
+        if (url != null) setVirtualUrl(url);
+      },
+      back() {}, forward() {}, go() {},
+    };
+    state.historyProxy = historyProxy;
 
     /* ----- parent/top proxy ----- */
     const parentProxy = new Proxy({}, {
@@ -769,6 +826,7 @@
         if (prop === 'parent' || prop === 'top' || prop === 'opener') return prop === 'opener' ? null : parentProxy;
         if (prop === 'document') return documentProxy;
         if (prop === 'location') return locationProxy;
+        if (prop === 'history') return historyProxy;
         if (prop === 'frameElement') return frameEl;
         if (prop === 'innerWidth' || prop === 'outerWidth') return frameEl.clientWidth || 320;
         if (prop === 'innerHeight' || prop === 'outerHeight') return frameEl.clientHeight || 240;
@@ -777,7 +835,7 @@
         if (prop === 'localStorage') return realWin.localStorage;
         if (prop === 'sessionStorage') return realWin.sessionStorage;
         if (prop === 'fetch') return scopedFetch;
-        if (prop === 'XMLHttpRequest') return realWin.XMLHttpRequest;
+        if (prop === 'XMLHttpRequest') return state.XMLHttpRequest || realWin.XMLHttpRequest;
         if (prop === 'setTimeout') return trackedSetTimeout;
         if (prop === 'setInterval') return trackedSetInterval;
         if (prop === 'clearTimeout') return trackedClearTimeout;
@@ -924,10 +982,15 @@
 
     function deliverWindowMessage(data, source, msgOrigin, originalEvent) {
       if (state.destroyed) return;
+      // MessageEvent requires a real EventTarget as source. The widget's
+      // parent proxy is not one, so replies go through a small target that
+      // forwards to the board.
+      // The browser allows only a Window or a MessagePort here.
+      const replySource = (source && (source === realWin || typeof source.postMessage === 'function' && source.constructor && source.constructor.name === 'MessagePort')) ? source : realWin;
       const evt = originalEvent || new MessageEvent('message', {
         data,
         origin: msgOrigin || origin,
-        source: source || parentProxy,
+        source: replySource,
         ports: [],
       });
       const list = state.windowMessageListeners.slice();
@@ -1403,6 +1466,18 @@
     // A sourceURL keeps stack traces pointing at the widget's own module, so a
     // failure names the file instead of "eval at runModuleCode".
     const sourceUrl = String(url || '').split('\n')[0].replace(/\s+/g, '%20');
+    // A production bundle is one self-contained file with no import statements
+    // and a single export list at the end. Rewriting it with the module
+    // transform damaged minified code, so run it as a classic script.
+    const tail = code.slice(-4000);
+    const isBundle = !/(^|[;}\n])\s*import\s*[\w*{'"$]/.test(code)
+      && !/\bexport\s+default\b/.test(tail)
+      && /\bexport\s*\{/.test(tail);
+    if (isBundle) {
+      const clean = code.replace(/\bexport\s*\{[^}]*\}\s*;?\s*$/, '');
+      runClassicCode(clean + '\n//# sourceURL=' + sourceUrl, url, state);
+      return exportsObj;
+    }
     const transformed = transformModule(code, url) + '\n//# sourceURL=' + sourceUrl;
     const factory = new Function('__scope', '__nf_import__', '__exports',
       'with(__scope){ return (async function(){\n' + transformed + '\nreturn __exports;\n}).call(__scope.window); }');
