@@ -122,17 +122,103 @@
     ],
     "extraResources": [
       "resources/typing-bar/**",
-      "vendor/comfyui/**",
+      {
+        "from": "vendor/comfyui",
+        "to": "vendor/comfyui",
+        "filter": [
+          "**/*",
+          "!**/node_modules/**",
+          "!**/.git/**",
+          "!**/.DS_Store",
+          "!**/__pycache__/**",
+          "!**/*.pyc"
+        ]
+      },
       {
         "from": "vendor/freellmapi/client",
         "to": "freellmapi-client"
       },
-      "vendor/openwhispr/**",
-      "vendor/voicebox/**",
-      "vendor/hyperframes/**",
-      "vendor/e-wallet/**",
-      "vendor/openmausbot/**",
-      "vendor/comfyui_frontend/**",
+      {
+        "from": "vendor/openwhispr",
+        "to": "vendor/openwhispr",
+        "filter": [
+          "**/*",
+          "!**/node_modules/**",
+          "!**/.git/**",
+          "!**/.DS_Store",
+          "!**/__pycache__/**",
+          "!**/*.pyc"
+        ]
+      },
+      {
+        "from": "vendor/voicebox",
+        "to": "vendor/voicebox",
+        "filter": [
+          "**/*",
+          "!**/node_modules/**",
+          "!**/.git/**",
+          "!**/.DS_Store",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/.venv/**",
+          "!**/venv/**"
+        ]
+      },
+      {
+        "from": "vendor/hyperframes",
+        "to": "vendor/hyperframes",
+        "filter": [
+          "**/*",
+          "!**/node_modules/**",
+          "!**/.git/**",
+          "!**/.DS_Store",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!packages/producer/tests/**",
+          "!docs/**",
+          "!.claude/**",
+          "!.agents/**"
+        ]
+      },
+      {
+        "from": "vendor/e-wallet",
+        "to": "vendor/e-wallet",
+        "filter": [
+          "**/*",
+          "!**/node_modules/**",
+          "!**/.git/**",
+          "!**/.DS_Store",
+          "!**/__pycache__/**",
+          "!**/*.pyc"
+        ]
+      },
+      {
+        "from": "vendor/openmausbot",
+        "to": "vendor/openmausbot",
+        "filter": [
+          "**/*",
+          "!**/node_modules/**",
+          "!**/.git/**",
+          "!**/.DS_Store",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!docs/**"
+        ]
+      },
+      {
+        "from": "vendor/comfyui_frontend",
+        "to": "vendor/comfyui_frontend",
+        "filter": [
+          "**/*",
+          "!**/node_modules/**",
+          "!**/.git/**",
+          "!**/.DS_Store",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!browser_tests/**",
+          "!tests/**"
+        ]
+      },
       "resources/wallet/**"
     ],
     "asarUnpack": [
