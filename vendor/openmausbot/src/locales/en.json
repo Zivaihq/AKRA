@@ -13954,6 +13954,7 @@
   "devicesPage.map.serversMany": "{count} Clouds and your own servers",
   "devicesPage.map.nothingYet": "Nothing else is connected yet",
   "settings.page.features": "Features",
+  "settings.page.cloudComputers": "Cloud computers",
   "settings.features.skillBurger": "Skill Burger",
   "settings.features.skillBurgerLine": "Save a bot's run as steps you can run again",
   "settings.features.threadTabs": "Thread tabs",

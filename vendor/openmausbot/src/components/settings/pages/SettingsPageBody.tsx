@@ -52,6 +52,7 @@ const LAZY_PAGES: Partial<Record<SettingsPageId, LazyPage>> = {
   appearance: lazyPage(() => import("./AppPages").then((m) => m.AppearancePage)),
   privacy: lazyPage(() => import("./AppPages").then((m) => m.PrivacyPage)),
   features: lazyPage(() => import("./FeaturesPage").then((m) => m.FeaturesPage)),
+  cloudComputers: lazyPage(() => import("./CloudComputersPage").then((m) => m.CloudComputersPage)),
 };
 
 export function preloadSettingsPage(page: SettingsPageId): Promise<void> {
