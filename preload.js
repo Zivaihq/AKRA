@@ -70,6 +70,17 @@ const validators = {
   })],
   'supabase:download-asset': [z.string(), z.string()],
 
+  'remote:fetch': [z.object({
+    url: z.string(),
+    method: z.string().optional(),
+    headers: z.record(z.string(), z.string()).optional(),
+    body: z.string().optional(),
+    timeoutMs: z.number().positive().max(60000).optional(),
+  })],
+  'terminal:start': [opt(z.object({ cwd: z.string().optional() }))],
+  'terminal:write': [z.object({ id: z.string(), command: z.string() })],
+  'terminal:stop': [z.object({ id: z.string() })],
+
   'agent-permissions:set-tool': [z.string(), z.boolean()],
   'agent-permissions:set-approval-mode': [z.enum(['ask', 'auto-safe', 'full-auto'])],
   'agent-permissions:request-approval': [z.string(), z.string(), opt(z.record(z.string(), z.unknown()))],

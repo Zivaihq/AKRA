@@ -94,6 +94,11 @@ export const WIDGET_CHANNELS = Object.freeze([
   'orbit:clipboard:pin',
   'orbit:clipboard:clear',
   'orbit:open-external',
+  // Native widget runtime: CORS-free reads and the real shell session
+  'remote:fetch',
+  'terminal:start',
+  'terminal:write',
+  'terminal:stop',
 ]);
 
 const ALLOWED = new Set(WIDGET_CHANNELS);

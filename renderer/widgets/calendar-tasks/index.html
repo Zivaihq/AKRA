@@ -8,46 +8,69 @@
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #fafafa; color: #1a1a2e; overflow: hidden; }
   .widget { height: 100%; display: flex; flex-direction: column; }
-  .toolbar { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #e5e5e5; background: white; flex-shrink: 0; }
-  .toolbar h3 { font-size: 14px; font-weight: 600; color: #1a1a2e; flex: 1; }
-  .view-toggle { display: flex; gap: 4px; background: #f5f5f5; border-radius: 6px; padding: 2px; }
+  .toolbar { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #e5e5e5; background: white; flex-shrink: 0; flex-wrap: wrap; }
+  .toolbar h3 { font-size: 14px; font-weight: 600; color: #1a1a2e; }
+  .cal-nav { display: flex; align-items: center; gap: 4px; margin-left: 4px; }
+  .nav-btn { width: 26px; height: 26px; border: 1px solid #e5e5e5; background: white; border-radius: 6px; cursor: pointer; font-size: 16px; line-height: 1; color: #333; }
+  .nav-btn:hover { background: #f5f5f5; }
+  .range-title { font-size: 13px; font-weight: 600; min-width: 154px; text-align: center; }
+  .view-toggle { display: flex; gap: 4px; background: #f5f5f5; border-radius: 6px; padding: 2px; margin-left: auto; }
   .view-btn { padding: 6px 12px; border: none; background: transparent; border-radius: 4px; font-size: 12px; cursor: pointer; color: #666; }
   .view-btn.active { background: white; color: #3b82f6; font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
   .today-btn { padding: 6px 10px; border: none; background: #3b82f6; color: white; border-radius: 6px; font-size: 12px; cursor: pointer; }
-  .content { flex: 1; overflow: auto; position: relative; }
-  .view { display: none; height: 100%; }
+  .content { flex: 1; overflow: hidden; position: relative; min-height: 0; }
+  .view { display: none; height: 100%; overflow: auto; }
   .view.active { display: block; }
-  .month-grid { display: grid; grid-template-columns: repeat(7, 1fr); height: 100%; }
+  .month-grid { display: grid; grid-template-columns: repeat(7, 1fr); grid-auto-rows: minmax(84px, 1fr); min-height: 100%; }
   .day-header { padding: 8px; text-align: center; font-size: 11px; font-weight: 600; color: #666; background: #fafafa; border-bottom: 1px solid #e5e5e5; }
-  .day-cell { border: 1px solid #e5e5e5; min-height: 80px; padding: 4px; background: white; position: relative; }
-  .day-cell.other-month { background: #fafafa; color: #ccc; }
+  .day-cell { border: 1px solid #e5e5e5; min-height: 84px; padding: 4px; background: white; position: relative; cursor: pointer; overflow: hidden; }
+  .day-cell:hover { background: #f8fbff; }
+  .day-cell.other-month { background: #fafafa; color: #bbb; }
   .day-cell.today { background: #eff6ff; }
   .day-number { font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+  .day-cell.today .day-number { color: #2563eb; }
   .event { font-size: 10px; padding: 2px 4px; border-radius: 3px; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
-  .event-more { font-size: 10px; color: #666; cursor: pointer; }
-  .agenda-list { padding: 12px; }
+  .event-more { font-size: 10px; color: #666; }
+  .week-grid { display: grid; grid-template-columns: repeat(7, 1fr); height: 100%; min-height: 260px; }
+  .week-col { border-right: 1px solid #e5e5e5; display: flex; flex-direction: column; min-width: 0; background: white; }
+  .week-col:last-child { border-right: none; }
+  .week-col.today { background: #eff6ff; }
+  .week-col-header { padding: 8px 6px; text-align: center; border-bottom: 1px solid #e5e5e5; background: #fafafa; cursor: pointer; flex-shrink: 0; }
+  .week-col.today .week-col-header { background: #dbeafe; }
+  .week-day-name { font-size: 11px; color: #666; font-weight: 600; }
+  .week-day-date { font-size: 15px; font-weight: 700; margin-top: 2px; }
+  .week-col-body { flex: 1; padding: 6px; overflow-y: auto; }
+  .week-event { padding: 6px; border-radius: 6px; margin-bottom: 6px; border-left: 3px solid #3b82f6; background: #f8fafc; cursor: pointer; }
+  .week-event-time { font-size: 10px; color: #666; font-family: ui-monospace, monospace; }
+  .week-event-title { font-size: 12px; font-weight: 500; margin-top: 2px; word-break: break-word; }
+  .week-add { width: 100%; padding: 5px; margin-top: 4px; border: 1px dashed #cbd5e1; background: transparent; color: #64748b; border-radius: 6px; font-size: 11px; cursor: pointer; }
+  .week-add:hover { background: #f1f5f9; color: #334155; }
+  .agenda-list { padding: 12px; max-width: 860px; margin: 0 auto; }
   .agenda-day { margin-bottom: 16px; }
-  .agenda-day-header { font-size: 12px; font-weight: 600; color: #666; margin-bottom: 8px; padding-bottom: 4px; border-bottom: 1px solid #e5e5e5; }
-  .agenda-event { display: flex; gap: 10px; padding: 8px; background: white; border-radius: 8px; margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
-  .event-time { font-size: 12px; color: #666; font-family: ui-monospace, monospace; min-width: 60px; }
-  .event-details { flex: 1; }
-  .event-title { font-weight: 500; margin-bottom: 2px; }
+  .agenda-day-header { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 8px; padding-bottom: 4px; border-bottom: 1px solid #e5e5e5; }
+  .agenda-day-header .agenda-add { margin-left: auto; padding: 3px 8px; font-size: 11px; border: 1px solid #e5e5e5; border-radius: 5px; background: white; cursor: pointer; color: #3b82f6; }
+  .agenda-event { display: flex; gap: 10px; padding: 8px; background: white; border-radius: 8px; margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); align-items: center; }
+  .event-time { font-size: 12px; color: #666; font-family: ui-monospace, monospace; min-width: 68px; }
+  .event-details { flex: 1; min-width: 0; }
+  .event-title { font-weight: 500; margin-bottom: 2px; word-break: break-word; }
   .event-calendar { font-size: 11px; color: #666; }
-  .tasks-panel { padding: 12px; border-top: 1px solid #e5e5e5; background: #fafafa; }
+  .icon-btn { border: none; background: transparent; color: #94a3b8; cursor: pointer; padding: 4px 6px; border-radius: 4px; font-size: 12px; }
+  .icon-btn:hover { background: #fee2e2; color: #dc2626; }
+  .tasks-panel { padding: 12px; border-top: 1px solid #e5e5e5; background: #fafafa; flex-shrink: 0; }
   .tasks-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
   .tasks-header h4 { font-size: 13px; font-weight: 600; }
   .add-task-btn { padding: 6px 10px; border: none; background: #3b82f6; color: white; border-radius: 6px; font-size: 12px; cursor: pointer; }
-  .task-list { max-height: 200px; overflow-y: auto; }
+  .task-list { max-height: 150px; overflow-y: auto; }
   .task-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: white; border-radius: 6px; margin-bottom: 6px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
   .task-item.completed .task-title { text-decoration: line-through; color: #999; }
   .task-checkbox { width: 18px; height: 18px; border: 2px solid #3b82f6; border-radius: 4px; cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
   .task-checkbox.checked { background: #3b82f6; }
   .task-checkbox.checked::after { content: '✓'; color: white; font-size: 11px; font-weight: bold; }
-  .task-title { flex: 1; font-size: 13px; }
+  .task-title { flex: 1; font-size: 13px; word-break: break-word; }
   .task-due { font-size: 11px; color: #ef4444; font-family: ui-monospace, monospace; }
   .task-due.upcoming { color: #f59e0b; }
   .task-due.overdue { color: #ef4444; font-weight: 600; }
-  .sync-status { padding: 8px 12px; font-size: 11px; color: #666; border-top: 1px solid #e5e5e5; background: #fafafa; display: flex; align-items: center; gap: 8px; }
+  .sync-status { padding: 8px 12px; font-size: 11px; color: #666; border-top: 1px solid #e5e5e5; background: #fafafa; display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
   .sync-status.syncing { color: #3b82f6; }
   .sync-status.error { color: #ef4444; }
   .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: #999; text-align: center; padding: 24px; }
@@ -56,12 +79,43 @@
   .empty-state p { font-size: 12px; }
   .settings-btn { padding: 6px; background: none; border: none; cursor: pointer; color: #666; border-radius: 4px; }
   .settings-btn:hover { background: #f0f0f0; color: #333; }
+  .overlay { position: fixed; inset: 0; background: rgba(15,23,42,0.45); z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .modal { background: white; border-radius: 12px; box-shadow: 0 20px 50px rgba(0,0,0,0.25); width: min(520px, 100%); max-height: 90%; overflow: auto; padding: 18px; }
+  .modal.wide { width: min(640px, 100%); }
+  .modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .modal-header h4 { font-size: 15px; font-weight: 600; }
+  .modal-close { border: none; background: #f1f5f9; border-radius: 6px; width: 28px; height: 28px; cursor: pointer; font-size: 15px; color: #475569; }
+  .field { margin-bottom: 10px; }
+  .field label { display: block; font-size: 11px; font-weight: 600; color: #64748b; margin-bottom: 4px; }
+  .field input, .field select, .field textarea { width: 100%; padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 13px; font-family: inherit; }
+  .field input:focus, .field select:focus, .field textarea:focus { outline: none; border-color: #3b82f6; }
+  .field-row { display: flex; gap: 10px; }
+  .field-row .field { flex: 1; }
+  .btn { padding: 8px 14px; border-radius: 6px; border: none; font-size: 12px; cursor: pointer; background: #f1f5f9; color: #334155; }
+  .btn.primary { background: #3b82f6; color: white; }
+  .btn.danger { background: #fee2e2; color: #b91c1c; }
+  .btn-row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; flex-wrap: wrap; }
+  .modal-section { border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+  .modal-section h5 { font-size: 12px; margin-bottom: 8px; color: #334155; }
+  .modal-note { font-size: 11px; color: #64748b; line-height: 1.5; margin-bottom: 8px; }
+  .day-events-list { margin-bottom: 12px; }
+  .day-event-row { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 6px; background: #f8fafc; margin-bottom: 5px; font-size: 12px; }
+  .day-event-row .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .day-event-row .label { flex: 1; min-width: 0; word-break: break-word; }
+  .feed-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: #f8fafc; border-radius: 6px; font-size: 11px; margin-bottom: 5px; }
+  .feed-row .feed-url { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .empty-inline { font-size: 12px; color: #94a3b8; padding: 6px 0; }
 </style>
 </head>
 <body>
 <div class="widget">
   <div class="toolbar">
     <h3>Calendar & Tasks</h3>
+    <div class="cal-nav">
+      <button class="nav-btn" id="prevBtn" title="Previous">‹</button>
+      <span class="range-title" id="rangeTitle"></span>
+      <button class="nav-btn" id="nextBtn" title="Next">›</button>
+    </div>
     <div class="view-toggle">
       <button class="view-btn active" data-view="month">Month</button>
       <button class="view-btn" data-view="week">Week</button>
@@ -70,13 +124,13 @@
     <button class="today-btn" id="todayBtn">Today</button>
     <button class="settings-btn" id="settingsBtn" title="Settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg></button>
   </div>
-  
+
   <div class="content">
     <div class="view active" id="monthView"></div>
-    <div class="view" id="weekView"><div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg><h4>Week View</h4><p>Coming soon</p></div></div>
-    <div class="view" id="agendaView"><div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg><h4>Agenda View</h4><p>Coming soon</p></div></div>
+    <div class="view" id="weekView"></div>
+    <div class="view" id="agendaView"></div>
   </div>
-  
+
   <div class="tasks-panel">
     <div class="tasks-header">
       <h4>Tasks</h4>
@@ -84,16 +138,19 @@
     </div>
     <div class="task-list" id="taskList"></div>
   </div>
-  
+
   <div class="sync-status" id="syncStatus">
     <svg class="sync-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-    <span id="syncText">Not connected to Google Calendar</span>
-    <button class="settings-btn" id="connectBtn" style="margin-left:auto;padding:4px 10px;font-size:11px;background:#3b82f6;color:white;">Connect</button>
+    <span id="syncText">Local calendar</span>
+    <button class="settings-btn" id="connectBtn" style="margin-left:auto;padding:4px 10px;font-size:11px;background:#3b82f6;color:white;border-radius:5px;">Connect</button>
   </div>
 </div>
 
 <script type="module">
 import { WidgetSDK, BaseWidget } from '../../sdk/index.js';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const LOCAL_CALENDAR = { id: 'local', summary: 'My Calendar', backgroundColor: '#3b82f6', accessRole: 'owner', source: 'local', selected: true };
 
 class CalendarTasksWidget extends BaseWidget {
   constructor() {
@@ -103,47 +160,64 @@ class CalendarTasksWidget extends BaseWidget {
     this.calendars = [];
     this.events = [];
     this.tasks = [];
-    this.syncToken = null;
-    this.accessToken = null;
+    this.googleToken = null;
+    this.googleTokenLoaded = false;
+    this.icsFeeds = [];
+    this.lastSyncAt = null;
+    this.syncing = false;
+    this.syncError = null;
+    this.originalRenderToken = 0;
   }
 
   async onMount() {
     WidgetSDK.initBridge();
-    
-    // Load state
+
     const savedState = WidgetSDK.state.get();
     if (savedState) {
-      this.view = savedState.view || 'month';
+      this.view = ['month', 'week', 'agenda'].includes(savedState.view) ? savedState.view : 'month';
       this.currentDate = savedState.currentDate ? new Date(savedState.currentDate) : new Date();
-      this.calendars = savedState.calendars || [];
-      this.events = savedState.events || [];
+      if (Number.isNaN(this.currentDate.getTime())) this.currentDate = new Date();
+      this.calendars = (savedState.calendars || []).map(c => ({ ...c, source: c.source || 'local' }));
+      // Drop the legacy demo events that older builds persisted.
+      const legacyIds = new Set(['1', '2', '3']);
+      const legacyTitles = new Set(['Team Meeting', 'Lunch with Sarah', 'Project Deadline']);
+      this.events = (savedState.events || []).filter(e => !(legacyIds.has(String(e.id)) && legacyTitles.has(e.summary)));
       this.tasks = savedState.tasks || [];
-      this.syncToken = savedState.syncToken || null;
+      this.icsFeeds = savedState.icsFeeds || [];
+      this.lastSyncAt = savedState.lastSyncAt || null;
     }
-    
-    // Check for stored access token
+    this.ensureLocalCalendar();
+
+    // Migrate the old token key into the vault; never keep a mock token.
     try {
-      const token = localStorage.getItem('calendar_access_token');
-      if (token) this.accessToken = token;
+      const legacyToken = localStorage.getItem('calendar_access_token');
+      if (legacyToken && !legacyToken.startsWith('mock-')) {
+        await this.writeGoogleToken(legacyToken);
+      }
+      localStorage.removeItem('calendar_access_token');
     } catch (_) {}
-    
+
     this.render();
     this.bindEvents();
-    
-    if (this.accessToken) {
-      await this.syncCalendars();
+
+    await this.loadGoogleToken();
+    if (this.googleToken) {
+      this.syncAll({ silent: true });
+    } else {
+      this.updateSyncStatus();
     }
 
-    // Board / agent tool messages.
     window.addEventListener('message', (e) => {
       const d = e.data || {};
       if (d.type === 'akra:calendar:create-event' && d.summary) {
         this.events.push({
-          id: 'ev-' + Date.now().toString(36),
+          id: 'ev-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
           summary: String(d.summary),
-          start: d.start ? { dateTime: d.start } : { date: new Date().toISOString().split('T')[0] },
-          end: d.end ? { dateTime: d.end } : undefined,
-          calendarId: d.calendarId || 'primary',
+          description: d.description ? String(d.description) : '',
+          start: d.start ? (d.start.includes('T') ? { dateTime: new Date(d.start).toISOString() } : { date: String(d.start) }) : { date: this.dateKey(new Date()) },
+          end: d.end ? (d.end.includes('T') ? { dateTime: new Date(d.end).toISOString() } : { date: String(d.end) }) : undefined,
+          calendarId: d.calendarId || 'local',
+          source: 'local',
         });
         this.render();
         this.saveState();
@@ -172,89 +246,270 @@ class CalendarTasksWidget extends BaseWidget {
     });
   }
 
+  ensureLocalCalendar() {
+    if (!this.calendars.some(c => c.id === 'local')) {
+      this.calendars.unshift({ ...LOCAL_CALENDAR });
+    }
+    if (!this.calendars.some(c => c.id === 'local')) this.calendars.push({ ...LOCAL_CALENDAR });
+  }
+
+  invoke(channel, ...args) {
+    const api = window.electronAPI;
+    if (!api || typeof api.invoke !== 'function') {
+      return Promise.reject(new Error('The AKRA bridge is not available'));
+    }
+    return api.invoke(channel, ...args);
+  }
+
+  async remoteFetch(url, options = {}) {
+    const result = await this.invoke('remote:fetch', { url, headers: options.headers || {} });
+    if (!result || result.ok === false) throw new Error((result && result.error) || 'Network request failed');
+    if (result.status < 200 || result.status >= 300) {
+      const error = new Error('HTTP ' + result.status + (result.statusText ? ' ' + result.statusText : ''));
+      error.status = result.status;
+      throw error;
+    }
+    return result;
+  }
+
+  dateKey(date) {
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  }
+
+  parseDateKey(key) {
+    const [y, m, d] = String(key).split('-').map(Number);
+    return new Date(y, (m || 1) - 1, d || 1);
+  }
+
+  addDays(date, days) {
+    const next = new Date(date);
+    next.setDate(next.getDate() + days);
+    return next;
+  }
+
+  startOfWeek(date) {
+    const d = new Date(date);
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - d.getDay());
+    return d;
+  }
+
+  eventStartDate(event) {
+    if (event.start?.dateTime) return new Date(event.start.dateTime);
+    if (event.start?.date) return this.parseDateKey(event.start.date);
+    return null;
+  }
+
+  eventEndDate(event) {
+    if (event.end?.dateTime) return new Date(event.end.dateTime);
+    if (event.end?.date) return this.parseDateKey(event.end.date);
+    const start = this.eventStartDate(event);
+    if (!start) return null;
+    if (event.start?.date) return this.addDays(start, 1);
+    return new Date(start.getTime() + 60 * 60 * 1000);
+  }
+
+  eventsOnDate(dateKey) {
+    const dayStart = this.parseDateKey(dateKey);
+    const dayEnd = this.addDays(dayStart, 1);
+    return this.events.filter(e => {
+      const start = this.eventStartDate(e);
+      if (!start) return false;
+      const end = this.eventEndDate(e) || new Date(start.getTime() + 30 * 60 * 1000);
+      if (e.start?.date) return e.start.date === dateKey;
+      return start < dayEnd && end > dayStart;
+    }).sort((a, b) => {
+      const ad = a.start?.date ? 0 : 1;
+      const bd = b.start?.date ? 0 : 1;
+      if (ad !== bd) return ad - bd;
+      const as = this.eventStartDate(a)?.getTime() || 0;
+      const bs = this.eventStartDate(b)?.getTime() || 0;
+      return as - bs;
+    });
+  }
+
   render() {
-    this.renderMonthView();
+    document.querySelectorAll('.view-btn').forEach(b => b.classList.toggle('active', b.dataset.view === this.view));
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    const active = document.getElementById(`${this.view}View`);
+    if (active) active.classList.add('active');
+    this.renderRangeTitle();
+    if (this.view === 'month') this.renderMonthView();
+    else if (this.view === 'week') this.renderWeekView();
+    else this.renderAgendaView();
     this.renderTasks();
     this.updateSyncStatus();
+  }
+
+  renderAllViews() {
+    this.renderRangeTitle();
+    this.renderMonthView();
+    this.renderWeekView();
+    this.renderAgendaView();
+    this.renderTasks();
+    this.updateSyncStatus();
+  }
+
+  renderRangeTitle() {
+    const el = document.getElementById('rangeTitle');
+    if (!el) return;
+    const d = this.currentDate;
+    if (this.view === 'month') {
+      el.textContent = d.toLocaleDateString([], { month: 'long', year: 'numeric' });
+    } else if (this.view === 'week') {
+      const start = this.startOfWeek(d);
+      const end = this.addDays(start, 6);
+      const sameMonth = start.getMonth() === end.getMonth();
+      const startText = start.toLocaleDateString([], { month: 'short', day: 'numeric' });
+      const endText = end.toLocaleDateString([], sameMonth ? { day: 'numeric' } : { month: 'short', day: 'numeric' });
+      el.textContent = `${startText} – ${endText}, ${end.getFullYear()}`;
+    } else {
+      el.textContent = `Next 60 days · ${d.toLocaleDateString([], { month: 'short', day: 'numeric' })}`;
+    }
   }
 
   renderMonthView() {
     const container = document.getElementById('monthView');
     const year = this.currentDate.getFullYear();
     const month = this.currentDate.getMonth();
-    
     const firstDay = new Date(year, month, 1);
     const lastDay = new Date(year, month + 1, 0);
     const startDay = firstDay.getDay();
     const daysInMonth = lastDay.getDate();
     const prevMonthDays = new Date(year, month, 0).getDate();
-    
+    const todayKey = this.dateKey(new Date());
+
     let html = '<div class="month-grid">';
-    
-    // Day headers
-    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    for (const name of dayNames) {
+    for (const name of ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']) {
       html += `<div class="day-header">${name}</div>`;
     }
-    
-    // Previous month days
     for (let i = startDay - 1; i >= 0; i--) {
-      const day = prevMonthDays - i;
-      html += this.renderDayCell(day, true, year, month - 1);
+      const date = new Date(year, month - 1, prevMonthDays - i);
+      html += this.renderDayCell(date, true, todayKey);
     }
-    
-    // Current month days
-    const today = new Date();
     for (let day = 1; day <= daysInMonth; day++) {
-      const isToday = day === today.getDate() && month === today.getMonth() && year === today.getFullYear();
-      html += this.renderDayCell(day, false, year, month, isToday);
+      const date = new Date(year, month, day);
+      html += this.renderDayCell(date, false, todayKey);
     }
-    
-    // Next month days
     const totalCells = startDay + daysInMonth;
     const nextMonthDays = Math.ceil(totalCells / 7) * 7 - totalCells;
     for (let day = 1; day <= nextMonthDays; day++) {
-      html += this.renderDayCell(day, true, year, month + 1);
+      const date = new Date(year, month + 1, day);
+      html += this.renderDayCell(date, true, todayKey);
     }
-    
     html += '</div>';
     container.innerHTML = html;
   }
 
-  renderDayCell(day, otherMonth, year, month, isToday = false) {
-    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-    const dayEvents = this.events.filter(e => e.start.date === dateStr || e.start.dateTime?.startsWith(dateStr));
-    
+  renderDayCell(date, otherMonth, todayKey) {
+    const dateStr = this.dateKey(date);
+    const dayEvents = this.eventsOnDate(dateStr);
     let classes = 'day-cell';
     if (otherMonth) classes += ' other-month';
-    if (isToday) classes += ' today';
-    
+    if (dateStr === todayKey) classes += ' today';
     let html = `<div class="${classes}" data-date="${dateStr}">`;
-    html += `<div class="day-number">${day}</div>`;
-    
-    const displayEvents = dayEvents.slice(0, 3);
-    for (const event of displayEvents) {
+    html += `<div class="day-number">${date.getDate()}</div>`;
+    for (const event of dayEvents.slice(0, 3)) {
       const color = this.getCalendarColor(event.calendarId);
-      const time = event.start.dateTime ? new Date(event.start.dateTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-      html += `<div class="event" style="background:${color}22; border-left:3px solid ${color}" title="${event.summary}">${time} ${event.summary}</div>`;
+      const time = event.start?.date ? '' : this.eventStartDate(event)?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) || '';
+      const title = `${time ? time + ' ' : ''}${event.summary}`;
+      html += `<div class="event" style="background:${color}20;border-left:3px solid ${color}" title="${this.escapeHtml(title)}">${this.escapeHtml(title)}</div>`;
     }
-    
-    if (dayEvents.length > 3) {
-      html += `<div class="event-more">+${dayEvents.length - 3} more</div>`;
-    }
-    
+    if (dayEvents.length > 3) html += `<div class="event-more">+${dayEvents.length - 3} more</div>`;
     html += '</div>';
     return html;
+  }
+
+  renderWeekView() {
+    const container = document.getElementById('weekView');
+    const start = this.startOfWeek(this.currentDate);
+    const todayKey = this.dateKey(new Date());
+    let html = '<div class="week-grid">';
+    for (let i = 0; i < 7; i++) {
+      const date = this.addDays(start, i);
+      const key = this.dateKey(date);
+      const dayEvents = this.eventsOnDate(key);
+      html += `<div class="week-col ${key === todayKey ? 'today' : ''}" data-date="${key}">`;
+      html += `<div class="week-col-header" data-open-day="${key}">
+        <div class="week-day-name">${date.toLocaleDateString([], { weekday: 'short' })}</div>
+        <div class="week-day-date">${date.getDate()}</div>
+      </div>`;
+      html += '<div class="week-col-body">';
+      if (!dayEvents.length) html += '<div class="empty-inline">No events</div>';
+      for (const event of dayEvents) {
+        const color = this.getCalendarColor(event.calendarId);
+        const time = event.start?.date ? 'All day' : this.eventStartDate(event)?.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) || '';
+        html += `<div class="week-event" data-event-id="${this.escapeHtml(event.id)}" style="border-left-color:${color}">
+          <div class="week-event-time">${this.escapeHtml(time)}</div>
+          <div class="week-event-title">${this.escapeHtml(event.summary)}</div>
+        </div>`;
+      }
+      html += `<button class="week-add" data-open-day="${key}">+ Add event</button>`;
+      html += '</div></div>';
+    }
+    html += '</div>';
+    container.innerHTML = html;
+  }
+
+  renderAgendaView() {
+    const container = document.getElementById('agendaView');
+    const start = new Date(this.currentDate);
+    start.setHours(0, 0, 0, 0);
+    const end = this.addDays(start, 60);
+    const byDay = new Map();
+    for (const event of this.events) {
+      const evStart = this.eventStartDate(event);
+      if (!evStart) continue;
+      const evEnd = this.eventEndDate(event) || evStart;
+      if (evEnd <= start || evStart >= end) continue;
+      let cursor = new Date(Math.max(evStart.getTime(), start.getTime()));
+      cursor.setHours(0, 0, 0, 0);
+      let guard = 0;
+      while (cursor < end && cursor < evEnd && guard++ < 90) {
+        const key = this.dateKey(cursor);
+        if (!byDay.has(key)) byDay.set(key, []);
+        byDay.get(key).push(event);
+        cursor = this.addDays(cursor, 1);
+      }
+    }
+    const keys = Array.from(byDay.keys()).sort();
+    let html = '<div class="agenda-list">';
+    if (!keys.length) {
+      html += `<div class="empty-state" style="height:220px;"><h4>No upcoming events</h4><p>Click a date in Month or Week view to add one.</p></div>`;
+    }
+    for (const key of keys) {
+      const date = this.parseDateKey(key);
+      const dayEvents = byDay.get(key).sort((a, b) => (this.eventStartDate(a)?.getTime() || 0) - (this.eventStartDate(b)?.getTime() || 0));
+      html += `<div class="agenda-day">
+        <div class="agenda-day-header">
+          <span>${date.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}</span>
+          <button class="agenda-add" data-open-day="${key}">+ Add</button>
+        </div>`;
+      for (const event of dayEvents) {
+        const color = this.getCalendarColor(event.calendarId);
+        const time = event.start?.date ? 'All day' : this.eventStartDate(event)?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) || '';
+        const cal = this.calendars.find(c => c.id === event.calendarId);
+        html += `<div class="agenda-event" data-event-id="${this.escapeHtml(event.id)}">
+          <div class="event-time">${this.escapeHtml(time)}</div>
+          <div class="event-details">
+            <div class="event-title">${this.escapeHtml(event.summary)}</div>
+            <div class="event-calendar"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${color};margin-right:5px;"></span>${this.escapeHtml(cal?.summary || 'Calendar')}</div>
+          </div>
+          <button class="icon-btn" data-delete-event="${this.escapeHtml(event.id)}" title="Delete event">✕</button>
+        </div>`;
+      }
+      html += '</div>';
+    }
+    html += '</div>';
+    container.innerHTML = html;
   }
 
   renderTasks() {
     const container = document.getElementById('taskList');
     if (this.tasks.length === 0) {
-      container.innerHTML = '<div style="text-align:center;color:#999;padding:20px;font-size:12px;">No tasks yet. Click "Add Task" to create one.</div>';
+      container.innerHTML = '<div style="text-align:center;color:#999;padding:16px;font-size:12px;">No tasks yet. Click "Add Task" to create one.</div>';
       return;
     }
-    
-    // Sort: incomplete first, then by due date
     const sorted = [...this.tasks].sort((a, b) => {
       if (a.completed !== b.completed) return a.completed ? 1 : -1;
       if (!a.dueDate && !b.dueDate) return 0;
@@ -262,16 +517,14 @@ class CalendarTasksWidget extends BaseWidget {
       if (!b.dueDate) return -1;
       return new Date(a.dueDate) - new Date(b.dueDate);
     });
-    
     container.innerHTML = sorted.map(task => {
       const dueClass = this.getDueClass(task.dueDate);
-      return `
-        <div class="task-item ${task.completed ? 'completed' : ''}" data-id="${task.id}">
-          <div class="task-checkbox ${task.completed ? 'checked' : ''}"></div>
-          <span class="task-title">${this.escapeHtml(task.title)}</span>
-          ${task.dueDate ? `<span class="task-due ${dueClass}">${this.formatDueDate(task.dueDate)}</span>` : ''}
-        </div>
-      `;
+      return `<div class="task-item ${task.completed ? 'completed' : ''}" data-id="${this.escapeHtml(task.id)}">
+        <div class="task-checkbox ${task.completed ? 'checked' : ''}"></div>
+        <span class="task-title">${this.escapeHtml(task.title)}</span>
+        ${task.dueDate ? `<span class="task-due ${dueClass}">${this.escapeHtml(this.formatDueDate(task.dueDate))}</span>` : ''}
+        <button class="icon-btn" data-delete-task title="Delete task">✕</button>
+      </div>`;
     }).join('');
   }
 
@@ -281,211 +534,769 @@ class CalendarTasksWidget extends BaseWidget {
     const now = new Date();
     now.setHours(0, 0, 0, 0);
     if (due < now) return 'overdue';
-    const diff = due - now;
-    if (diff < 2 * 24 * 60 * 60 * 1000) return 'upcoming';
+    if (due - now < 2 * DAY_MS) return 'upcoming';
     return '';
   }
 
   formatDueDate(dateStr) {
     const date = new Date(dateStr);
+    if (Number.isNaN(date.getTime())) return this.escapeHtml(String(dateStr));
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    
-    if (date.getTime() === today.getTime()) return 'Today';
-    if (date.getTime() === tomorrow.getTime()) return 'Tomorrow';
-    return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    const tomorrow = this.addDays(today, 1);
+    const d = new Date(date);
+    d.setHours(0, 0, 0, 0);
+    if (d.getTime() === today.getTime()) return 'Today';
+    if (d.getTime() === tomorrow.getTime()) return 'Tomorrow';
+    return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
   }
 
   getCalendarColor(calendarId) {
-    const cal = this.calendars.find(c => c.id === calendarId);
-    return cal?.backgroundColor || '#3b82f6';
+    return this.calendars.find(c => c.id === calendarId)?.backgroundColor || '#3b82f6';
   }
 
   updateSyncStatus() {
     const textEl = document.getElementById('syncText');
     const btn = document.getElementById('connectBtn');
     const statusEl = document.getElementById('syncStatus');
-    
-    if (this.accessToken) {
-      textEl.textContent = this.calendars.length ? `Synced ${this.calendars.length} calendar(s)` : 'Connected - no calendars';
-      btn.textContent = 'Sync Now';
-      btn.style.background = '#10b981';
-      statusEl.classList.remove('error');
-    } else {
-      textEl.textContent = 'Not connected to Google Calendar';
+    if (!textEl || !btn) return;
+    statusEl.classList.toggle('syncing', this.syncing);
+    statusEl.classList.toggle('error', !this.syncing && !!this.syncError);
+    if (this.syncing) {
+      textEl.textContent = 'Syncing calendars…';
+      btn.textContent = 'Syncing';
+      btn.style.background = '#3b82f6';
+      return;
+    }
+    if (this.syncError) {
+      textEl.textContent = 'Sync failed: ' + this.syncError;
+      btn.textContent = 'Retry';
+      btn.style.background = '#ef4444';
+      return;
+    }
+    const sources = [];
+    if (this.googleToken) sources.push('Google');
+    if (this.icsFeeds.length) sources.push(`${this.icsFeeds.length} ICS feed${this.icsFeeds.length === 1 ? '' : 's'}`);
+    const localOnly = !this.googleToken && !this.icsFeeds.length;
+    if (localOnly) {
+      textEl.textContent = `Local calendar · ${this.events.length} event${this.events.length === 1 ? '' : 's'}`;
       btn.textContent = 'Connect';
       btn.style.background = '#3b82f6';
+    } else {
+      const stamp = this.lastSyncAt ? ' · synced ' + new Date(this.lastSyncAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+      textEl.textContent = `${sources.join(' + ')} · ${this.events.length} event${this.events.length === 1 ? '' : 's'}${stamp}`;
+      btn.textContent = 'Refresh';
+      btn.style.background = '#10b981';
     }
   }
 
   bindEvents() {
-    // View toggle
     document.querySelectorAll('.view-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.view-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-        document.getElementById(`${btn.dataset.view}View`).classList.add('active');
         this.view = btn.dataset.view;
+        this.render();
         this.saveState();
       });
     });
-    
-    // Today button
     document.getElementById('todayBtn').addEventListener('click', () => {
       this.currentDate = new Date();
-      this.renderMonthView();
+      this.render();
       this.saveState();
     });
-    
-    // Add task
-    document.getElementById('addTaskBtn').addEventListener('click', () => this.addTask());
-    
-    // Task checkboxes
+    document.getElementById('prevBtn').addEventListener('click', () => this.navigate(-1));
+    document.getElementById('nextBtn').addEventListener('click', () => this.navigate(1));
+    document.getElementById('addTaskBtn').addEventListener('click', () => this.showTaskDialog());
+
     document.getElementById('taskList').addEventListener('click', (e) => {
+      const del = e.target.closest('[data-delete-task]');
+      if (del) {
+        const id = del.closest('.task-item')?.dataset.id;
+        this.tasks = this.tasks.filter(t => t.id !== id);
+        this.renderTasks();
+        this.saveState();
+        return;
+      }
       const checkbox = e.target.closest('.task-checkbox');
-      if (checkbox) {
-        const item = checkbox.closest('.task-item');
-        this.toggleTask(item.dataset.id);
-      }
+      if (checkbox) this.toggleTask(checkbox.closest('.task-item').dataset.id);
     });
-    
-    // Connect/sync
+
     document.getElementById('connectBtn').addEventListener('click', () => {
-      if (this.accessToken) {
-        this.syncCalendars();
-      } else {
-        this.authenticateGoogle();
-      }
+      if (this.googleToken || this.icsFeeds.length) this.syncAll();
+      else this.showSettings();
     });
-    
-    // Settings
     document.getElementById('settingsBtn').addEventListener('click', () => this.showSettings());
-    
-    // Day cell clicks
+
     document.getElementById('monthView').addEventListener('click', (e) => {
       const cell = e.target.closest('.day-cell');
-      if (cell && !cell.classList.contains('other-month')) {
-        this.showDayEvents(cell.dataset.date);
+      if (cell) this.openDayDialog(cell.dataset.date);
+    });
+    document.getElementById('weekView').addEventListener('click', (e) => {
+      const target = e.target.closest('[data-open-day], [data-event-id]');
+      if (!target) return;
+      if (target.dataset.eventId) {
+        const event = this.events.find(ev => ev.id === target.dataset.eventId);
+        if (event) this.openDayDialog(this.dateKey(this.eventStartDate(event)));
+      } else {
+        this.openDayDialog(target.dataset.openDay);
       }
+    });
+    document.getElementById('agendaView').addEventListener('click', (e) => {
+      const del = e.target.closest('[data-delete-event]');
+      if (del) {
+        this.deleteEvent(del.dataset.deleteEvent);
+        return;
+      }
+      const add = e.target.closest('[data-open-day]');
+      if (add) this.openDayDialog(add.dataset.openDay);
     });
   }
 
-  async authenticateGoogle() {
-    const statusEl = document.getElementById('syncStatus');
-    statusEl.classList.add('syncing');
-    document.getElementById('syncText').textContent = 'Authenticating...';
-    
-    try {
-      // Request permission
-      const granted = await WidgetSDK.requestPermission('network:calendar.google.com');
-      if (!granted) throw new Error('Permission denied');
-      
-      // In real implementation, this would use OAuth flow
-      // For now, simulate
-      const token = await this.performOAuth();
-      this.accessToken = token;
-      localStorage.setItem('calendar_access_token', token);
-      
-      await this.syncCalendars();
-    } catch (e) {
-      statusEl.classList.add('error');
-      document.getElementById('syncText').textContent = 'Connection failed: ' + e.message;
-      document.getElementById('connectBtn').textContent = 'Retry';
-      document.getElementById('connectBtn').style.background = '#ef4444';
-    }
-  }
-
-  async performOAuth() {
-    // This would open OAuth popup in real implementation
-    // For now, return mock token
-    return 'mock-access-token-' + Date.now();
-  }
-
-  async syncCalendars() {
-    const statusEl = document.getElementById('syncStatus');
-    statusEl.classList.add('syncing');
-    document.getElementById('syncText').textContent = 'Syncing calendars...';
-    
-    try {
-      // In real implementation, call Google Calendar API
-      // For now, mock data
-      this.calendars = [
-        { id: 'primary', summary: 'Personal', backgroundColor: '#3b82f6', accessRole: 'owner' },
-        { id: 'work', summary: 'Work', backgroundColor: '#10b981', accessRole: 'owner' },
-      ];
-      
-      await this.fetchEvents();
-      
-      this.updateSyncStatus();
-      this.renderMonthView();
-      this.saveState();
-    } catch (e) {
-      statusEl.classList.add('error');
-      document.getElementById('syncText').textContent = 'Sync failed: ' + e.message;
-    }
-  }
-
-  async fetchEvents() {
-    const timeMin = new Date(this.currentDate.getFullYear(), this.currentDate.getMonth(), 1).toISOString();
-    const timeMax = new Date(this.currentDate.getFullYear(), this.currentDate.getMonth() + 1, 0).toISOString();
-    
-    // Mock events
-    this.events = [
-      { id: '1', summary: 'Team Meeting', start: { dateTime: new Date(this.currentDate.getFullYear(), this.currentDate.getMonth(), 5, 10, 0).toISOString() }, end: { dateTime: new Date(this.currentDate.getFullYear(), this.currentDate.getMonth(), 5, 11, 0).toISOString() }, calendarId: 'work' },
-      { id: '2', summary: 'Lunch with Sarah', start: { dateTime: new Date(this.currentDate.getFullYear(), this.currentDate.getMonth(), 12, 12, 30).toISOString() }, end: { dateTime: new Date(this.currentDate.getFullYear(), this.currentDate.getMonth(), 12, 13, 30).toISOString() }, calendarId: 'primary' },
-      { id: '3', summary: 'Project Deadline', start: { date: new Date(this.currentDate.getFullYear(), this.currentDate.getMonth(), 20).toISOString().split('T')[0] }, end: { date: new Date(this.currentDate.getFullYear(), this.currentDate.getMonth(), 20).toISOString().split('T')[0] }, calendarId: 'work' },
-    ];
-  }
-
-  addTask() {
-    const title = prompt('Task title:');
-    if (!title?.trim()) return;
-    
-    const dueDate = prompt('Due date (YYYY-MM-DD, optional):');
-    
-    const task = {
-      id: 'task-' + Date.now(),
-      title: title.trim(),
-      completed: false,
-      dueDate: dueDate?.trim() || null,
-      createdAt: new Date().toISOString(),
-    };
-    
-    this.tasks.push(task);
-    this.renderTasks();
+  navigate(direction) {
+    const d = new Date(this.currentDate);
+    if (this.view === 'month') d.setMonth(d.getMonth() + direction);
+    else if (this.view === 'week') d.setDate(d.getDate() + direction * 7);
+    else d.setDate(d.getDate() + direction * 30);
+    this.currentDate = d;
+    this.render();
     this.saveState();
-    WidgetSDK.notify(`Added task: ${task.title}`);
+    if ((this.googleToken || this.icsFeeds.length) && this.view !== 'agenda') {
+      // Keep the visible range populated when the user pages the calendar.
+      const year = d.getFullYear();
+      const month = d.getMonth();
+      const neededMin = new Date(year, month - 1, 1).getTime();
+      const neededMax = new Date(year, month + 2, 0).getTime();
+      if (!this.syncedRange || neededMin < this.syncedRange.min || neededMax > this.syncedRange.max) {
+        this.syncAll({ silent: true });
+      }
+    }
+  }
+
+  deleteEvent(id) {
+    this.events = this.events.filter(e => e.id !== id);
+    this.renderAllViews();
+    this.saveState();
+  }
+
+  openDayDialog(dateKey) {
+    const existing = document.getElementById('akra-cal-dialog');
+    if (existing) existing.remove();
+    const day = this.parseDateKey(dateKey);
+    const dayEvents = this.eventsOnDate(dateKey);
+    const overlay = document.createElement('div');
+    overlay.className = 'overlay';
+    overlay.id = 'akra-cal-dialog';
+    const options = this.calendars.map(c => `<option value="${this.escapeHtml(c.id)}">${this.escapeHtml(c.summary)}</option>`).join('');
+    const eventRows = dayEvents.length ? dayEvents.map(e => {
+      const color = this.getCalendarColor(e.calendarId);
+      const time = e.start?.date ? 'All day' : `${this.eventStartDate(e)?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) || ''}${e.end?.dateTime ? ' – ' + new Date(e.end.dateTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}`;
+      return `<div class="day-event-row"><span class="dot" style="background:${color}"></span><span class="label">${this.escapeHtml(time)} · ${this.escapeHtml(e.summary)}</span><button class="icon-btn" data-del="${this.escapeHtml(e.id)}">✕</button></div>`;
+    }).join('') : '<div class="empty-inline">No events on this day yet.</div>';
+
+    overlay.innerHTML = `<div class="modal">
+      <div class="modal-header">
+        <h4>${day.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</h4>
+        <button class="modal-close" data-close>✕</button>
+      </div>
+      <div class="day-events-list">${eventRows}</div>
+      <form id="dayEventForm">
+        <div class="field">
+          <label>Event title</label>
+          <input type="text" name="summary" placeholder="Add an event…" required autocomplete="off">
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label>Start time</label>
+            <input type="time" name="startTime" value="09:00">
+          </div>
+          <div class="field">
+            <label>End time</label>
+            <input type="time" name="endTime" value="10:00">
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label>Calendar</label>
+            <select name="calendarId">${options}</select>
+          </div>
+          <div class="field" style="max-width:120px;">
+            <label>All day</label>
+            <input type="checkbox" name="allDay" style="width:auto;margin-top:8px;">
+          </div>
+        </div>
+        <div class="field">
+          <label>Notes (optional)</label>
+          <textarea name="description" rows="2"></textarea>
+        </div>
+        <div class="btn-row"><button type="button" class="btn" data-close>Close</button><button type="submit" class="btn primary">Add Event</button></div>
+      </form>
+    </div>`;
+
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay || e.target.closest('[data-close]')) { overlay.remove(); return; }
+      const del = e.target.closest('[data-del]');
+      if (del) { this.deleteEvent(del.dataset.del); overlay.remove(); this.openDayDialog(dateKey); }
+    });
+    const form = overlay.querySelector('#dayEventForm');
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const data = new FormData(form);
+      const summary = String(data.get('summary') || '').trim();
+      if (!summary) return;
+      const allDay = data.get('allDay') === 'on';
+      let start;
+      let end;
+      if (allDay) {
+        start = { date: dateKey };
+        end = { date: this.dateKey(this.addDays(day, 1)) };
+      } else {
+        const startTime = String(data.get('startTime') || '09:00');
+        let endTime = String(data.get('endTime') || '10:00');
+        const startDate = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Number(startTime.slice(0, 2)), Number(startTime.slice(3, 5)));
+        let endDate = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Number(endTime.slice(0, 2)), Number(endTime.slice(3, 5)));
+        if (endDate <= startDate) endDate = new Date(endDate.getTime() + DAY_MS);
+        start = { dateTime: startDate.toISOString() };
+        end = { dateTime: endDate.toISOString() };
+      }
+      this.events.push({
+        id: 'ev-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        summary,
+        description: String(data.get('description') || '').trim(),
+        start,
+        end,
+        calendarId: String(data.get('calendarId') || 'local'),
+        source: 'local',
+      });
+      overlay.remove();
+      this.renderAllViews();
+      this.saveState();
+      WidgetSDK.notify('Added event: ' + summary);
+      this.openDayDialog(dateKey);
+    });
+    document.body.appendChild(overlay);
+    overlay.querySelector('input[name="summary"]')?.focus();
+  }
+
+  showTaskDialog() {
+    const existing = document.getElementById('akra-task-dialog');
+    if (existing) existing.remove();
+    const overlay = document.createElement('div');
+    overlay.className = 'overlay';
+    overlay.id = 'akra-task-dialog';
+    overlay.innerHTML = `<div class="modal">
+      <div class="modal-header"><h4>New Task</h4><button class="modal-close" data-close>✕</button></div>
+      <form id="taskForm">
+        <div class="field"><label>Title</label><input type="text" name="title" required autocomplete="off" placeholder="What needs doing?"></div>
+        <div class="field"><label>Due date (optional)</label><input type="date" name="dueDate"></div>
+        <div class="field"><label>Notes (optional)</label><textarea name="notes" rows="2"></textarea></div>
+        <div class="btn-row"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary">Add Task</button></div>
+      </form>
+    </div>`;
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay || e.target.closest('[data-close]')) overlay.remove();
+    });
+    overlay.querySelector('#taskForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const data = new FormData(e.target);
+      const title = String(data.get('title') || '').trim();
+      if (!title) return;
+      this.tasks.push({
+        id: 'task-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+        title,
+        notes: String(data.get('notes') || '').trim(),
+        completed: false,
+        dueDate: String(data.get('dueDate') || '') || null,
+        createdAt: new Date().toISOString(),
+      });
+      overlay.remove();
+      this.renderTasks();
+      this.saveState();
+      WidgetSDK.notify('Added task: ' + title);
+    });
+    document.body.appendChild(overlay);
+    overlay.querySelector('input[name="title"]')?.focus();
   }
 
   toggleTask(id) {
     const task = this.tasks.find(t => t.id === id);
-    if (task) {
-      task.completed = !task.completed;
-      this.renderTasks();
-      this.saveState();
+    if (!task) return;
+    task.completed = !task.completed;
+    this.renderTasks();
+    this.saveState();
+  }
+
+  async loadGoogleToken() {
+    if (this.googleTokenLoaded) return;
+    this.googleTokenLoaded = true;
+    try {
+      const stored = await this.invoke('vault:get', 'google-calendar-token');
+      if (typeof stored === 'string' && stored && !stored.startsWith('mock-')) this.googleToken = stored;
+    } catch (_) {}
+  }
+
+  async writeGoogleToken(token) {
+    this.googleToken = token || null;
+    this.googleTokenLoaded = true;
+    try {
+      if (token) await this.invoke('vault:set', 'google-calendar-token', token);
+      else await this.invoke('vault:delete', 'google-calendar-token');
+    } catch (_) {
+      try { localStorage.setItem('google_calendar_token', token || ''); } catch (_) {}
     }
   }
 
-  showDayEvents(date) {
-    const dayEvents = this.events.filter(e => e.start.date === date || e.start.dateTime?.startsWith(date));
-    if (dayEvents.length === 0) {
-      WidgetSDK.notify(`No events on ${date}`);
-      return;
+  async googleJson(path) {
+    const url = 'https://www.googleapis.com/calendar/v3' + path;
+    const result = await this.remoteFetch(url, { headers: { Authorization: 'Bearer ' + this.googleToken, Accept: 'application/json' } });
+    try { return JSON.parse(result.text); } catch (_) { throw new Error('Google Calendar returned invalid JSON'); }
+  }
+
+  async syncAll(options = {}) {
+    if (this.syncing) return;
+    this.syncing = true;
+    this.syncError = null;
+    this.updateSyncStatus();
+    try {
+      await this.loadGoogleToken();
+      if (this.googleToken) await this.syncGoogle();
+      if (this.icsFeeds.length) await this.syncIcsFeeds();
+      this.lastSyncAt = new Date().toISOString();
+      this.syncedRange = this.computeSyncedRange();
+      this.syncError = null;
+      this.syncing = false;
+      this.renderAllViews();
+      this.saveState();
+      if (!options.silent) WidgetSDK.notify('Calendars synced');
+    } catch (error) {
+      this.syncing = false;
+      let message = error && error.message ? error.message : String(error);
+      if (error && (error.status === 401 || error.status === 403)) {
+        message = 'Google rejected the access token (expired or missing calendar scope). Update it in Settings.';
+      }
+      this.syncError = message;
+      this.updateSyncStatus();
+      if (!options.silent) WidgetSDK.notify('Sync failed: ' + this.syncError);
     }
-    
-    let msg = dayEvents.map(e => {
-      const time = e.start.dateTime ? new Date(e.start.dateTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'All day';
-      return `${time} - ${e.summary}`;
-    }).join('\n');
-    
-    alert(`Events on ${date}:\n${msg}`);
+  }
+
+  computeSyncedRange() {
+    const year = this.currentDate.getFullYear();
+    const month = this.currentDate.getMonth();
+    return {
+      min: new Date(year, month - 1, 1).getTime(),
+      max: new Date(year, month + 2, 0).getTime(),
+    };
+  }
+
+  async syncGoogle() {
+    const calendarList = [];
+    let pageToken = '';
+    let calendarPages = 0;
+    do {
+      const suffix = pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '';
+      const page = await this.googleJson('/users/me/calendarList?maxResults=250' + suffix);
+      for (const item of page.items || []) {
+        calendarList.push({
+          id: item.id,
+          summary: item.summaryOverride || item.summary || item.id,
+          backgroundColor: item.backgroundColor || '#3b82f6',
+          accessRole: item.accessRole || 'reader',
+          primary: !!item.primary,
+          source: 'google',
+          selected: true,
+        });
+      }
+      pageToken = page.nextPageToken || '';
+      calendarPages += 1;
+    } while (pageToken && calendarPages < 8);
+
+    if (!calendarList.some(c => c.id === 'local')) {
+      calendarList.push({ ...LOCAL_CALENDAR });
+    }
+    // Keep ICS calendars and local events.
+    const icsCalendars = this.calendars.filter(c => c.source === 'ics');
+    this.calendars = calendarList.concat(icsCalendars);
+    if (!this.calendars.some(c => c.id === 'local')) this.calendars.push({ ...LOCAL_CALENDAR });
+
+    const viewStart = new Date(this.currentDate.getFullYear(), this.currentDate.getMonth() - 1, 1);
+    const viewEnd = new Date(this.currentDate.getFullYear(), this.currentDate.getMonth() + 2, 0, 23, 59, 59);
+    const timeMin = viewStart.toISOString();
+    const timeMax = viewEnd.toISOString();
+    const googleEvents = [];
+
+    for (const calendar of calendarList.filter(c => c.source === 'google').slice(0, 20)) {
+      let eventPageToken = '';
+      let eventPages = 0;
+      do {
+        const suffix = eventPageToken ? '&pageToken=' + encodeURIComponent(eventPageToken) : '';
+        const page = await this.googleJson(`/calendars/${encodeURIComponent(calendar.id)}/events?singleEvents=true&orderBy=startTime&maxResults=250&timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}${suffix}`);
+        for (const item of page.items || []) {
+          if (item.status === 'cancelled' || !item.start) continue;
+          googleEvents.push({
+            id: 'g-' + calendar.id + '-' + (item.id || Math.random().toString(36).slice(2)),
+            summary: item.summary || '(No title)',
+            description: item.description || '',
+            location: item.location || '',
+            start: item.start,
+            end: item.end,
+            calendarId: calendar.id,
+            source: 'google',
+            htmlLink: item.htmlLink || '',
+          });
+        }
+        eventPageToken = page.nextPageToken || '';
+        eventPages += 1;
+      } while (eventPageToken && eventPages < 12);
+    }
+
+    this.events = this.events.filter(e => e.source !== 'google').concat(googleEvents);
+  }
+
+  async syncIcsFeeds() {
+    const icsCalendars = [];
+    for (const feed of this.icsFeeds) {
+      const url = String(feed.url || '').trim();
+      if (!url) continue;
+      try {
+        const result = await this.remoteFetch(url);
+        const text = result.text || '';
+        if (!/BEGIN:VCALENDAR/i.test(text)) throw new Error('URL did not return an iCalendar feed');
+        const calendarId = 'ics-' + this.hashString(url);
+        const summary = this.icsCalendarName(text) || feed.name || new URL(url).hostname;
+        const color = this.icsColor(url);
+        icsCalendars.push({ id: calendarId, summary, backgroundColor: color, accessRole: 'reader', source: 'ics', url, selected: true });
+        const parsed = this.parseIcs(text, calendarId);
+        this.events = this.events.filter(e => e.calendarId !== calendarId).concat(parsed);
+        feed.lastSync = new Date().toISOString();
+        feed.error = null;
+      } catch (error) {
+        feed.error = error && error.message ? error.message : String(error);
+        const calendarId = 'ics-' + this.hashString(url);
+        if (!this.calendars.some(c => c.id === calendarId)) {
+          icsCalendars.push({ id: calendarId, summary: feed.name || new URL(url).hostname, backgroundColor: this.icsColor(url), accessRole: 'reader', source: 'ics', url, selected: true });
+        }
+      }
+    }
+    const icsIds = new Set(this.icsFeeds.map(f => 'ics-' + this.hashString(String(f.url || '').trim())));
+    this.calendars = this.calendars.filter(c => c.source !== 'ics' ? !c.id.startsWith('ics-') : icsIds.has(c.id));
+    for (const cal of icsCalendars) {
+      const existing = this.calendars.find(c => c.id === cal.id);
+      if (existing) Object.assign(existing, cal);
+      else this.calendars.push(cal);
+    }
+    // Drop events for removed feeds.
+    this.events = this.events.filter(e => !String(e.calendarId).startsWith('ics-') || icsIds.has(e.calendarId));
+  }
+
+  hashString(value) {
+    let hash = 2166136261;
+    for (let i = 0; i < value.length; i++) {
+      hash ^= value.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return (hash >>> 0).toString(36);
+  }
+
+  icsColor(url) {
+    const palette = ['#3b82f6', '#10b981', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4', '#ef4444'];
+    let sum = 0;
+    for (let i = 0; i < url.length; i++) sum += url.charCodeAt(i);
+    return palette[sum % palette.length];
+  }
+
+  icsCalendarName(text) {
+    const unfolded = text.replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '');
+    const match = unfolded.match(/X-WR-CALNAME:(.+)/i);
+    return match ? match[1].trim() : '';
+  }
+
+  parseIcs(text, calendarId) {
+    const unfolded = String(text || '').replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '').replace(/\r/g, '');
+    const blocks = unfolded.match(/BEGIN:VEVENT[\s\S]*?END:VEVENT/g) || [];
+    const rangeStart = new Date(this.currentDate.getFullYear(), this.currentDate.getMonth() - 1, 1);
+    const rangeEnd = new Date(this.currentDate.getFullYear(), this.currentDate.getMonth() + 3, 0, 23, 59, 59);
+    const result = [];
+    for (const block of blocks.slice(0, 500)) {
+      const props = {};
+      for (const line of block.split('\n')) {
+        const idx = line.indexOf(':');
+        if (idx === -1) continue;
+        const rawKey = line.slice(0, idx);
+        const value = line.slice(idx + 1).replace(/\\n/gi, '\n').replace(/\\,/g, ',').replace(/\\;/g, ';').trim();
+        const semi = rawKey.indexOf(';');
+        const key = (semi === -1 ? rawKey : rawKey.slice(0, semi)).toUpperCase();
+        const params = semi === -1 ? '' : rawKey.slice(semi + 1);
+        if (!props[key]) props[key] = [];
+        props[key].push({ value, params: params.toUpperCase(), raw: line });
+      }
+      const first = (key) => props[key]?.[0]?.value || '';
+      const summary = first('SUMMARY') || '(No title)';
+      const uid = first('UID') || ('ics-' + Math.random().toString(36).slice(2));
+      const dtstart = props['DTSTART']?.[0];
+      if (!dtstart) continue;
+      const start = this.parseIcsDate(dtstart.value);
+      if (!start) continue;
+      const allDay = /^\d{8}$/.test(dtstart.value);
+      const dtend = props['DTEND']?.[0];
+      let end = dtend ? this.parseIcsDate(dtend.value) : null;
+      if (!end) {
+        const duration = first('DURATION');
+        if (duration) end = new Date(start.getTime() + this.parseIsoDuration(duration));
+        else end = new Date(start.getTime() + (allDay ? DAY_MS : 60 * 60 * 1000));
+      }
+      const description = first('DESCRIPTION');
+      const location = first('LOCATION');
+      const rule = first('RRULE');
+      const occurrences = rule ? this.expandRecurrence(start, end, allDay, rule, rangeStart, rangeEnd) : [start];
+      for (const occurrence of occurrences) {
+        if (occurrence < rangeStart || occurrence > rangeEnd) continue;
+        const durationMs = Math.max(end.getTime() - start.getTime(), allDay ? DAY_MS : 60 * 1000);
+        const eventEnd = new Date(occurrence.getTime() + durationMs);
+        const id = 'ics-' + this.hashString(calendarId + '|' + uid + '|' + occurrence.toISOString());
+        if (allDay) {
+          result.push({ id, summary, description, location, start: { date: this.dateKey(occurrence) }, end: { date: this.dateKey(eventEnd) }, calendarId, source: 'ics' });
+        } else {
+          result.push({ id, summary, description, location, start: { dateTime: occurrence.toISOString() }, end: { dateTime: eventEnd.toISOString() }, calendarId, source: 'ics' });
+        }
+      }
+    }
+    return result;
+  }
+
+  parseIcsDate(value) {
+    const raw = String(value || '').trim();
+    let m = raw.match(/^(\d{4})(\d{2})(\d{2})$/);
+    if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    m = raw.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z)?$/);
+    if (!m) return null;
+    if (m[7]) return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6] || 0)));
+    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6] || 0));
+  }
+
+  parseIsoDuration(value) {
+    const m = String(value || '').match(/^P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/i);
+    if (!m) return 60 * 60 * 1000;
+    const weeks = Number(m[1] || 0), days = Number(m[2] || 0), hours = Number(m[3] || 0), minutes = Number(m[4] || 0), seconds = Number(m[5] || 0);
+    return (((weeks * 7 + days) * 24 + hours) * 60 + minutes) * 60 * 1000 + seconds * 1000;
+  }
+
+  expandRecurrence(start, end, allDay, rule, rangeStart, rangeEnd) {
+    const parts = {};
+    for (const bit of String(rule).split(';')) {
+      const [k, v] = bit.split('=');
+      if (k && v) parts[k.toUpperCase()] = v.toUpperCase();
+    }
+    const freq = parts.FREQ;
+    if (!freq) return [start];
+    const interval = Math.max(1, Number(parts.INTERVAL || 1));
+    const count = parts.COUNT ? Number(parts.COUNT) : Infinity;
+    let until = parts.UNTIL ? this.parseIcsDate(parts.UNTIL) : null;
+    if (until && /^\d{8}$/.test(parts.UNTIL)) until = new Date(until.getTime() + DAY_MS - 1);
+    const byday = parts.BYDAY ? parts.BYDAY.replace(/[^A-Z,]/g, '').split(',').map(d => d.slice(-2)) : [];
+    const weekdayNames = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+    const occurrences = [];
+    let guard = 0;
+    const maxOccurrences = 3000;
+    const push = (date) => {
+      if (until && date > until) return false;
+      if (date > rangeEnd && date >= start) return false;
+      occurrences.push(new Date(date.getTime()));
+      return occurrences.length < maxOccurrences && occurrences.length < count;
+    };
+    if (freq === 'WEEKLY' && byday.length) {
+      const weekStart = this.startOfWeek(start);
+      const cursor = new Date(start);
+      const seen = new Set();
+      while (guard++ < 5000 && cursor <= rangeEnd) {
+        const weekDiff = Math.floor((this.startOfWeek(cursor).getTime() - weekStart.getTime()) / (7 * DAY_MS));
+        if (weekDiff % interval === 0 && byday.includes(weekdayNames[cursor.getDay()])) {
+          const key = cursor.toDateString();
+          if (!seen.has(key)) {
+            seen.add(key);
+            if (!push(new Date(cursor))) break;
+          }
+        }
+        cursor.setDate(cursor.getDate() + 1);
+      }
+      return occurrences;
+    }
+    const cursor = new Date(start);
+    while (guard++ < 5000 && cursor <= rangeEnd) {
+      if (until && cursor > until) break;
+      if (!push(new Date(cursor))) break;
+      if (freq === 'DAILY') cursor.setDate(cursor.getDate() + interval);
+      else if (freq === 'WEEKLY') cursor.setDate(cursor.getDate() + interval * 7);
+      else if (freq === 'MONTHLY') cursor.setMonth(cursor.getMonth() + interval);
+      else if (freq === 'YEARLY') cursor.setFullYear(cursor.getFullYear() + interval);
+      else break;
+    }
+    return occurrences;
   }
 
   showSettings() {
-    WidgetSDK.notify('Settings panel coming soon');
+    const existing = document.getElementById('akra-settings-dialog');
+    if (existing) existing.remove();
+    const overlay = document.createElement('div');
+    overlay.className = 'overlay';
+    overlay.id = 'akra-settings-dialog';
+    const feeds = this.icsFeeds.length ? this.icsFeeds.map((f, idx) => `<div class="feed-row">
+      <span class="feed-url" title="${this.escapeHtml(f.url)}">${this.escapeHtml(f.name || f.url)}${f.error ? ' · ' + this.escapeHtml(f.error) : ''}</span>
+      <button class="btn" data-refresh-feed="${idx}" style="padding:3px 7px;font-size:10px;">Refresh</button>
+      <button class="btn danger" data-remove-feed="${idx}" style="padding:3px 7px;font-size:10px;">Remove</button>
+    </div>`).join('') : '<div class="empty-inline">No ICS subscriptions yet.</div>';
+
+    overlay.innerHTML = `<div class="modal wide">
+      <div class="modal-header"><h4>Calendar Settings</h4><button class="modal-close" data-close>✕</button></div>
+
+      <div class="modal-section">
+        <h5>Google Calendar</h5>
+        <div class="modal-note">
+          Connect with a Google OAuth access token that has the <code>https://www.googleapis.com/auth/calendar.readonly</code> scope
+          (for example from the Google OAuth 2.0 Playground). The token is stored in the encrypted AKRA vault and used only to read your calendars.
+        </div>
+        <div class="field"><label>Access token</label><input type="password" id="googleTokenInput" placeholder="ya29…" value="${this.escapeHtml(this.googleToken || '')}" autocomplete="off"></div>
+        <div class="btn-row" style="justify-content:flex-start;">
+          <button class="btn primary" id="saveGoogleTokenBtn">Save & Sync</button>
+          ${this.googleToken ? '<button class="btn danger" id="disconnectGoogleBtn">Disconnect</button>' : ''}
+        </div>
+      </div>
+
+      <div class="modal-section">
+        <h5>ICS / iCalendar subscriptions</h5>
+        <div class="modal-note">Subscribe to any public or private .ics URL (Google Calendar secret address, Apple Calendar published link, Outlook, etc.). Recurring events are expanded around the visible months.</div>
+        <div class="field-row">
+          <div class="field"><label>Feed name (optional)</label><input type="text" id="icsNameInput" placeholder="Team calendar"></div>
+          <div class="field" style="flex:2;"><label>ICS URL</label><input type="url" id="icsUrlInput" placeholder="https://…/calendar.ics"></div>
+        </div>
+        <div class="btn-row" style="justify-content:flex-start;"><button class="btn primary" id="addIcsBtn">Add & Import</button></div>
+        <div style="margin-top:10px;">${feeds}</div>
+      </div>
+
+      <div class="modal-section">
+        <h5>Local calendar data</h5>
+        <div class="modal-note">${this.events.length} event${this.events.length === 1 ? '' : 's'} and ${this.tasks.length} task${this.tasks.length === 1 ? '' : 's'} stored on this device.</div>
+        <div class="btn-row" style="justify-content:flex-start;">
+          <button class="btn" id="exportIcsBtn">Export .ics</button>
+          <button class="btn danger" id="clearEventsBtn">Clear all events</button>
+        </div>
+      </div>
+
+      <div class="btn-row"><button class="btn" data-close>Done</button></div>
+    </div>`;
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay || e.target.closest('[data-close]')) { overlay.remove(); return; }
+      const removeBtn = e.target.closest('[data-remove-feed]');
+      if (removeBtn) {
+        const idx = Number(removeBtn.dataset.removeFeed);
+        const feed = this.icsFeeds[idx];
+        if (feed) {
+          this.icsFeeds.splice(idx, 1);
+          const calId = 'ics-' + this.hashString(String(feed.url || '').trim());
+          this.events = this.events.filter(ev => ev.calendarId !== calId);
+          this.calendars = this.calendars.filter(c => c.id !== calId);
+          this.saveState();
+          this.renderAllViews();
+          overlay.remove();
+          this.showSettings();
+        }
+        return;
+      }
+      const refreshBtn = e.target.closest('[data-refresh-feed]');
+      if (refreshBtn) {
+        const idx = Number(refreshBtn.dataset.refreshFeed);
+        const feed = this.icsFeeds[idx];
+        if (!feed) return;
+        overlay.remove();
+        this.syncAll();
+      }
+    });
+    overlay.querySelector('#saveGoogleTokenBtn')?.addEventListener('click', async () => {
+      const token = overlay.querySelector('#googleTokenInput')?.value.trim();
+      if (!token) { WidgetSDK.notify('Enter a Google access token'); return; }
+      await this.writeGoogleToken(token);
+      overlay.remove();
+      this.syncAll();
+    });
+    overlay.querySelector('#disconnectGoogleBtn')?.addEventListener('click', async () => {
+      await this.writeGoogleToken(null);
+      this.events = this.events.filter(e => e.source !== 'google');
+      this.calendars = this.calendars.filter(c => c.source !== 'google');
+      this.lastSyncAt = null;
+      this.syncError = null;
+      this.syncedRange = null;
+      overlay.remove();
+      this.renderAllViews();
+      this.saveState();
+    });
+    overlay.querySelector('#addIcsBtn')?.addEventListener('click', () => {
+      const url = overlay.querySelector('#icsUrlInput')?.value.trim();
+      const name = overlay.querySelector('#icsNameInput')?.value.trim();
+      if (!url) { WidgetSDK.notify('Enter an ICS URL'); return; }
+      if (!/^https?:\/\//i.test(url)) { WidgetSDK.notify('ICS URL must start with http:// or https://'); return; }
+      if (this.icsFeeds.some(f => f.url === url)) { WidgetSDK.notify('That feed is already subscribed'); return; }
+      this.icsFeeds.push({ url, name: name || '' });
+      this.saveState();
+      overlay.remove();
+      this.syncAll();
+    });
+    overlay.querySelector('#exportIcsBtn')?.addEventListener('click', () => this.exportIcs());
+    overlay.querySelector('#clearEventsBtn')?.addEventListener('click', () => {
+      if (!confirm('Clear all events from this device? ICS subscriptions and Google sync will be removed too.')) return;
+      this.events = [];
+      this.icsFeeds = [];
+      this.googleToken = null;
+      this.writeGoogleToken(null);
+      this.calendars = [{ ...LOCAL_CALENDAR }];
+      this.lastSyncAt = null;
+      this.syncError = null;
+      this.syncedRange = null;
+      overlay.remove();
+      this.renderAllViews();
+      this.saveState();
+    });
+    document.body.appendChild(overlay);
+  }
+
+  exportIcs() {
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//AKRA//Calendar Tasks//EN', 'CALSCALE:GREGORIAN'];
+    const esc = (value) => String(value || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+    for (const event of this.events) {
+      lines.push('BEGIN:VEVENT');
+      lines.push('UID:' + esc(event.id) + '@akra');
+      lines.push('DTSTAMP:' + stamp);
+      lines.push('SUMMARY:' + esc(event.summary));
+      if (event.description) lines.push('DESCRIPTION:' + esc(event.description));
+      if (event.location) lines.push('LOCATION:' + esc(event.location));
+      if (event.start?.date) {
+        lines.push('DTSTART;VALUE=DATE:' + event.start.date.replace(/-/g, ''));
+        lines.push('DTEND;VALUE=DATE:' + String(event.end?.date || event.start.date).replace(/-/g, ''));
+      } else if (event.start?.dateTime) {
+        lines.push('DTSTART:' + new Date(event.start.dateTime).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z'));
+        const end = event.end?.dateTime ? new Date(event.end.dateTime) : new Date(new Date(event.start.dateTime).getTime() + 3600000);
+        lines.push('DTEND:' + end.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z'));
+      }
+      lines.push('END:VEVENT');
+    }
+    for (const task of this.tasks) {
+      lines.push('BEGIN:VTODO');
+      lines.push('UID:' + esc(task.id) + '@akra');
+      lines.push('SUMMARY:' + esc(task.title));
+      if (task.notes) lines.push('DESCRIPTION:' + esc(task.notes));
+      if (task.dueDate) lines.push('DUE;VALUE=DATE:' + String(task.dueDate).replace(/-/g, '').slice(0, 8));
+      if (task.completed) lines.push('STATUS:COMPLETED');
+      lines.push('END:VTODO');
+    }
+    lines.push('END:VCALENDAR');
+    const blob = new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/calendar' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'akra-calendar.ics';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    WidgetSDK.notify('Exported akra-calendar.ics');
   }
 
   saveState() {
@@ -495,7 +1306,8 @@ class CalendarTasksWidget extends BaseWidget {
       calendars: this.calendars,
       events: this.events,
       tasks: this.tasks,
-      syncToken: this.syncToken,
+      icsFeeds: this.icsFeeds,
+      lastSyncAt: this.lastSyncAt,
     });
   }
 
@@ -505,17 +1317,16 @@ class CalendarTasksWidget extends BaseWidget {
     if (state.calendars) this.calendars = state.calendars;
     if (state.events) this.events = state.events;
     if (state.tasks) this.tasks = state.tasks;
-    if (state.syncToken) this.syncToken = state.syncToken;
+    if (state.icsFeeds) this.icsFeeds = state.icsFeeds;
+    if (state.lastSyncAt !== undefined) this.lastSyncAt = state.lastSyncAt;
+    this.ensureLocalCalendar();
     this.render();
   }
 
   getLODData() {
     const upcomingTasks = this.tasks.filter(t => !t.completed && t.dueDate).slice(0, 3);
-    const todayEvents = this.events.filter(e => {
-      const today = new Date().toISOString().split('T')[0];
-      return e.start.date === today || e.start.dateTime?.startsWith(today);
-    }).slice(0, 3);
-    
+    const todayKey = this.dateKey(new Date());
+    const todayEvents = this.eventsOnDate(todayKey);
     return {
       tasksCount: this.tasks.filter(t => !t.completed).length,
       eventsToday: todayEvents.length,
@@ -524,23 +1335,15 @@ class CalendarTasksWidget extends BaseWidget {
   }
 
   escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+    return String(text == null ? '' : text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
   onLODChange(lod) {
     this.lod = lod;
-    if (lod) {
-      // Reduce rendering complexity
-      document.body.classList.add('lod-mode');
-    } else {
-      document.body.classList.remove('lod-mode');
-    }
+    document.body.classList.toggle('lod-mode', !!lod);
   }
 }
 
-// Initialize widget
 document.addEventListener('DOMContentLoaded', () => {
   const widget = new CalendarTasksWidget();
   widget.mount(document.body);

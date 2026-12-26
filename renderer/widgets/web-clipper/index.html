@@ -46,6 +46,14 @@
   .reader-body code { background: #f5f5f5; padding: 2px 6px; border-radius: 4px; font-family: ui-monospace, monospace; font-size: 0.9em; }
   .reader-body pre { background: #1e1e1e; color: #d4d4d4; padding: 16px; border-radius: 8px; overflow-x: auto; margin: 16px 0; }
   .reader-body pre code { background: none; padding: 0; color: inherit; }
+  .original-page { font-size: 15px; line-height: 1.7; color: inherit; }
+  .original-page img, .original-page video { max-width: 100%; height: auto; border-radius: 6px; }
+  .original-page pre { overflow-x: auto; background: #f5f5f5; padding: 12px; border-radius: 6px; }
+  .original-page table { border-collapse: collapse; width: 100%; }
+  .original-page td, .original-page th { border: 1px solid #ddd; padding: 6px 8px; }
+  .original-page .original-banner { display: flex; align-items: center; gap: 10px; padding: 10px 14px; margin-bottom: 16px; border-radius: 8px; background: #eff6ff; color: #1e3a8a; font-size: 12px; }
+  .dark .original-page pre { background: #18181b; }
+  .dark .original-page .original-banner { background: #1e3a5f; color: #dbeafe; }
   .reader-controls { display: flex; align-items: center; gap: 12px; padding: 12px; border-top: 1px solid #e5e5e5; background: white; border-radius: 0 0 8px 8px; }
   .control-group { display: flex; align-items: center; gap: 8px; }
   .control-group label { font-size: 12px; color: #666; }
@@ -238,97 +246,172 @@ class WebClipperWidget extends BaseWidget {
     }
   }
 
+  invoke(channel, ...args) {
+    const api = window.electronAPI;
+    if (!api || typeof api.invoke !== 'function') {
+      return Promise.reject(new Error('The AKRA bridge is not available'));
+    }
+    return api.invoke(channel, ...args);
+  }
+
+  async fetchPage(url) {
+    let target = String(url || '').trim();
+    if (!/^https?:\/\//i.test(target)) target = 'https://' + target;
+    const result = await this.invoke('remote:fetch', { url: target });
+    if (!result || result.ok === false) throw new Error((result && result.error) || 'Could not fetch the page');
+    if (result.status < 200 || result.status >= 300) throw new Error('The page answered HTTP ' + result.status);
+    if (!/html|xml|text/i.test(result.contentType || '') && !/<html|<body|<article/i.test(result.text || '')) {
+      throw new Error('The URL did not return an HTML page');
+    }
+    return { html: result.text || '', url: result.url || target };
+  }
+
   async extractArticle(url) {
-    // Use Readability-like extraction
-    // In real implementation, this would fetch and parse
-    // For now, simulate with a mock response
-    const response = await fetch(url);
-    const html = await response.text();
-    
-    // Simple extraction (in production, use Mozilla Readability)
-    const title = this.extractTitle(html) || 'Untitled';
-    const content = this.extractContent(html) || '<p>Content could not be extracted.</p>';
-    const excerpt = this.extractExcerpt(html) || '';
-    const image = this.extractImage(html);
-    
+    let target = String(url || '').trim();
+    if (!/^https?:\/\//i.test(target)) target = 'https://' + target;
+    const page = await this.fetchPage(target);
+    const html = page.html;
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    doc.querySelectorAll('script, style, noscript, template, iframe, object, embed, link, meta[http-equiv]').forEach(el => el.remove());
+
+    const title = this.pickMeta(doc, 'og:title') || doc.querySelector('title')?.textContent?.trim() ||
+      doc.querySelector('h1')?.textContent?.trim() || new URL(page.url).hostname;
+    const excerpt = this.pickMeta(doc, 'og:description') ||
+      this.pickMetaNamed(doc, 'description') ||
+      doc.querySelector('p')?.textContent?.trim()?.slice(0, 220) || '';
+    const image = this.absolutize(this.pickMeta(doc, 'og:image') || doc.querySelector('img[src]')?.getAttribute('src') || '', page.url);
+
+    const root = doc.querySelector('article') || doc.querySelector('main') || doc.querySelector('[role="main"]') || doc.body;
+    const contentDoc = document.implementation.createHTMLDocument('clip');
+    const container = contentDoc.createElement('div');
+    container.innerHTML = root ? root.innerHTML : '';
+    const cleaned = this.sanitizeContent(container.innerHTML, page.url);
+    const hasText = cleaned.replace(/<[^>]+>/g, '').trim().length > 0;
+
     return {
       id: 'clip-' + Date.now(),
-      url,
-      title,
-      excerpt,
-      content,
+      url: page.url,
+      title: title.trim().slice(0, 200),
+      excerpt: excerpt.trim().slice(0, 300),
+      content: hasText ? cleaned : '<p>The page did not contain readable article text.</p>',
       image,
       timestamp: new Date().toISOString(),
-      domain: new URL(url).hostname,
+      domain: new URL(page.url).hostname,
     };
   }
 
-  extractTitle(html) {
-    const match = html.match(/<title[^>]*>([^<]+)<\/title>/i);
-    if (match) return match[1].trim();
-    
-    const h1 = html.match(/<h1[^>]*>([^<]+)<\/h1>/i);
-    if (h1) return h1[1].trim();
-    
-    const ogTitle = html.match(/property="og:title"[^>]*content="([^"]+)"/i);
-    if (ogTitle) return ogTitle[1].trim();
-    
-    return null;
+  pickMeta(doc, property) {
+    const el = doc.querySelector(`meta[property="${property}"], meta[name="${property}"]`);
+    return el ? (el.getAttribute('content') || '').trim() : '';
   }
 
-  extractContent(html) {
-    // Very basic extraction - in production use Readability
-    const articleMatch = html.match(/<article[^>]*>([\s\S]*?)<\/article>/i);
-    if (articleMatch) return articleMatch[1];
-    
-    const mainMatch = html.match(/<main[^>]*>([\s\S]*?)<\/main>/i);
-    if (mainMatch) return mainMatch[1];
-    
-    // Fallback: get largest text block
-    const paragraphs = html.match(/<p[^>]*>([\s\S]*?)<\/p>/gi);
-    if (paragraphs && paragraphs.length > 3) {
-      return paragraphs.slice(0, 10).join('');
-    }
-    
-    return null;
+  pickMetaNamed(doc, name) {
+    const el = doc.querySelector(`meta[name="${name}"]`);
+    return el ? (el.getAttribute('content') || '').trim() : '';
   }
 
-  extractExcerpt(html) {
-    const meta = html.match(/name="description"[^>]*content="([^"]+)"/i);
-    if (meta) return meta[1].trim();
-    
-    const ogDesc = html.match(/property="og:description"[^>]*content="([^"]+)"/i);
-    if (ogDesc) return ogDesc[1].trim();
-    
-    return '';
+  absolutize(url, base) {
+    if (!url) return '';
+    try { return new URL(url, base).href; } catch (_) { return ''; }
   }
 
-  extractImage(html) {
-    const ogImage = html.match(/property="og:image"[^>]*content="([^"]+)"/i);
-    if (ogImage) return ogImage[1].trim();
-    
-    const img = html.match(/<img[^>]*src="([^"]+)"[^>]*>/i);
-    if (img) return img[1].trim();
-    
-    return null;
+  sanitizeContent(html, baseUrl) {
+    const doc = new DOMParser().parseFromString('<div id="sanitize-root">' + String(html || '') + '</div>', 'text/html');
+    const root = doc.getElementById('sanitize-root');
+    if (!root) return '';
+    root.querySelectorAll('script, style, iframe, frame, frameset, object, embed, applet, link, meta, base, form, input, button, textarea, select, option, svg, math, template, noscript').forEach(el => el.remove());
+    const allowed = new Set(['P','BR','HR','H1','H2','H3','H4','H5','H6','UL','OL','LI','BLOCKQUOTE','PRE','CODE','STRONG','EM','B','I','U','S','A','IMG','FIGURE','FIGCAPTION','TABLE','THEAD','TBODY','TFOOT','TR','TH','TD','CAPTION','DIV','SPAN','SECTION','ARTICLE','HEADER','FOOTER','MAIN','ASIDE','DL','DT','DD','VIDEO','AUDIO','SOURCE']);
+    const walk = (node) => {
+      for (const child of Array.from(node.children)) {
+        if (!allowed.has(child.tagName)) {
+          const text = doc.createTextNode(child.textContent || '');
+          child.replaceWith(text);
+          continue;
+        }
+        for (const attr of Array.from(child.attributes)) {
+          const name = attr.name.toLowerCase();
+          const value = (attr.value || '').trim();
+          if (name.startsWith('on') || name === 'style' || name === 'srcdoc' || name === 'id' || name === 'class') {
+            child.removeAttribute(attr.name);
+            continue;
+          }
+          if (name === 'href' || name === 'src' || name === 'poster' || name === 'srcset') {
+            if (/^\s*(javascript|vbscript|data:text\/html)/i.test(value)) {
+              child.removeAttribute(attr.name);
+              continue;
+            }
+            if (name === 'src' || name === 'poster') {
+              const abs = this.absolutize(value, baseUrl);
+              if (abs) child.setAttribute(attr.name, abs); else child.removeAttribute(attr.name);
+            } else if (name === 'href') {
+              const abs = this.absolutize(value, baseUrl);
+              if (abs) child.setAttribute(attr.name, abs); else child.removeAttribute(attr.name);
+              child.setAttribute('target', '_blank');
+              child.setAttribute('rel', 'noopener noreferrer');
+            }
+          }
+        }
+        walk(child);
+      }
+    };
+    walk(root);
+    return root.innerHTML;
+  }
+
+  sanitizeOriginalPage(html, baseUrl) {
+    const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+    doc.querySelectorAll('script, style, link, meta, base, iframe, frame, frameset, object, embed, applet, template, noscript, svg, canvas').forEach(el => el.remove());
+    doc.querySelectorAll('*').forEach(el => {
+      for (const attr of Array.from(el.attributes)) {
+        const name = attr.name.toLowerCase();
+        const value = (attr.value || '').trim();
+        if (name.startsWith('on') || name === 'style' || name === 'srcdoc' || name === 'id' || name === 'class' || name === 'srcset') {
+          el.removeAttribute(attr.name);
+          continue;
+        }
+        if (name === 'href' || name === 'src' || name === 'poster' || name === 'action') {
+          if (/^\s*(javascript|vbscript|data:text\/html)/i.test(value)) {
+            el.removeAttribute(attr.name);
+            continue;
+          }
+          if (name === 'action') { el.removeAttribute(attr.name); continue; }
+          const abs = this.absolutize(value, baseUrl);
+          if (abs) el.setAttribute(attr.name, abs); else el.removeAttribute(attr.name);
+          if (name === 'href' && el.tagName === 'A') {
+            el.setAttribute('target', '_blank');
+            el.setAttribute('rel', 'noopener noreferrer');
+          }
+        }
+      }
+    });
+    doc.querySelectorAll('form').forEach(form => form.removeAttribute('action'));
+    return doc.body ? doc.body.innerHTML : '';
   }
 
   loadClip(clip) {
     this.currentClip = clip;
-    this.renderReader(clip);
     this.updateActiveClip();
     document.getElementById('readerControls').style.display = 'flex';
     document.getElementById('openOriginalBtn').style.display = 'flex';
+    this.renderCurrentView();
+  }
+
+  renderCurrentView() {
+    const clip = this.currentClip;
+    if (!clip) return;
+    if (this.readerMode) this.renderReader(clip);
+    else this.renderOriginalPage(clip);
   }
 
   renderReader(clip) {
+    this.originalRenderToken = (this.originalRenderToken || 0) + 1;
     const area = document.getElementById('readerArea');
     area.innerHTML = `
       <article class="reader-content">
         <header class="reader-header">
           <h1 class="reader-title">${this.escapeHtml(clip.title)}</h1>
           <div class="reader-meta">
-            <span>${clip.domain}</span>
+            <span>${this.escapeHtml(clip.domain)}</span>
             <span>${new Date(clip.timestamp).toLocaleDateString()}</span>
             ${clip.excerpt ? `<span>${this.escapeHtml(clip.excerpt.slice(0, 100))}...</span>` : ''}
           </div>
@@ -339,12 +422,65 @@ class WebClipperWidget extends BaseWidget {
     this.applyReaderStyles();
   }
 
+  async renderOriginalPage(clip) {
+    const token = (this.originalRenderToken = (this.originalRenderToken || 0) + 1);
+    const area = document.getElementById('readerArea');
+    area.innerHTML = `
+      <article class="reader-content">
+        <header class="reader-header">
+          <h1 class="reader-title">${this.escapeHtml(clip.title)}</h1>
+          <div class="reader-meta"><span>${this.escapeHtml(clip.domain)}</span><span>Loading original page…</span></div>
+        </header>
+        <div class="loading"><div class="spinner"></div><span>Fetching original page…</span></div>
+      </article>
+    `;
+    try {
+      const page = await this.fetchPage(clip.url);
+      if (token !== this.originalRenderToken) return;
+      const clean = this.sanitizeOriginalPage(page.html, page.url);
+      area.innerHTML = `
+        <article class="reader-content">
+          <header class="reader-header">
+            <h1 class="reader-title">${this.escapeHtml(clip.title)}</h1>
+            <div class="reader-meta">
+              <span>${this.escapeHtml(clip.domain)}</span>
+              <span>${new Date(clip.timestamp).toLocaleDateString()}</span>
+            </div>
+          </header>
+          <div class="reader-body original-page">
+            <div class="original-banner">Original page snapshot (scripts, styles and forms removed) · <a href="${this.escapeHtml(page.url)}" target="_blank" rel="noopener noreferrer">Open live page</a></div>
+            ${clean || '<p>The original page had no readable body content.</p>'}
+          </div>
+        </article>
+      `;
+      this.applyReaderStyles();
+    } catch (error) {
+      if (token !== this.originalRenderToken) return;
+      area.innerHTML = `
+        <article class="reader-content">
+          <header class="reader-header">
+            <h1 class="reader-title">${this.escapeHtml(clip.title)}</h1>
+            <div class="reader-meta"><span>${this.escapeHtml(clip.domain)}</span></div>
+          </header>
+          <div class="reader-body">
+            <div class="original-banner" style="background:#fef2f2;color:#991b1b;flex-wrap:wrap;">
+              Could not load the original page: ${this.escapeHtml(error && error.message ? error.message : String(error))}
+              <button class="clip-action-btn" id="retryOriginalBtn" style="margin-left:auto;">Retry</button>
+            </div>
+          </div>
+        </article>
+      `;
+      const retry = document.getElementById('retryOriginalBtn');
+      if (retry) retry.addEventListener('click', () => this.renderOriginalPage(clip));
+    }
+  }
+
   applyReaderStyles() {
-    const body = document.querySelector('.reader-body');
-    if (!body) return;
-    
-    body.style.fontSize = this.fontSize + 'px';
-    body.style.fontFamily = this.getFontFamily();
+    const bodies = document.querySelectorAll('.reader-body');
+    bodies.forEach((body) => {
+      body.style.fontSize = this.fontSize + 'px';
+      body.style.fontFamily = this.getFontFamily();
+    });
   }
 
   getFontFamily() {
@@ -369,16 +505,10 @@ class WebClipperWidget extends BaseWidget {
     this.readerMode = !this.readerMode;
     const controls = document.getElementById('readerControls');
     const btn = document.getElementById('originalToggle');
-    
-    if (this.readerMode) {
-      controls.style.display = 'flex';
-      btn.querySelector('span').textContent = 'Reader Mode';
-    } else {
-      controls.style.display = 'none';
-      btn.querySelector('span').textContent = 'Original Page';
-      // In real implementation, show iframe of original page
-      WidgetSDK.notify('Original page view - not implemented in demo');
-    }
+    controls.style.display = 'flex';
+    btn.querySelector('span').textContent = this.readerMode ? 'Original Page' : 'Reader Mode';
+    document.getElementById('originalToggle').title = this.readerMode ? 'Switch to original page' : 'Switch to reader mode';
+    if (this.currentClip) this.renderCurrentView();
     this.saveState();
   }
 

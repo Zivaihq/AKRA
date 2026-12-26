@@ -2395,6 +2395,230 @@ ipcMain.handle('ai:configure', safeHandler(async (id, patch) => ({ providers: aw
 ipcMain.handle('ai:chat', safeHandler((request) => aiHub.chat(request)));
 ipcMain.handle('ai:test', safeHandler((id) => aiHub.test(id)));
 
+// ============================================================
+// WIDGET RUNTIME HELPERS
+// remote:fetch lets native widgets read public pages and feeds without
+// browser CORS limits. terminal:* drives a real persistent zsh session for
+// the Terminal + Editor widget. Both are allowlisted in widget-bridge.js.
+// ============================================================
+const REMOTE_FETCH_MAX_BYTES = 5 * 1024 * 1024;
+const REMOTE_FETCH_TIMEOUT_MS = 25000;
+const REMOTE_FETCH_MAX_REDIRECTS = 5;
+
+function isBlockedFetchHost(hostname) {
+  const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host) return true;
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) return true;
+  if (host === '::1' || host === '0:0:0:0:0:0:0:1' || host === '0.0.0.0') return true;
+  const v4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (v4) {
+    const a = Number(v4[1]);
+    const b = Number(v4[2]);
+    if (a === 127 || a === 10 || a === 0) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 169 && b === 254) return true;
+  }
+  return false;
+}
+
+async function remoteFetchText(options = {}) {
+  let current = String(options.url || '').trim();
+  if (!/^https?:\/\//i.test(current)) throw new Error('Only http/https URLs are supported');
+  const method = String(options.method || 'GET').toUpperCase();
+  if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'].includes(method)) throw new Error('Unsupported method');
+  const headers = {};
+  if (options.headers && typeof options.headers === 'object') {
+    for (const [key, value] of Object.entries(options.headers)) {
+      if (!key || /^(host|connection|content-length|transfer-encoding)$/i.test(key)) continue;
+      headers[key] = String(value);
+    }
+  }
+  if (!headers['User-Agent'] && !headers['user-agent']) {
+    headers['User-Agent'] = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) AKRA/1.0 Safari/537.36';
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), Math.min(Number(options.timeoutMs) || REMOTE_FETCH_TIMEOUT_MS, 60000));
+  try {
+    for (let hop = 0; hop <= REMOTE_FETCH_MAX_REDIRECTS; hop += 1) {
+      const parsed = new URL(current);
+      if (!/^https?:$/.test(parsed.protocol)) throw new Error('Only http/https URLs are supported');
+      if (isBlockedFetchHost(parsed.hostname)) throw new Error('Local and private network addresses are not available to widgets');
+      const response = await fetch(parsed.href, {
+        method,
+        headers,
+        body: method === 'GET' || method === 'HEAD' ? undefined : (options.body == null ? undefined : String(options.body)),
+        redirect: 'manual',
+        signal: controller.signal,
+      });
+      if (response.status >= 300 && response.status < 400) {
+        const location = response.headers.get('location');
+        if (!location) throw new Error('Redirect without a location');
+        current = new URL(location, parsed.href).href;
+        continue;
+      }
+      const contentType = response.headers.get('content-type') || '';
+      const chunks = [];
+      let total = 0;
+      if (response.body && method !== 'HEAD') {
+        const reader = response.body.getReader();
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > REMOTE_FETCH_MAX_BYTES) {
+            try { await reader.cancel(); } catch (_) {}
+            throw new Error('Response is larger than 5 MB');
+          }
+          chunks.push(Buffer.from(value));
+        }
+      }
+      return {
+        status: response.status,
+        statusText: response.statusText,
+        url: current,
+        contentType,
+        text: Buffer.concat(chunks).toString('utf8'),
+      };
+    }
+    throw new Error('Too many redirects');
+  } catch (error) {
+    if (error && error.name === 'AbortError') throw new Error('The request timed out');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+ipcMain.handle('remote:fetch', safeHandler((options) => remoteFetchText(options || {})));
+
+const terminalSessions = new Map();
+let terminalCounter = 0;
+
+function spawnTerminalSession(opts = {}) {
+  const os = require('os');
+  const home = os.homedir();
+  let cwd = opts.cwd ? String(opts.cwd) : home;
+  try { if (!fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) cwd = home; } catch (_) { cwd = home; }
+  const shell = fs.existsSync('/bin/zsh') ? '/bin/zsh' : (process.env.SHELL || '/bin/bash');
+  const child = spawn(shell, ['-f'], {
+    cwd,
+    env: { ...process.env, TERM: 'dumb', PS1: '', PROMPT: '' },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  const id = 'term-' + (++terminalCounter) + '-' + Date.now().toString(36);
+  const session = {
+    id, child, cwd, buffer: '', waiters: [], counter: 0, closed: false,
+    consume(data) {
+      this.buffer += data.toString('utf8');
+      this.flush();
+    },
+    flush() {
+      while (this.waiters.length) {
+        const waiter = this.waiters[0];
+        const idx = this.buffer.indexOf(waiter.marker);
+        if (idx === -1) break;
+        const lineEnd = this.buffer.indexOf('\n', idx);
+        if (lineEnd === -1) break;
+        const rawLine = this.buffer.slice(idx, lineEnd).trim();
+        const output = this.buffer.slice(0, idx).replace(/\r/g, '');
+        this.buffer = this.buffer.slice(lineEnd + 1);
+        this.waiters.shift();
+        const match = rawLine.match(/^__AKRA_END_\d+_(\d+)_(.*)__$/);
+        const exitCode = match ? Number(match[1]) : 0;
+        const newCwd = match && match[2] ? match[2] : waiter.cwd;
+        this.cwd = newCwd;
+        clearTimeout(waiter.timer);
+        if (waiter.sessionClosed) waiter.sessionClosed(output);
+        else waiter.resolve({ output, exitCode, cwd: newCwd });
+      }
+    },
+  };
+  child.stdout.on('data', (d) => session.consume(d));
+  child.stderr.on('data', (d) => session.consume(d));
+  child.on('exit', (code) => {
+    session.closed = true;
+    const waiters = session.waiters.splice(0);
+    for (const waiter of waiters) {
+      clearTimeout(waiter.timer);
+      waiter.resolve({ output: session.buffer.replace(/\r/g, ''), exitCode: code == null ? 1 : code, cwd: session.cwd, closed: true });
+    }
+    session.buffer = '';
+  });
+  child.on('error', (error) => {
+    session.closed = true;
+    const waiters = session.waiters.splice(0);
+    for (const waiter of waiters) {
+      clearTimeout(waiter.timer);
+      waiter.reject(error);
+    }
+  });
+  terminalSessions.set(id, session);
+  // Load the user's shell profile once so aliases and PATH behave like a real shell.
+  session.counter += 1;
+  const n = session.counter;
+  const marker = `__AKRA_END_${n}_`;
+  const waiter = {
+    marker, cwd,
+    timer: setTimeout(() => {}, 10),
+    resolve: () => {}, reject: () => {},
+  };
+  clearTimeout(waiter.timer);
+  session.waiters.push(waiter);
+  child.stdin.write(`[ -f ~/.zshrc ] && source ~/.zshrc >/dev/null 2>&1\nprintf '${marker}%s_%s__\\n' "$?" "$PWD"\n`);
+  return { id, cwd: home, shell, home };
+}
+
+ipcMain.handle('terminal:start', safeHandler(async (opts) => spawnTerminalSession(opts || {})));
+
+ipcMain.handle('terminal:write', safeHandler(async (input) => {
+  const session = terminalSessions.get(String(input && input.id || ''));
+  if (!session) throw new Error('Terminal session not found');
+  if (session.closed) throw new Error('Terminal session has ended');
+  const command = String(input && input.command != null ? input.command : '').replace(/\r/g, '').trim();
+  if (!command) return { output: '', exitCode: 0, cwd: session.cwd };
+  if (command === 'exit' || command === 'logout') {
+    try { session.child.stdin.write('exit\n'); } catch (_) {}
+    return { output: '', exitCode: 0, cwd: session.cwd, closed: true };
+  }
+  const n = ++session.counter;
+  const marker = `__AKRA_END_${n}_`;
+  return new Promise((resolve, reject) => {
+    const waiter = {
+      marker,
+      cwd: session.cwd,
+      resolve,
+      reject,
+      timer: setTimeout(() => {
+        const idx = session.waiters.indexOf(waiter);
+        if (idx >= 0) session.waiters.splice(idx, 1);
+        const output = session.buffer.replace(/\r/g, '');
+        session.buffer = '';
+        resolve({ output, exitCode: 124, cwd: session.cwd, timedOut: true });
+      }, 30000),
+    };
+    session.waiters.push(waiter);
+    try {
+      session.child.stdin.write(command + '\n');
+      session.child.stdin.write(`printf '${marker}%s_%s__\\n' "$?" "$PWD"\n`);
+    } catch (error) {
+      const idx = session.waiters.indexOf(waiter);
+      if (idx >= 0) session.waiters.splice(idx, 1);
+      clearTimeout(waiter.timer);
+      reject(error);
+    }
+  });
+}));
+
+ipcMain.handle('terminal:stop', safeHandler(async (input) => {
+  const id = String(input && input.id || '');
+  const session = terminalSessions.get(id);
+  if (!session) return { stopped: true };
+  terminalSessions.delete(id);
+  try { session.child.kill(); } catch (_) {}
+  return { stopped: true };
+}));
+
 ipcMain.handle('feed:list', safeHandler(async () => ({ feeds: await feedStore.listFeeds() })));
 ipcMain.handle('feed:add', safeHandler(async (feed) => ({ feed: await feedStore.addFeed(feed) })));
 ipcMain.handle('feed:remove', safeHandler(async (id) => ({ removed: await feedStore.removeFeed(id) })));

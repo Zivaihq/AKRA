@@ -143,12 +143,29 @@ class LiveDataWidget extends BaseWidget {
   }
 
   async loadApiKeys() {
-    if (window.electronAPI?.invoke) {
-      try {
-        this.apiKeys.finnhub = await window.electronAPI.invoke('vault:get', 'finnhub-api-key');
-        this.apiKeys.coingecko = await window.electronAPI.invoke('vault:get', 'coingecko-api-key');
-      } catch (_) {}
+    try {
+      this.apiKeys.finnhub = await this.invoke('vault:get', 'finnhub-api-key');
+      this.apiKeys.coingecko = await this.invoke('vault:get', 'coingecko-api-key');
+    } catch (_) {}
+  }
+
+  invoke(channel, ...args) {
+    const api = window.electronAPI;
+    if (!api || typeof api.invoke !== 'function') {
+      return Promise.reject(new Error('The AKRA bridge is not available'));
     }
+    return api.invoke(channel, ...args);
+  }
+
+  async request(options) {
+    const result = await this.invoke('remote:fetch', options);
+    if (!result || result.ok === false) {
+      throw new Error((result && result.error) || 'Network request failed');
+    }
+    if (result.status < 200 || result.status >= 300) {
+      throw new Error('HTTP ' + result.status + (result.statusText ? ' ' + result.statusText : ''));
+    }
+    return result.text;
   }
 
   bindEvents() {
@@ -230,7 +247,7 @@ class LiveDataWidget extends BaseWidget {
   }
 
   setWeather(location) {
-    this.weather = { location, temp: null, desc: '', humidity: 0, wind: 0, pressure: 0 };
+    this.weather = { location, temp: null, desc: '', humidity: 0, wind: 0, pressure: 0, error: null };
     this.fetchWeather(location);
   }
 
@@ -269,63 +286,62 @@ class LiveDataWidget extends BaseWidget {
   }
 
   async fetchStock(symbol) {
+    const stock = this.symbols.find(s => s.symbol === symbol);
+    if (!stock) return;
     if (!this.apiKeys.finnhub) {
-      // Mock data for demo
-      const stock = this.symbols.find(s => s.symbol === symbol);
-      if (stock) {
-        stock.price = (Math.random() * 200 + 50).toFixed(2);
-        stock.change = (Math.random() - 0.5) * 10;
-        stock.changePercent = (stock.change / stock.price * 100).toFixed(2);
-        stock.history.push(stock.price);
-        if (stock.history.length > 50) stock.history.shift();
-      }
+      stock.error = 'Add a Finnhub API key in Vault to load live quotes';
       return;
     }
-    
+
     try {
-      const response = await fetch(`https://finnhub.io/api/v1/quote?symbol=${symbol}&token=${this.apiKeys.finnhub}`);
-      const data = await response.json();
-      
-      const stock = this.symbols.find(s => s.symbol === symbol);
-      if (stock) {
-        stock.price = data.c.toFixed(2);
-        stock.change = data.d.toFixed(2);
-        stock.changePercent = data.dp.toFixed(2);
-        stock.history.push(data.c);
-        if (stock.history.length > 50) stock.history.shift();
+      const text = await this.request({
+        url: `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(symbol)}&token=${encodeURIComponent(this.apiKeys.finnhub)}`,
+      });
+      const data = JSON.parse(text);
+      if (!data || typeof data.c !== 'number' || !isFinite(data.c) || data.c === 0) {
+        throw new Error(data && data.error ? data.error : 'No quote returned for ' + symbol);
       }
+      stock.error = null;
+      stock.price = data.c.toFixed(2);
+      stock.change = (data.d || 0).toFixed(2);
+      stock.changePercent = (data.dp || 0).toFixed(2);
+      stock.history.push(data.c);
+      if (stock.history.length > 50) stock.history.shift();
     } catch (e) {
-      console.error('Stock fetch error:', e);
+      stock.error = e.message || 'Stock fetch failed';
     }
   }
 
   async fetchCrypto(id) {
+    const coin = this.crypto.find(c => c.id === id);
+    if (!coin) return;
     try {
-      const url = this.apiKeys.coingecko 
-        ? `https://api.coingecko.com/api/v3/simple/price?ids=${id}&vs_currencies=usd&include_24hr_change=true&x_cg_demo_api_key=${this.apiKeys.coingecko}`
-        : `https://api.coingecko.com/api/v3/simple/price?ids=${id}&vs_currencies=usd&include_24hr_change=true`;
-      
-      const response = await fetch(url);
-      const data = await response.json();
-      
-      const coin = this.crypto.find(c => c.id === id);
-      if (coin && data[id]) {
-        coin.price = data[id].usd.toFixed(2);
-        coin.changePercent = data[id].usd_24h_change?.toFixed(2) || 0;
-        coin.change = (coin.price * coin.changePercent / 100).toFixed(2);
-        coin.history.push(data[id].usd);
-        if (coin.history.length > 50) coin.history.shift();
+      const key = this.apiKeys.coingecko ? `&x_cg_demo_api_key=${encodeURIComponent(this.apiKeys.coingecko)}` : '';
+      const text = await this.request({
+        url: `https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(id)}&vs_currencies=usd&include_24hr_change=true${key}`,
+      });
+      const data = JSON.parse(text);
+      if (!data[id] || typeof data[id].usd !== 'number') {
+        throw new Error(data && data.error ? data.error : 'No price returned for ' + id);
       }
+      coin.error = null;
+      coin.price = data[id].usd.toFixed(2);
+      coin.changePercent = (data[id].usd_24h_change || 0).toFixed(2);
+      coin.change = (Number(coin.price) * Number(coin.changePercent) / 100).toFixed(2);
+      coin.history.push(data[id].usd);
+      if (coin.history.length > 50) coin.history.shift();
     } catch (e) {
-      console.error('Crypto fetch error:', e);
+      coin.error = e.message || 'Crypto fetch failed';
     }
   }
 
   async fetchWeather(location) {
     try {
       // Geocode location
-      const geoResponse = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(location)}&count=1`);
-      const geoData = await geoResponse.json();
+      const geoText = await this.request({
+        url: `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(location)}&count=1`,
+      });
+      const geoData = JSON.parse(geoText);
       
       if (!geoData.results?.length) throw new Error('Location not found');
       
@@ -333,10 +349,13 @@ class LiveDataWidget extends BaseWidget {
       this.weather.location = `${name}, ${country}`;
       
       // Fetch weather
-      const weatherResponse = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current_weather=true&hourly=temperature_2m,relativehumidity_2m,windspeed_10m,surface_pressure`);
-      const weatherData = await weatherResponse.json();
+      const weatherText = await this.request({
+        url: `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current_weather=true&hourly=temperature_2m,relativehumidity_2m,windspeed_10m,surface_pressure`,
+      });
+      const weatherData = JSON.parse(weatherText);
       
       if (weatherData.current_weather) {
+        this.weather.error = null;
         this.weather.temp = weatherData.current_weather.temperature;
         this.weather.wind = weatherData.current_weather.windspeed;
         
@@ -352,9 +371,11 @@ class LiveDataWidget extends BaseWidget {
         
         // Weather code to description
         this.weather.desc = this.weatherCodeToDesc(weatherData.current_weather.weathercode);
+      } else {
+        throw new Error('No current weather returned');
       }
     } catch (e) {
-      console.error('Weather fetch error:', e);
+      if (this.weather) this.weather.error = e.message || 'Weather fetch failed';
     }
   }
 
@@ -370,23 +391,32 @@ class LiveDataWidget extends BaseWidget {
   }
 
   async fetchNewsFeed(url) {
+    const feed = this.newsFeeds.find(f => f.url === url);
+    if (!feed) return;
     try {
-      // Use a CORS proxy for RSS feeds
-      const response = await fetch(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(url)}`);
-      const data = await response.json();
-      
-      const feed = this.newsFeeds.find(f => f.url === url);
-      if (feed) {
-        feed.title = data.feed?.title || url;
-        feed.items = data.items?.slice(0, 10).map(item => ({
-          title: item.title,
-          link: item.link,
-          pubDate: item.pubDate,
-          source: data.feed?.title,
-        })) || [];
-      }
+      const text = await this.request({ url });
+      const doc = new DOMParser().parseFromString(text, 'text/xml');
+      const parseError = doc.querySelector('parsererror');
+      if (parseError) throw new Error('The URL did not return valid RSS or Atom XML');
+      const channelTitle = doc.querySelector('channel > title, feed > title')?.textContent?.trim();
+      const items = Array.from(doc.querySelectorAll('item, entry')).slice(0, 20).map(item => {
+        const linkEl = item.querySelector('link');
+        const link = linkEl?.textContent?.trim() || linkEl?.getAttribute('href') || '';
+        const pub = item.querySelector('pubDate, published, updated')?.textContent?.trim() || '';
+        return {
+          title: item.querySelector('title')?.textContent?.trim() || 'Untitled',
+          link,
+          pubDate: pub ? new Date(pub).toISOString() : new Date().toISOString(),
+          source: channelTitle || url,
+        };
+      });
+      feed.error = null;
+      feed.title = channelTitle || url;
+      feed.items = items;
     } catch (e) {
-      console.error('News fetch error:', e);
+      feed.error = e.message || 'Feed fetch failed';
+      feed.title = feed.title === 'Loading...' ? url : feed.title;
+      feed.items = [];
     }
   }
 
@@ -477,10 +507,12 @@ class LiveDataWidget extends BaseWidget {
     if (!this.weather.temp) {
       panel.innerHTML = `
         <div class="panel-header">
-          <span class="panel-title">Weather: ${this.weather.location}</span>
+          <span class="panel-title">Weather: ${this.escapeHtml(this.weather.location)}</span>
+          <button class="panel-add" data-add="weather">Change</button>
         </div>
-        <div class="empty-panel">Loading weather...</div>
+        <div class="empty-panel">${this.weather.error ? this.escapeHtml(this.weather.error) : 'Loading weather...'}</div>
       `;
+      panel.querySelector('.panel-add').addEventListener('click', () => this.showAddDialog('weather'));
       return panel;
     }
     
@@ -520,42 +552,52 @@ class LiveDataWidget extends BaseWidget {
       f.items.map(item => ({ ...item, feedTitle: f.title }))
     ).sort((a, b) => new Date(b.pubDate) - new Date(a.pubDate)).slice(0, 20);
     
+    const feedErrors = this.newsFeeds.filter(f => f.error);
     panel.innerHTML = `
       <div class="panel-header">
         <span class="panel-title">News</span>
         <button class="panel-add" data-add="news">+ Feed</button>
       </div>
       <div class="data-list">
+        ${feedErrors.map(f => `<div class="news-item" style="color:#ef4444;font-size:12px;">${this.escapeHtml(f.title)}: ${this.escapeHtml(f.error)}</div>`).join('')}
         ${allItems.length ? allItems.map(item => `
           <div class="news-item">
-            <div class="news-title">${item.title}</div>
+            <div class="news-title">${this.escapeHtml(item.title)}</div>
             <div class="news-meta">
-              <span>${item.feedTitle}</span>
+              <span>${this.escapeHtml(item.feedTitle)}</span>
               <span>${new Date(item.pubDate).toLocaleDateString()}</span>
             </div>
           </div>
-        `).join('') : '<div class="empty-panel">No news items</div>'}
+        `).join('') : (feedErrors.length ? '' : '<div class="empty-panel">No news items</div>')}
       </div>
     `;
     panel.querySelector('.panel-add').addEventListener('click', () => this.showAddDialog('news'));
     return panel;
   }
 
+  escapeHtml(text) {
+    return String(text == null ? '' : text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
   createDataItem(item, type) {
     const isPositive = item.changePercent >= 0;
     const sparklineSvg = this.createSparkline(item.history || []);
+    const hasPrice = item.price !== 0 && item.price !== '0.00' && item.price != null && item.price !== '';
+    const changeLine = item.error
+      ? `<div class="data-item-change negative" style="max-width:220px;white-space:normal;">${this.escapeHtml(item.error)}</div>`
+      : `<div class="data-item-change ${isPositive ? 'positive' : 'negative'}">
+            ${isPositive ? '+' : ''}${item.change} (${isPositive ? '+' : ''}${item.changePercent}%)
+          </div>`;
     
     return `
       <div class="data-item" data-symbol="${item.symbol || item.id}">
         <div>
-          <div class="data-item-name">${item.name}</div>
-          <div class="data-item-symbol">${item.symbol || item.id}</div>
+          <div class="data-item-name">${this.escapeHtml(item.name)}</div>
+          <div class="data-item-symbol">${this.escapeHtml(item.symbol || item.id)}</div>
         </div>
         <div class="data-item-value">
-          <div class="data-item-price">$${Number(item.price).toLocaleString()}</div>
-          <div class="data-item-change ${isPositive ? 'positive' : 'negative'}">
-            ${isPositive ? '+' : ''}${item.change} (${isPositive ? '+' : ''}${item.changePercent}%)
-          </div>
+          <div class="data-item-price">${hasPrice ? '$' + Number(item.price).toLocaleString() : '—'}</div>
+          ${changeLine}
         </div>
         <svg class="sparkline" viewBox="0 0 80 32">${sparklineSvg}</svg>
       </div>

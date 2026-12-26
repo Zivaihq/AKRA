@@ -545,6 +545,70 @@
   .reward-pop.coin{color:#b8860b;}
   .reward-pop.xp{color:var(--emerald);}
 
+  /* ============ SHOP / DAILY / STATS ============ */
+  .sub-wrap{max-width:760px;margin:0 auto;padding:22px 16px 80px;}
+  .sub-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin-bottom:16px;flex-wrap:wrap;}
+  .sub-head h1{font-size:1.55rem;font-weight:800;letter-spacing:-0.03em;line-height:1.05;}
+  .sub-head p{font-size:0.8rem;color:var(--grey);margin-top:6px;line-height:1.45;}
+  .sub-wallet{display:flex;gap:8px;flex-wrap:wrap;}
+  .wallet-chip{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:999px;background:#fff;border:1px solid var(--border);font-size:0.76rem;font-weight:800;color:var(--text);box-shadow:var(--shadow-sm);}
+  .shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;}
+  .shop-card{background:#fff;border:1px solid var(--border);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:8px;box-shadow:var(--shadow-sm);}
+  .shop-card-top{display:flex;align-items:center;gap:10px;}
+  .shop-emoji{font-size:1.7rem;line-height:1;flex-shrink:0;}
+  .shop-name{font-size:0.95rem;font-weight:800;letter-spacing:-0.01em;}
+  .shop-desc{font-size:0.78rem;color:var(--text-soft);line-height:1.5;flex:1;}
+  .shop-meta{font-size:0.7rem;font-weight:700;color:var(--grey);}
+  .shop-buy{margin-top:2px;padding:9px 12px;border-radius:10px;font-size:0.8rem;font-weight:800;background:linear-gradient(100deg,var(--universe),var(--emerald));color:#fff;transition:transform .15s,opacity .15s;}
+  .shop-buy:hover{transform:translateY(-1px);}
+  .shop-buy:active{transform:translateY(0) scale(0.98);}
+  .shop-buy.poor{background:var(--bg-soft);color:var(--grey);border:1px solid var(--border);}
+  .shop-note{margin-top:16px;padding:12px 14px;border-radius:12px;background:rgba(124,58,237,0.06);border:1px solid rgba(124,58,237,0.15);font-size:0.76rem;color:var(--text-soft);line-height:1.55;}
+
+  .quest-list{display:flex;flex-direction:column;gap:10px;}
+  .quest-card{background:#fff;border:1px solid var(--border);border-radius:16px;padding:14px 16px;display:flex;align-items:center;gap:12px;box-shadow:var(--shadow-sm);}
+  .quest-card.done{border-color:rgba(16,185,129,0.4);background:rgba(16,185,129,0.03);}
+  .quest-emoji{font-size:1.6rem;flex-shrink:0;}
+  .quest-body{flex:1;min-width:0;}
+  .quest-title{font-size:0.9rem;font-weight:800;color:var(--text);}
+  .quest-desc{font-size:0.75rem;color:var(--grey);margin-top:2px;line-height:1.4;}
+  .quest-bar{height:6px;border-radius:3px;background:rgba(0,0,0,0.06);overflow:hidden;margin-top:8px;}
+  .quest-fill{height:100%;border-radius:3px;background:linear-gradient(90deg,var(--universe),var(--emerald));transition:width .4s;}
+  .quest-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;font-size:0.7rem;font-weight:700;color:var(--grey);}
+  .quest-reward{display:flex;gap:6px;flex-wrap:wrap;}
+  .quest-reward span{padding:2px 8px;border-radius:999px;background:var(--bg-soft);border:1px solid var(--border);font-size:0.66rem;font-weight:800;color:var(--text-soft);}
+  .quest-claim{flex-shrink:0;padding:9px 14px;border-radius:10px;background:var(--emerald);color:#fff;font-size:0.76rem;font-weight:800;min-width:88px;text-align:center;}
+  .quest-claim:disabled{background:var(--bg-soft);color:var(--grey);border:1px solid var(--border);cursor:default;}
+
+  .stat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:16px;}
+  .stat-card{background:#fff;border:1px solid var(--border);border-radius:16px;padding:14px;box-shadow:var(--shadow-sm);}
+  .stat-card .k{font-size:0.66rem;text-transform:uppercase;letter-spacing:0.1em;font-weight:800;color:var(--grey);}
+  .stat-card .v{font-size:1.5rem;font-weight:850;letter-spacing:-0.03em;margin-top:4px;color:var(--text);line-height:1.1;}
+  .stat-card .s{font-size:0.7rem;color:var(--grey);margin-top:3px;}
+  .panel{background:#fff;border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:var(--shadow-sm);}
+  .panel h3{font-size:0.72rem;text-transform:uppercase;letter-spacing:0.1em;color:var(--grey);font-weight:800;margin-bottom:12px;}
+  .prog-row{display:flex;align-items:center;gap:10px;padding:7px 0;}
+  .prog-emoji{font-size:1.15rem;width:24px;text-align:center;flex-shrink:0;}
+  .prog-name{font-size:0.8rem;font-weight:700;width:110px;flex-shrink:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .prog-track{flex:1;height:8px;border-radius:4px;background:rgba(0,0,0,0.06);overflow:hidden;}
+  .prog-fill{height:100%;border-radius:4px;transition:width .4s;}
+  .prog-val{font-size:0.72rem;font-weight:800;color:var(--grey);width:52px;text-align:right;flex-shrink:0;}
+  .hist-bars{display:flex;align-items:flex-end;gap:8px;height:120px;padding-top:6px;}
+  .hist-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;height:100%;justify-content:flex-end;}
+  .hist-bar-wrap{width:100%;max-width:34px;flex:1;display:flex;align-items:flex-end;justify-content:center;}
+  .hist-bar{width:100%;border-radius:6px 6px 3px 3px;background:linear-gradient(180deg,var(--universe),var(--emerald));min-height:3px;transition:height .4s;}
+  .hist-bar.zero{background:rgba(0,0,0,0.06);}
+  .hist-label{font-size:0.62rem;font-weight:700;color:var(--grey);white-space:nowrap;}
+  .hist-val{font-size:0.62rem;font-weight:800;color:var(--text-soft);}
+  .book-breakdown{display:flex;flex-wrap:wrap;gap:8px;}
+  .bb-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;background:var(--bg-soft);border:1px solid var(--border);font-size:0.74rem;font-weight:700;color:var(--text-soft);}
+  .bb-chip i{width:8px;height:8px;border-radius:50%;display:inline-block;}
+  .hint-row{display:flex;justify-content:flex-end;margin:-2px 0 8px;}
+  .hint-btn{padding:4px 10px;border-radius:999px;border:1px solid rgba(212,160,23,0.35);background:rgba(212,160,23,0.08);color:#7a5a00;font-size:0.72rem;font-weight:800;transition:all .15s;}
+  .hint-btn:hover:not(:disabled){background:rgba(212,160,23,0.16);}
+  .hint-btn:disabled{opacity:0.45;cursor:default;}
+  .check-opt.eliminated{opacity:0.35;text-decoration:line-through;}
+
   ::-webkit-scrollbar{width:6px;}
   ::-webkit-scrollbar-track{background:transparent;}
   ::-webkit-scrollbar-thumb{background:rgba(0,0,0,0.15);border-radius:3px;}
@@ -576,9 +640,9 @@
 
   <div class="dock">
     <button onclick="openDepthDrawer()"><span class="ico">🎛️</span>Depth</button>
-    <button onclick="showToast('Shop coming soon')"><span class="ico">🏪</span>Shop</button>
-    <button onclick="showToast('Daily quests coming soon')"><span class="ico">🎯</span>Daily</button>
-    <button onclick="showToast('Stats coming soon')"><span class="ico">📊</span>Stats</button>
+    <button onclick="switchTab('shop')"><span class="ico">🏪</span>Shop</button>
+    <button onclick="switchTab('daily')"><span class="ico">🎯</span>Daily</button>
+    <button onclick="switchTab('stats')"><span class="ico">📊</span>Stats</button>
   </div>
 </div>
 
@@ -1139,16 +1203,74 @@ function escHtml(value){
    ============================================================ */
 let state = {
   coins:0, xp:0, streak:1,
+  lifetimeXp:0, lifetimeCoins:0,
   mastered:[], readBooks:[], claimedBooks:[],
   bookStatuses:{}, bookRatings:{},
-  activeTab:"home", depth:1, bookFilter:"all", bookView:"shelf"
+  activeTab:"home", depth:1, bookFilter:"all", bookView:"shelf",
+  inventory:{ streakFreeze:0, hint:0 },
+  boosts:{ xp:0, coin:0 },
+  lastActiveDate:null,
+  daily:{ date:null, mastered:0, checks:0, feynman:0, books:0, claimed:[] },
+  stats:{ checks:0, checksCorrect:0, explanations:0, booksUpdated:0 },
+  history:{}
 };
+
+function dateKey(d){
+  const dt = d || new Date();
+  return dt.getFullYear()+"-"+String(dt.getMonth()+1).padStart(2,"0")+"-"+String(dt.getDate()).padStart(2,"0");
+}
+function todayKey(){ return dateKey(new Date()); }
+function shiftDateKey(days){
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return dateKey(d);
+}
+function freshDaily(){
+  return { date: todayKey(), mastered:0, checks:0, feynman:0, books:0, claimed:[] };
+}
+function syncDaily(){
+  const today = todayKey();
+  if (state.lastActiveDate === today) {
+    if (!state.daily || state.daily.date !== today) state.daily = freshDaily();
+    return;
+  }
+  if (state.lastActiveDate) {
+    const prev = new Date(state.lastActiveDate + "T00:00:00");
+    const now = new Date(today + "T00:00:00");
+    const diff = Math.round((now - prev) / 86400000);
+    if (diff === 1) {
+      state.streak = (Number(state.streak) || 1) + 1;
+    } else if (diff === 2 && state.inventory.streakFreeze > 0) {
+      state.inventory.streakFreeze -= 1;
+      state.streak = (Number(state.streak) || 1) + 1;
+    } else if (diff > 1) {
+      state.streak = 1;
+    }
+  }
+  state.lastActiveDate = today;
+  state.daily = freshDaily();
+}
 
 function loadState(){
   try {
     const s = localStorage.getItem("celeste-v9");
-    if (s) { const p = JSON.parse(s); state = { ...state, ...p }; }
+    if (s) {
+      const p = JSON.parse(s);
+      state = { ...state, ...p };
+      state.inventory = { streakFreeze:0, hint:0, ...(p && p.inventory) };
+      state.boosts = { xp:0, coin:0, ...(p && p.boosts) };
+      state.stats = { checks:0, checksCorrect:0, explanations:0, booksUpdated:0, ...(p && p.stats) };
+      state.daily = { ...freshDaily(), ...(p && p.daily) };
+      state.history = p && p.history && typeof p.history === "object" ? p.history : {};
+    }
   } catch(e) {}
+  state.streak = Number(state.streak) || 1;
+  state.coins = Number(state.coins) || 0;
+  state.xp = Number(state.xp) || 0;
+  state.lifetimeXp = Number(state.lifetimeXp) || 0;
+  state.lifetimeCoins = Number(state.lifetimeCoins) || 0;
+  if (!Array.isArray(state.mastered)) state.mastered = [];
+  if (!Array.isArray(state.daily.claimed)) state.daily.claimed = [];
   // Init book defaults
   BOOKS.forEach(b => {
     if (!BOOK_STATUS_ORDER.includes(state.bookStatuses[b.id])) {
@@ -1160,8 +1282,46 @@ function loadState(){
     state.bookFilter = "all";
   }
   if (state.bookView !== "rack") state.bookView = "shelf";
+  syncDaily();
 }
 function saveState(){ try { localStorage.setItem("celeste-v9", JSON.stringify(state)); } catch(e) {} }
+
+function recordDaily(field, amount){
+  const today = todayKey();
+  if (!state.daily || state.daily.date !== today) state.daily = freshDaily();
+  if (typeof state.daily[field] === "number") state.daily[field] += (amount === undefined ? 1 : amount);
+  saveState();
+}
+
+const DAILY_QUESTS = [
+  { id:"master2", field:"mastered", target:2, emoji:"🧩", title:"Master 2 parts",
+    desc:"Explain two concepts in your own words and pass the Feynman check.",
+    reward:{ xp:15, coins:20 } },
+  { id:"checks3", field:"checks", target:3, emoji:"✅", title:"Answer 3 Quick Checks",
+    desc:"Take a Quick Check on any three parts.",
+    reward:{ xp:0, coins:15 } },
+  { id:"explain1", field:"feynman", target:1, emoji:"✍️", title:"Explain 1 concept",
+    desc:"Submit one Feynman explanation that lands the key ideas.",
+    reward:{ xp:20, coins:10 } },
+  { id:"books1", field:"books", target:1, emoji:"📚", title:"Tend your bookshelf",
+    desc:"Change a book's status or rating in Books.",
+    reward:{ xp:0, coins:10 } }
+];
+
+const SHOP_ITEMS = [
+  { id:"streakFreeze", emoji:"🧊", name:"Streak Freeze", price:50,
+    desc:"Automatically covers one missed day so your streak survives.",
+    kind:"inventory", key:"streakFreeze", unit:"freeze" },
+  { id:"xpBoost", emoji:"⚡", name:"XP Boost ×3", price:45,
+    desc:"Your next 3 mastery rewards give +50% XP.",
+    kind:"boost", key:"xp", charges:3 },
+  { id:"coinBoost", emoji:"🧲", name:"Coin Magnet ×3", price:35,
+    desc:"Your next 3 mastery rewards give +50% coins.",
+    kind:"boost", key:"coin", charges:3 },
+  { id:"hint", emoji:"💡", name:"Quick Check Hint", price:15,
+    desc:"Use a hint on a Quick Check to remove one wrong answer.",
+    kind:"inventory", key:"hint", unit:"hint" }
+];
 
 function getLevel(){ return Math.floor(state.xp/100)+1; }
 function updateHUD(){
@@ -1175,9 +1335,20 @@ function updateHUD(){
 }
 
 function giveReward(xp, coins, x, y){
-  state.xp += xp; state.coins += coins;
-  if (xp > 0 && x !== undefined) floatReward("+"+xp+" XP", "xp", x, y);
-  if (coins > 0 && x !== undefined) setTimeout(() => floatReward("+"+coins+" 💰", "coin", x+30, y+10), 150);
+  xp = Math.max(0, Number(xp) || 0);
+  coins = Math.max(0, Number(coins) || 0);
+  let xpGain = xp, coinGain = coins;
+  if (xpGain > 0 && state.boosts.xp > 0) { xpGain = Math.round(xpGain * 1.5); state.boosts.xp -= 1; }
+  if (coinGain > 0 && state.boosts.coin > 0) { coinGain = Math.round(coinGain * 1.5); state.boosts.coin -= 1; }
+  state.xp += xpGain; state.coins += coinGain;
+  state.lifetimeXp += xpGain; state.lifetimeCoins += coinGain;
+  const today = todayKey();
+  const day = state.history[today] || { xp:0, coins:0 };
+  state.history[today] = { xp: day.xp + xpGain, coins: day.coins + coinGain };
+  const histKeys = Object.keys(state.history).sort();
+  while (histKeys.length > 180) delete state.history[histKeys.shift()];
+  if (xpGain > 0 && x !== undefined) floatReward("+"+xpGain+" XP", "xp", x, y);
+  if (coinGain > 0 && x !== undefined) setTimeout(() => floatReward("+"+coinGain+" 💰", "coin", x+30, y+10), 150);
   document.getElementById("stat-coin").classList.add("pulse");
   setTimeout(() => document.getElementById("stat-coin").classList.remove("pulse"), 300);
   updateHUD(); saveState();
@@ -1229,6 +1400,9 @@ function renderContent(){
   content.scrollTop = 0;
   if (state.activeTab === "home") renderHome(content);
   else if (state.activeTab === "books") renderBooks(content);
+  else if (state.activeTab === "shop") renderShop(content);
+  else if (state.activeTab === "daily") renderDaily(content);
+  else if (state.activeTab === "stats") renderStats(content);
   else renderLesson(content, state.activeTab);
 }
 
@@ -1396,6 +1570,7 @@ function buildPartBlock(lessonId, lesson, topic, num){
       <div class="content-check">
         <h4>Quick Check</h4>
         <div class="q">${topic.check.q}</div>
+        <div class="hint-row"><button type="button" class="hint-btn">💡 Use hint</button></div>
         <div class="check-options"></div>
       </div>
       <div class="feynman-toggle" onclick="toggleFeynman('${topic.id}')">
@@ -1418,16 +1593,41 @@ function buildPartBlock(lessonId, lesson, topic, num){
       if (b.disabled) return;
       checkOpts.querySelectorAll(".check-opt").forEach(o => o.disabled = true);
       const r = b.getBoundingClientRect();
+      state.stats.checks += 1;
+      recordDaily("checks");
       if (i === topic.check.correct) {
         b.classList.add("correct");
+        state.stats.checksCorrect += 1;
+        saveState();
         if (!state.mastered.includes(topic.id)) giveReward(5, 3, r.left+r.width/2, r.top);
       } else {
         b.classList.add("wrong");
         checkOpts.querySelectorAll(".check-opt")[topic.check.correct].classList.add("correct");
+        saveState();
       }
     };
     checkOpts.appendChild(b);
   });
+
+  const hintBtn = block.querySelector(".hint-btn");
+  if (hintBtn) {
+    const syncHint = () => {
+      const count = state.inventory.hint || 0;
+      hintBtn.textContent = count > 0 ? `💡 Use hint (${count})` : "💡 No hints — buy in Shop";
+      hintBtn.disabled = count <= 0;
+    };
+    syncHint();
+    hintBtn.onclick = () => {
+      if ((state.inventory.hint || 0) <= 0) return;
+      const wrong = Array.from(checkOpts.querySelectorAll(".check-opt")).filter((el, idx) => idx !== topic.check.correct && !el.classList.contains("eliminated") && !el.classList.contains("correct"));
+      if (!wrong.length) { showToast("No wrong answers left to remove"); return; }
+      state.inventory.hint -= 1;
+      saveState();
+      wrong[0].classList.add("eliminated");
+      syncHint();
+      showToast("Hint used — one wrong answer removed");
+    };
+  }
   return block;
 }
 
@@ -1478,6 +1678,9 @@ function submitFeynman(id){
     if (!state.mastered.includes(topic.id)) {
       const btn = block.querySelector(".feynman-box button");
       const r = btn.getBoundingClientRect();
+      state.stats.explanations += 1;
+      recordDaily("mastered");
+      recordDaily("feynman");
       giveReward(LEVEL_XP[topic.level], LEVEL_COINS[topic.level], r.left+r.width/2, r.top);
       state.mastered.push(topic.id);
       saveState();
@@ -1601,6 +1804,217 @@ function renderBooks(container){
   container.appendChild(wrap);
 }
 
+/* ============================================================
+   SHOP VIEW
+   ============================================================ */
+function shopOwnedText(item){
+  if (item.kind === "boost") {
+    const n = state.boosts[item.key] || 0;
+    return n > 0 ? `${n} charge${n === 1 ? "" : "s"} active` : "No active charges";
+  }
+  const n = state.inventory[item.key] || 0;
+  return n > 0 ? `${n} ${item.unit}${n === 1 ? "" : "s"} owned` : "None owned";
+}
+
+function renderShop(container){
+  const wrap = document.createElement("div");
+  wrap.className = "sub-wrap";
+  wrap.innerHTML = `
+    <div class="sub-head">
+      <div><h1>Shop</h1><p>Spend the coins you earn from lessons, Quick Checks and books.</p></div>
+      <div class="sub-wallet">
+        <span class="wallet-chip">💰 ${state.coins} coins</span>
+        <span class="wallet-chip">⚡ ${state.boosts.xp || 0} XP charges</span>
+        <span class="wallet-chip">🧲 ${state.boosts.coin || 0} coin charges</span>
+      </div>
+    </div>
+  `;
+  const grid = document.createElement("div");
+  grid.className = "shop-grid";
+  SHOP_ITEMS.forEach(item => {
+    const card = document.createElement("div");
+    card.className = "shop-card";
+    const canAfford = state.coins >= item.price;
+    card.innerHTML = `
+      <div class="shop-card-top"><span class="shop-emoji">${item.emoji}</span><span class="shop-name">${item.name}</span></div>
+      <div class="shop-desc">${item.desc}</div>
+      <div class="shop-meta">${shopOwnedText(item)}</div>
+      <button class="shop-buy ${canAfford ? "" : "poor"}">${canAfford ? `Buy · ${item.price} 💰` : `Need ${item.price - state.coins} more 💰`}</button>
+    `;
+    card.querySelector(".shop-buy").onclick = () => { if (buyShopItem(item.id)) renderContent(); };
+    grid.appendChild(card);
+  });
+  wrap.appendChild(grid);
+  const note = document.createElement("div");
+  note.className = "shop-note";
+  note.textContent = "Earn coins by mastering parts, passing Quick Checks (+3) and claiming book rewards (+15). Boosts apply automatically to your next mastery rewards.";
+  wrap.appendChild(note);
+  container.appendChild(wrap);
+}
+
+function buyShopItem(id){
+  const item = SHOP_ITEMS.find(i => i.id === id);
+  if (!item) return false;
+  if (state.coins < item.price) { showToast(`Not enough coins — need ${item.price - state.coins} more`); return false; }
+  state.coins -= item.price;
+  if (item.kind === "boost") state.boosts[item.key] = (state.boosts[item.key] || 0) + item.charges;
+  else state.inventory[item.key] = (state.inventory[item.key] || 0) + 1;
+  saveState();
+  updateHUD();
+  showToast(`Purchased ${item.name}`);
+  return true;
+}
+
+/* ============================================================
+   DAILY QUESTS VIEW
+   ============================================================ */
+function renderDaily(container){
+  const today = todayKey();
+  if (!state.daily || state.daily.date !== today) { syncDaily(); saveState(); }
+  const doneCount = DAILY_QUESTS.filter(q => state.daily.claimed.includes(q.id)).length;
+  const dateLabel = new Date(today + "T00:00:00").toLocaleDateString(undefined, { weekday:"long", month:"short", day:"numeric" });
+  const wrap = document.createElement("div");
+  wrap.className = "sub-wrap";
+  wrap.innerHTML = `
+    <div class="sub-head">
+      <div><h1>Daily Quests</h1><p>${escapeHtml(dateLabel)} · resets at midnight · ${doneCount} of ${DAILY_QUESTS.length} claimed</p></div>
+      <div class="sub-wallet">
+        <span class="wallet-chip">🔥 ${state.streak}-day streak</span>
+        <span class="wallet-chip">🧊 ${state.inventory.streakFreeze || 0} freeze</span>
+      </div>
+    </div>
+  `;
+  const list = document.createElement("div");
+  list.className = "quest-list";
+  DAILY_QUESTS.forEach(q => {
+    const count = Math.min(state.daily[q.field] || 0, q.target);
+    const complete = count >= q.target;
+    const claimed = state.daily.claimed.includes(q.id);
+    const pct = Math.round(count / q.target * 100);
+    const rewards = [];
+    if (q.reward.xp) rewards.push(`<span>+${q.reward.xp} XP</span>`);
+    if (q.reward.coins) rewards.push(`<span>+${q.reward.coins} 💰</span>`);
+    const card = document.createElement("div");
+    card.className = "quest-card" + (complete ? " done" : "");
+    card.innerHTML = `
+      <div class="quest-emoji">${q.emoji}</div>
+      <div class="quest-body">
+        <div class="quest-title">${q.title}</div>
+        <div class="quest-desc">${q.desc}</div>
+        <div class="quest-bar"><div class="quest-fill" style="width:${pct}%"></div></div>
+        <div class="quest-foot">
+          <span>${count} / ${q.target}${claimed ? " · claimed" : complete ? " · ready" : ""}</span>
+          <span class="quest-reward">${rewards.join("")}</span>
+        </div>
+      </div>
+      <button class="quest-claim" disabled>${claimed ? "✓ Claimed" : complete ? "Claim" : `${count}/${q.target}`}</button>
+    `;
+    if (complete && !claimed) {
+      const btn = card.querySelector(".quest-claim");
+      btn.disabled = false;
+      btn.onclick = () => claimDailyQuest(q.id);
+    }
+    list.appendChild(card);
+  });
+  wrap.appendChild(list);
+  container.appendChild(wrap);
+}
+
+function claimDailyQuest(id){
+  const quest = DAILY_QUESTS.find(q => q.id === id);
+  if (!quest) return;
+  if (!state.daily || state.daily.date !== todayKey()) { syncDaily(); saveState(); renderContent(); return; }
+  if (state.daily.claimed.includes(id)) return;
+  if ((state.daily[quest.field] || 0) < quest.target) return;
+  state.daily.claimed.push(id);
+  giveReward(quest.reward.xp, quest.reward.coins);
+  saveState();
+  showToast(`Quest complete: ${quest.title}`);
+  renderContent();
+}
+
+/* ============================================================
+   STATS VIEW
+   ============================================================ */
+function renderStats(container){
+  const totalTopics = Object.values(CURRICULUM).reduce((sum, c) => sum + c.topics.length, 0);
+  const mastered = state.mastered.length;
+  const level = getLevel();
+  const xpInLevel = state.xp % 100;
+  const accuracy = state.stats.checks > 0 ? Math.round(state.stats.checksCorrect / state.stats.checks * 100) : 0;
+  const readCount = Object.values(state.bookStatuses).filter(s => s === "read").length;
+
+  const wrap = document.createElement("div");
+  wrap.className = "sub-wrap";
+  wrap.innerHTML = `
+    <div class="sub-head">
+      <div><h1>Stats</h1><p>Everything you've built so far — earned from real lessons, checks and books.</p></div>
+      <div class="sub-wallet"><span class="wallet-chip">🏅 Level ${level}</span><span class="wallet-chip">🔥 ${state.streak}-day streak</span></div>
+    </div>
+    <div class="stat-grid">
+      <div class="stat-card"><div class="k">Level</div><div class="v">${level}</div><div class="s">${xpInLevel}/100 XP to next</div></div>
+      <div class="stat-card"><div class="k">Lifetime XP</div><div class="v">${state.lifetimeXp}</div><div class="s">${state.xp} XP total</div></div>
+      <div class="stat-card"><div class="k">Coins</div><div class="v">${state.coins}</div><div class="s">${state.lifetimeCoins} earned all time</div></div>
+      <div class="stat-card"><div class="k">Parts mastered</div><div class="v">${mastered}/${totalTopics}</div><div class="s">${Math.round(mastered / Math.max(1, totalTopics) * 100)}% of the curriculum</div></div>
+      <div class="stat-card"><div class="k">Quick Check accuracy</div><div class="v">${accuracy}%</div><div class="s">${state.stats.checksCorrect} of ${state.stats.checks} answered</div></div>
+      <div class="stat-card"><div class="k">Explanations</div><div class="v">${state.stats.explanations}</div><div class="s">Feynman writes accepted</div></div>
+      <div class="stat-card"><div class="k">Books read</div><div class="v">${readCount}/${BOOKS.length}</div><div class="s">${state.stats.booksUpdated} shelf updates</div></div>
+    </div>
+  `;
+
+  const lessonPanel = document.createElement("div");
+  lessonPanel.className = "panel";
+  lessonPanel.innerHTML = `<h3>Progress by lesson</h3>` + LESSONS.map(lesson => {
+    const p = getLessonProgress(lesson.id);
+    return `
+      <div class="prog-row">
+        <span class="prog-emoji">${lesson.emoji}</span>
+        <span class="prog-name">${escapeHtml(lesson.title)}</span>
+        <div class="prog-track"><div class="prog-fill" style="width:${p.pct}%;background:${lesson.color};"></div></div>
+        <span class="prog-val">${p.mastered}/${p.total}</span>
+      </div>`;
+  }).join("");
+  wrap.appendChild(lessonPanel);
+
+  // Last 7 days activity from real reward history.
+  const days = [];
+  for (let i = 6; i >= 0; i--) days.push(shiftDateKey(-i));
+  const xpByDay = days.map(k => (state.history[k] && state.history[k].xp) || 0);
+  const maxXp = Math.max(1, ...xpByDay);
+  const histPanel = document.createElement("div");
+  histPanel.className = "panel";
+  histPanel.innerHTML = `<h3>XP earned · last 7 days</h3>
+    <div class="hist-bars">
+      ${days.map((k, i) => {
+        const d = new Date(k + "T00:00:00");
+        const label = i === days.length - 1 ? "Today" : d.toLocaleDateString(undefined, { weekday:"short" });
+        const value = xpByDay[i];
+        const height = value > 0 ? Math.max(6, Math.round(value / maxXp * 100)) : 0;
+        return `<div class="hist-col">
+          <span class="hist-val">${value > 0 ? value : ""}</span>
+          <div class="hist-bar-wrap"><div class="hist-bar ${value > 0 ? "" : "zero"}" style="height:${value > 0 ? height + "%" : "3px"}"></div></div>
+          <span class="hist-label">${escapeHtml(label)}</span>
+        </div>`;
+      }).join("")}
+    </div>`;
+  wrap.appendChild(histPanel);
+
+  const STATUS_COLORS = { read:"#10b981", reading:"#f97316", "will-read":"#f59e0b", dropped:"#ef4444", buy:"#0ea5e9" };
+  const statusCounts = BOOK_STATUSES.map(s => ({
+    meta: s,
+    count: BOOKS.filter(b => (state.bookStatuses[b.id] || "will-read") === s.id).length
+  }));
+  const bookPanel = document.createElement("div");
+  bookPanel.className = "panel";
+  bookPanel.innerHTML = `<h3>Bookshelf breakdown</h3>
+    <div class="book-breakdown">
+      ${statusCounts.map(s => `<span class="bb-chip"><i style="background:${STATUS_COLORS[s.meta.id] || "#999"}"></i>${escapeHtml(s.meta.label)} · ${s.count}</span>`).join("")}
+    </div>`;
+  wrap.appendChild(bookPanel);
+
+  container.appendChild(wrap);
+}
+
 
 function buildBookshelfBook(book) {
   const status = state.bookStatuses[book.id] || "will-read";
@@ -1711,6 +2125,8 @@ function cycleBookStatus(bookId, btn){
   const idx = BOOK_STATUS_ORDER.indexOf(current);
   const next = BOOK_STATUS_ORDER[(idx + 1) % BOOK_STATUS_ORDER.length];
   state.bookStatuses[bookId] = next;
+  state.stats.booksUpdated += 1;
+  recordDaily("books");
   saveState();
 
   const countEl = document.querySelector(".books-count");
@@ -1795,7 +2211,11 @@ function closeBookModal(){
   renderContent();
 }
 function setBookStatus(bookId, newStatus){
-  state.bookStatuses[bookId] = newStatus;
+  if (state.bookStatuses[bookId] !== newStatus) {
+    state.bookStatuses[bookId] = newStatus;
+    state.stats.booksUpdated += 1;
+    recordDaily("books");
+  }
   saveState();
   document.querySelectorAll(".status-pick-btn").forEach(btn => {
     btn.classList.toggle("active", btn.dataset.status === newStatus);
@@ -1803,7 +2223,11 @@ function setBookStatus(bookId, newStatus){
   showToast("Status updated: " + bookStatusMeta(newStatus).label);
 }
 function setBookRating(bookId, rating){
-  state.bookRatings[bookId] = rating;
+  if (state.bookRatings[bookId] !== rating) {
+    state.bookRatings[bookId] = rating;
+    state.stats.booksUpdated += 1;
+    recordDaily("books");
+  }
   saveState();
   document.querySelectorAll("#ratingPicker .rating-pick-btn").forEach((btn, idx) => {
     btn.classList.toggle("active", idx < rating);
