@@ -526,7 +526,9 @@
       let result = '';
       if (c.startsWith('{') && c.endsWith('}')) {
         const items = parseSpecList(c.slice(1, -1));
-        result += 'const {' + items.map((it) => it.local === it.exported ? it.exported : (it.local + ': ' + it.exported)).join(', ') + '} = ' + modExpr + ';';
+        // A module with no exports still loads; reading from {} keeps the
+        // widget alive instead of throwing "Cannot destructure".
+        result += 'const {' + items.map((it) => it.local === it.exported ? it.exported : (it.local + ': ' + it.exported)).join(', ') + '} = ' + modExpr + ' || {};';
       } else if (c.startsWith('*')) {
         const nm = c.match(/^\*\s+as\s+([A-Za-z_$][\w$]*)$/);
         if (nm) result += 'const ' + nm[1] + ' = ' + modExpr + ';';
@@ -534,7 +536,9 @@
         // default import, possibly followed by named imports
         const comma = c.indexOf(',');
         const defName = (comma < 0 ? c : c.slice(0, comma)).trim();
-        result += 'const ' + defName + ' = ' + modExpr + '.default;';
+        // Modules without a default export fall back to their namespace, so a
+        // side-effect-only widget never fails on a missing default.
+        result += 'const ' + defName + ' = (((__nf_m) => __nf_m && __nf_m.default !== undefined ? __nf_m.default : (__nf_m || {}))(' + modExpr + '));';
         if (comma >= 0) {
           const rest = c.slice(comma + 1).trim();
           if (rest.startsWith('{') && rest.endsWith('}')) {

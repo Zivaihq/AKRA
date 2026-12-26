@@ -56,6 +56,89 @@ async function saveInstalledWidgets() {
   localStorage.setItem(INSTALLED_KEY, JSON.stringify(installedWidgets));
 }
 
+/* ----------------------------------------------------------------
+   Publish: turn a widget's HTML and manifest into a portable
+   .akrawidget package (one JSON file), keep it in the local library and
+   hand it to the user as a download so it can be shared or re-installed.
+   ---------------------------------------------------------------- */
+const PUBLISHED_KEY = 'wb:v1:published-widgets';
+
+function readPublished() {
+  try {
+    const raw = localStorage.getItem(PUBLISHED_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function slugify(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+}
+
+export function buildWidgetPackage(widgetHtml, manifest) {
+  const html = typeof widgetHtml === 'string' ? widgetHtml : '';
+  if (!html.trim()) throw new Error('Widget HTML is required');
+  const base = manifest && typeof manifest === 'object' ? manifest : {};
+  const name = String(base.name || 'Custom widget');
+  const id = slugify(base.id || name) || 'custom-widget';
+  const entry = '/renderer/widgets/' + id + '/index.html';
+  return {
+    format: 'akrawidget',
+    formatVersion: 1,
+    manifest: {
+      ...base,
+      id,
+      name,
+      version: String(base.version || '1.0.0'),
+      author: String(base.author || 'You'),
+      description: String(base.description || ''),
+      entry: String(base.entry || entry),
+      permissions: Array.isArray(base.permissions) ? base.permissions : [],
+    },
+    files: { 'index.html': html },
+    publishedAt: new Date().toISOString(),
+  };
+}
+
+export async function publishWidget(params) {
+  let pkg;
+  try {
+    pkg = buildWidgetPackage(params && params.widgetHtml, params && params.manifest);
+  } catch (err) {
+    return { success: false, error: err && err.message ? err.message : String(err) };
+  }
+  const id = pkg.manifest.id;
+  const json = JSON.stringify(pkg, null, 2);
+  const filename = id + '.akrawidget';
+  try {
+    const published = readPublished();
+    published[id] = pkg;
+    localStorage.setItem(PUBLISHED_KEY, JSON.stringify(published));
+  } catch (err) {
+    return { success: false, error: 'Could not save the package: ' + (err && err.message ? err.message : String(err)) };
+  }
+  try {
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (_) {
+    // Saving to the local library already succeeded; the download is optional.
+  }
+  return { success: true, id, name: pkg.manifest.name, filename, bytes: json.length };
+}
+
 async function fetchRegistry() {
   // Remote catalog first (so the marketplace can update without app updates),
   // then the copy shipped with the app, then the built-in fallback.
@@ -626,10 +709,7 @@ export const galleryMcpTools = {
   },
   
   gallery_publish: async (params) => {
-    const { widgetHtml, manifest } = params;
-    // Package widget as .akrawidget zip
-    // This would be implemented with JSZip
-    return { success: false, error: 'Publish not yet implemented' };
+    return await publishWidget(params);
   },
 };
 

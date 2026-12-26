@@ -171,30 +171,40 @@ export function startVoiceRecording() {
     return;
   }
   
-  if (voiceSettings.transcriptionService === 'web-speech' && recognition) {
+  if (voiceSettings.transcriptionService === 'whisper-api') {
+    startWhisperRecording();
+    return;
+  }
+  if (voiceSettings.transcriptionService === 'whisper-cpp') {
+    startWhisperCppRecording();
+    return;
+  }
+  if (recognition) {
     try {
       recognition.start();
     } catch (e) {
       console.error('Failed to start recognition:', e);
     }
-  } else if (voiceSettings.transcriptionService === 'whisper-api') {
-    startWhisperRecording();
-  } else if (voiceSettings.transcriptionService === 'whisper-cpp') {
-    startWhisperCppRecording();
   }
-  
+
   // Start mic stream for voice glow
   startMicStream();
 }
 
 // Stop voice recognition
 export function stopVoiceRecording() {
+  const mode = activeMode;
+  activeMode = null;
+  if (mode === 'whisper-api' || mode === 'whisper-cpp') {
+    finishWhisper(mode);
+    return;
+  }
   if (recognition) {
     try {
       recognition.stop();
     } catch (_) {}
   }
-  
+
   stopMicStream();
 }
 
@@ -231,16 +241,197 @@ function stopMicStream() {
   emitVoiceEvent('stream', { stream: null });
 }
 
-// Whisper API transcription (fallback)
+/* ----------------------------------------------------------------
+   Whisper transcription: OpenAI API and local whisper.cpp.
+   Audio is captured with MediaRecorder, so both services work from the
+   same microphone path as the Web Speech engine.
+   ---------------------------------------------------------------- */
+let mediaRecorder = null;
+let recordedChunks = [];
+let recordingStream = null;
+let activeMode = null;
+
+function pickRecorderMime() {
+  const types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
+  for (const type of types) {
+    try {
+      if (window.MediaRecorder && window.MediaRecorder.isTypeSupported(type)) return type;
+    } catch (_) {}
+  }
+  return '';
+}
+
+async function beginCapture() {
+  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+    throw new Error('No microphone is available');
+  }
+  if (typeof window.MediaRecorder !== 'function') {
+    throw new Error('This system cannot record audio');
+  }
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+  });
+  recordingStream = stream;
+  recordedChunks = [];
+  const mimeType = pickRecorderMime();
+  mediaRecorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+  mediaRecorder.ondataavailable = (event) => {
+    if (event.data && event.data.size) recordedChunks.push(event.data);
+  };
+  mediaRecorder.start(250);
+  isRecording = true;
+  updateVoiceUI('recording');
+  emitVoiceEvent('start');
+}
+
+function endCapture() {
+  return new Promise((resolve) => {
+    const recorder = mediaRecorder;
+    const stream = recordingStream;
+    const finish = (blob) => {
+      mediaRecorder = null;
+      recordingStream = null;
+      if (stream) stream.getTracks().forEach((track) => { try { track.stop(); } catch (_) {} });
+      resolve(blob);
+    };
+    if (!recorder) { finish(new Blob([])); return; }
+    recorder.onstop = () => {
+      const blob = new Blob(recordedChunks, { type: recorder.mimeType || 'audio/webm' });
+      recordedChunks = [];
+      finish(blob);
+    };
+    try { recorder.stop(); } catch (_) { finish(new Blob(recordedChunks)); }
+  });
+}
+
+async function blobToWav(blob) {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  const ctx = new Ctx();
+  try {
+    const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
+    const samples = decoded.getChannelData(0);
+    const buffer = new ArrayBuffer(44 + samples.length * 2);
+    const view = new DataView(buffer);
+    const writeAscii = (offset, text) => {
+      for (let i = 0; i < text.length; i += 1) view.setUint8(offset + i, text.charCodeAt(i));
+    };
+    writeAscii(0, 'RIFF');
+    view.setUint32(4, 36 + samples.length * 2, true);
+    writeAscii(8, 'WAVE');
+    writeAscii(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, decoded.sampleRate, true);
+    view.setUint32(28, decoded.sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeAscii(36, 'data');
+    view.setUint32(40, samples.length * 2, true);
+    let offset = 44;
+    for (let i = 0; i < samples.length; i += 1, offset += 2) {
+      const s = Math.max(-1, Math.min(1, samples[i]));
+      view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    }
+    return buffer;
+  } finally {
+    try { ctx.close(); } catch (_) {}
+  }
+}
+
+async function ensureWhisperServer() {
+  const api = window.electronAPI;
+  if (!api || !api.invoke) return { ok: false, error: 'Local whisper needs the AKRA desktop app' };
+  const status = await api.invoke('ow:whisperServerStatus');
+  if (status && status.running) return { ok: true };
+  const models = await api.invoke('ow:listWhisperModels');
+  const ready = ((models && models.models) || []).find((model) => model.downloaded);
+  if (!ready) return { ok: false, error: 'Download a whisper model in OpenWhispr first' };
+  const started = await api.invoke('ow:whisperServerStart', { modelName: ready.name });
+  if (started && started.running) return { ok: true };
+  return { ok: false, error: (started && started.error) || 'The whisper server did not start' };
+}
+
+async function transcribeWithApi(blob) {
+  const key = voiceSettings.whisperApiKey;
+  if (!key) throw new Error('Add an OpenAI key in the Vault to use the Whisper API');
+  const form = new FormData();
+  const ext = blob.type && blob.type.indexOf('mp4') >= 0 ? 'mp4' : 'webm';
+  form.append('file', blob, 'speech.' + ext);
+  form.append('model', voiceSettings.whisperApiModel || 'whisper-1');
+  if (voiceSettings.language) form.append('language', String(voiceSettings.language).split('-')[0]);
+  const response = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + key },
+    body: form,
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw new Error('Whisper API error ' + response.status + (detail ? ': ' + detail.slice(0, 120) : ''));
+  }
+  const data = await response.json();
+  return data && data.text ? data.text : '';
+}
+
+async function transcribeWithLocalWhisper(blob) {
+  const ready = await ensureWhisperServer();
+  if (!ready.ok) throw new Error(ready.error);
+  const wav = await blobToWav(blob);
+  if (!wav) throw new Error('This audio could not be decoded');
+  const result = await window.electronAPI.invoke('ow:transcribeLocalWhisper', wav);
+  if (!result || !result.success) throw new Error((result && result.error) || 'Local whisper failed');
+  return result.text || '';
+}
+
+function failVoice(err) {
+  isRecording = false;
+  updateVoiceUI('error');
+  const message = err && err.message ? err.message : String(err || 'Voice input failed');
+  emitVoiceEvent('error', { error: message });
+  if (window.orbToast) window.orbToast(message);
+}
+
 async function startWhisperRecording() {
-  // This would use MediaRecorder to capture audio, then send to Whisper API
-  // Implementation depends on the specific API
-  console.log('Whisper API recording not yet implemented');
+  try {
+    await beginCapture();
+    activeMode = 'whisper-api';
+  } catch (err) {
+    failVoice(err);
+  }
 }
 
 async function startWhisperCppRecording() {
-  // This would use whisper.cpp via native module or child process
-  console.log('whisper.cpp recording not yet implemented');
+  try {
+    await beginCapture();
+    activeMode = 'whisper-cpp';
+  } catch (err) {
+    failVoice(err);
+  }
+}
+
+async function finishWhisper(mode) {
+  isRecording = false;
+  isProcessing = true;
+  updateVoiceUI('processing');
+  try {
+    const blob = await endCapture();
+    if (!blob || !blob.size) throw new Error('No audio was recorded');
+    const text = mode === 'whisper-api' ? await transcribeWithApi(blob) : await transcribeWithLocalWhisper(blob);
+    finalTranscript = String(text || '').trim();
+    if (finalTranscript) {
+      updateTypingBarInput(finalTranscript);
+      if (voiceSettings.autoSend) sendToAgent(finalTranscript);
+    }
+    emitVoiceEvent('end', { text: finalTranscript });
+  } catch (err) {
+    failVoice(err);
+  } finally {
+    isProcessing = false;
+    finalTranscript = '';
+    interimText = '';
+    updateVoiceUI('idle');
+  }
 }
 
 // Send transcript to agent via typing bar

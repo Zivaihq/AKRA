@@ -168,43 +168,13 @@ export function optimizeCriticalPath() {
     }, 'low');
   }
   
-  // 2. Defer heavy widget iframe loading
-  deferInit(() => {
-    // Only load visible widgets' iframes initially
-    const visibleWidgets = document.querySelectorAll('.obj:not(.lod-suspended) iframe');
-    visibleWidgets.forEach(iframe => {
-      if (!iframe.src && iframe.dataset.src) {
-        iframe.src = iframe.dataset.src;
-      }
-    });
-  }, 'normal');
-  
-  // 3. Defer gallery/heavy modules
-  registerLazyModule('widget-gallery', () => import('./widgets/gallery.js'));
-  registerLazyModule('shortcuts-sheet', () => import('./modules/shortcuts-sheet.js'));
-  registerLazyModule('shortcuts', () => import('./modules/shortcuts.js'));
-  
-  // 4. Cap initial iframe loading
-  const MAX_INITIAL_IFRAMES = 3;
-  let loadedIframes = 0;
-  
-  const observer = new IntersectionObserver((entries) => {
-    entries.forEach(entry => {
-      if (entry.isIntersecting && loadedIframes < 3) {
-        const iframe = entry.target;
-        if (iframe.dataset.src && !iframe.src) {
-          iframe.src = iframe.dataset.src;
-          loadedIframes++;
-        }
-      }
-    });
-  }, { rootMargin: '200px' });
-  
-  document.querySelectorAll('iframe[data-src]').forEach(iframe => {
-    observer.observe(iframe);
-  });
-  
-  // 5. Preload critical resources
+  // 2. Defer gallery/heavy modules. Widgets mount natively in Shadow DOM, so
+  // there are no frames left to warm up here.
+  registerLazyModule('widget-gallery', () => import('../widgets/gallery.js'));
+  registerLazyModule('shortcuts-sheet', () => import('./shortcuts-sheet.js'));
+  registerLazyModule('shortcuts', () => import('./shortcuts.js'));
+
+  // 3. Preload critical resources
   const criticalResources = [
     '/renderer/modules/polish.js',
     '/renderer/modules/shortcuts.js',
