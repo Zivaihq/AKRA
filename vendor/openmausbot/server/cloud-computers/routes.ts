@@ -1,42 +1,85 @@
-// Cloud Computers API. Every call here is real: a failed provider answer is
-// shown as a failure, never as a success.
+// Cloud Computers API for the Settings page and for the bot's own tool.
+// Every call is real: a failed provider answer is shown as a failure.
 
-import { CLOUD_PROVIDERS, providerById, setupGuide } from "./catalog.ts";
-import { adapterFor, CloudKeys, type CloudMachine } from "./adapters.ts";
 import { PASS, type RouteHandler } from "../routes/pass.ts";
+import type { CloudComputers } from "./service.ts";
 
-interface Tested {
-  providerId: string;
-  ok: boolean;
-  detail: string;
-  tested: boolean;
-  at: number;
-}
+const INTERNAL = "/api/internal/cloud-computers";
 
-export function createCloudComputerRoutes(deps: { dataDir: string }): RouteHandler {
-  const keys = new CloudKeys(deps.dataDir);
-  const machines = new Map<string, CloudMachine>();
-  const results = new Map<string, Tested>();
-
-  const state = (providerId: string) => {
-    const provider = providerById(providerId);
-    if (!provider) return null;
-    const last = results.get(providerId);
-    return {
-      ...provider,
-      connected: keys.has(providerId),
-      masked: keys.masked(providerId),
-      guide: setupGuide(provider),
-      lastTest: last ?? null,
-      tested: Boolean(last?.tested && last.ok),
-      machine: machines.get(providerId) ?? null,
-    };
-  };
+export function createCloudComputerRoutes(deps: { cloud: CloudComputers }): RouteHandler {
+  const { cloud } = deps;
 
   return async ({ method, path, req, res, json, readBody }) => {
+    if (path === INTERNAL && method === "POST") {
+      const body = (await readBody(req)) as Record<string, unknown> | null;
+      if (!body || typeof body !== "object") {
+        json(res, 400, { text: "A JSON body is needed." });
+        return;
+      }
+      const action = String(body.action ?? "");
+      const provider = String(body.provider ?? "");
+      try {
+        if (action === "list") {
+          const rows = cloud.list().map((one) => `${one.id}\t${one.name}\t${one.group}\t${one.connected ? `connected ${one.masked}` : "not connected"}\t${one.tested ? "tested" : "not tested"}`);
+          json(res, 200, { text: `Cloud computer providers (${rows.length}):\n${rows.join("\n")}\nUse the id in the first column as provider.` });
+          return;
+        }
+        if (!provider) {
+          json(res, 400, { text: "provider is needed. Call list first to get ids." });
+          return;
+        }
+        if (action === "status") {
+          json(res, 200, { text: cloud.describe(provider) });
+          return;
+        }
+        if (action === "test") {
+          const result = await cloud.test(provider);
+          json(res, 200, { text: `${result.ok ? "Worked" : result.tested ? "Failed" : "Not sent"}: ${result.detail}` });
+          return;
+        }
+        if (action === "start") {
+          const machine = await cloud.start(provider, typeof body.ssh === "string" ? body.ssh : undefined);
+          json(res, 200, { text: `Started ${provider}: machine ${machine.id} (${machine.shell === "none" ? "browser only" : machine.shell}).` });
+          return;
+        }
+        if (action === "exec") {
+          const command = String(body.command ?? "").trim();
+          if (!command) {
+            json(res, 400, { text: "command is needed." });
+            return;
+          }
+          const result = await cloud.exec(provider, command);
+          const text = `exit ${result.code}\n${result.stdout.slice(-4000)}${result.stderr ? `\n[stderr]\n${result.stderr.slice(-2000)}` : ""}`;
+          json(res, 200, { text, isError: result.code !== 0 });
+          return;
+        }
+        if (action === "read_file") {
+          const target = String(body.path ?? "").trim();
+          if (!target) {
+            json(res, 400, { text: "path is needed." });
+            return;
+          }
+          const data = await cloud.get(provider, target);
+          const text = data.length > 8000 ? data.subarray(0, 8000).toString("utf8") : data.toString("utf8");
+          json(res, 200, { text: text.length ? text : `The file ${target} is empty.`, truncated: data.length > 8000 });
+          return;
+        }
+        if (action === "stop") {
+          await cloud.stop(provider);
+          json(res, 200, { text: `Stopped ${provider}.` });
+          return;
+        }
+        json(res, 400, { text: `Unknown action "${action}". Use list, status, test, start, exec, read_file or stop.` });
+      } catch (error) {
+        json(res, 400, { text: (error as Error).message, isError: true });
+      }
+      return;
+    }
+
     if (!path.startsWith("/api/cloud-computers")) return PASS;
+
     if (method === "GET" && path === "/api/cloud-computers") {
-      json(res, 200, { providers: CLOUD_PROVIDERS.map((one) => state(one.id)) });
+      json(res, 200, { providers: cloud.list() });
       return;
     }
 
@@ -48,101 +91,61 @@ export function createCloudComputerRoutes(deps: { dataDir: string }): RouteHandl
     }
     const fields = (body ?? {}) as Record<string, unknown>;
     const id = String(fields.id ?? "");
-    const provider = providerById(id);
-    if (method === "POST" && route !== "key" && !provider) {
+    const known = cloud.list().some((one) => one.id === id);
+    if (method === "POST" && route !== "key" && !known) {
       json(res, 404, { error: "Unknown provider." });
       return;
     }
 
     if (method === "POST" && route === "key") {
-      if (!provider) {
+      if (!known) {
         json(res, 404, { error: "Unknown provider." });
         return;
       }
-      keys.set(id, String(fields.key ?? ""));
-      json(res, 200, { ok: true, provider: state(id) });
+      cloud.saveKey(id, String(fields.key ?? ""));
+      json(res, 200, { ok: true, provider: cloud.list().find((one) => one.id === id) });
       return;
     }
 
     if (method === "POST" && route === "test") {
-      const key = keys.get(id);
-      if (!key) {
-        json(res, 200, { ok: false, detail: "Save the key or credential first.", tested: false });
-        return;
-      }
-      const outcome = await adapterFor(provider!).test(key);
-      results.set(id, { providerId: id, ...outcome, at: Date.now() });
-      json(res, 200, { ...outcome, provider: state(id) });
+      const result = await cloud.test(id);
+      json(res, 200, { ...result, provider: cloud.list().find((one) => one.id === id) });
       return;
     }
 
-    if (method === "POST" && route === "start") {
-      const key = keys.get(id);
-      if (!key) {
-        json(res, 400, { error: "Connect this provider first." });
-        return;
-      }
-      try {
-        const machine = await adapterFor(provider!).start(key, provider!);
-        if (machine.shell === "ssh" && typeof fields.ssh === "string") machine.ssh = fields.ssh;
-        machines.set(id, machine);
+    try {
+      if (method === "POST" && route === "start") {
+        const machine = await cloud.start(id, typeof fields.ssh === "string" ? fields.ssh : undefined);
         json(res, 200, { ok: true, machine });
-      } catch (error) {
-        json(res, 400, { error: (error as Error).message });
-      }
-      return;
-    }
-
-    if (method === "POST" && route === "exec") {
-      const machine = machines.get(id);
-      if (!machine) {
-        json(res, 400, { error: "Start a machine first." });
         return;
       }
-      try {
-        json(res, 200, await adapterFor(provider!).exec(machine, String(fields.command ?? "")));
-      } catch (error) {
-        json(res, 400, { error: (error as Error).message });
-      }
-      return;
-    }
-
-    if (method === "POST" && (route === "put" || route === "get")) {
-      const machine = machines.get(id);
-      if (!machine) {
-        json(res, 400, { error: "Start a machine first." });
+      if (method === "POST" && route === "exec") {
+        json(res, 200, await cloud.exec(id, String(fields.command ?? "")));
         return;
       }
-      const target = String(fields.path ?? "");
-      try {
-        const adapter = adapterFor(provider!);
+      if (method === "POST" && (route === "put" || route === "get")) {
+        const target = String(fields.path ?? "");
         if (route === "put") {
-          await adapter.put(machine, target, Buffer.from(String(fields.contentBase64 ?? ""), "base64"));
+          await cloud.put(id, target, Buffer.from(String(fields.contentBase64 ?? ""), "base64"));
           json(res, 200, { ok: true });
         } else {
-          const data = await adapter.get(machine, target);
+          const data = await cloud.get(id, target);
           json(res, 200, { contentBase64: data.toString("base64") });
         }
-      } catch (error) {
-        json(res, 400, { error: (error as Error).message });
-      }
-      return;
-    }
-
-    if (method === "POST" && route === "stop") {
-      const machine = machines.get(id);
-      if (!machine) {
-        json(res, 400, { error: "No machine is running for this provider." });
         return;
       }
-      await adapterFor(provider!).stop(machine);
-      machines.delete(id);
-      json(res, 200, { ok: true });
+      if (method === "POST" && route === "stop") {
+        await cloud.stop(id);
+        json(res, 200, { ok: true });
+        return;
+      }
+    } catch (error) {
+      json(res, 400, { error: (error as Error).message });
       return;
     }
 
     if (method === "GET" && route === "status") {
-      json(res, 200, { providers: CLOUD_PROVIDERS.map((one) => state(one.id)) });
+      json(res, 200, { providers: cloud.list() });
       return;
     }
 

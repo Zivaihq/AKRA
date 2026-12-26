@@ -64,6 +64,8 @@ export function CloudComputersPage() {
   const [command, setCommand] = useState("echo hello");
   const [output, setOutput] = useState("");
   const [ssh, setSsh] = useState("");
+  const [filePath, setFilePath] = useState("/tmp/akra.txt");
+  const [fileNote, setFileNote] = useState("");
 
   const load = async () => {
     try {
@@ -210,7 +212,41 @@ export function CloudComputersPage() {
                 </button>
               </div>
               {output && <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-black/80 p-2 text-[11px] leading-4 text-white/90">{output}</pre>}
-              <p className="text-[11px] text-ink-secondary">Files: upload and download use the same route (<code>/api/cloud-computers/put</code> and <code>/get</code>) with base64 content.</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <input value={filePath} onChange={(event) => setFilePath(event.target.value)} spellCheck={false}
+                  className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--settings-edge)] bg-transparent px-2 font-mono text-[12px] text-ink outline-none focus:border-ink/30" />
+                <label className={`flex h-8 items-center gap-1 rounded-lg bg-ink/[0.08] px-3 text-[12px] font-medium text-ink ${row.machine ? "cursor-pointer hover:bg-ink/[0.12]" : "pointer-events-none opacity-40"}`}>
+                  Upload
+                  <input type="file" className="hidden" onChange={async (event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (!file || !row.machine) return;
+                    setFileNote("Uploading…");
+                    const bytes = new Uint8Array(await file.arrayBuffer());
+                    let binary = "";
+                    for (let at = 0; at < bytes.length; at += 0x8000) binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+                    const answer = await post("put", { path: filePath, contentBase64: btoa(binary) });
+                    setFileNote(answer ? `Uploaded ${file.name} to ${filePath}.` : "Upload failed. See the message above.");
+                  }} />
+                </label>
+                <button onClick={async () => {
+                  setFileNote("Downloading…");
+                  const answer = await post("get", { path: filePath });
+                  const encoded = typeof answer?.contentBase64 === "string" ? answer.contentBase64 : "";
+                  if (!encoded) { setFileNote("Download failed. See the message above."); return; }
+                  const bytes = Uint8Array.from(atob(encoded), (one) => one.charCodeAt(0));
+                  const blob = new Blob([bytes]);
+                  const url = URL.createObjectURL(blob);
+                  const link = document.createElement("a");
+                  link.href = url;
+                  link.download = filePath.split("/").pop() || "file";
+                  link.click();
+                  URL.revokeObjectURL(url);
+                  setFileNote(`Downloaded ${filePath} (${bytes.length} bytes).`);
+                }} disabled={busy !== "" || !row.machine}
+                  className="h-8 rounded-lg bg-ink/[0.08] px-3 text-[12px] font-medium text-ink hover:bg-ink/[0.12] disabled:opacity-40">Download</button>
+              </div>
+              {fileNote && <p className="text-[11px] text-ink-secondary">{fileNote}</p>}
             </div>
 
             {message && <p className="text-[12px] text-ink-secondary">{message}</p>}

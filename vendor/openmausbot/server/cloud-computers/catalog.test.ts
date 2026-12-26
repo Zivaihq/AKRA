@@ -39,7 +39,7 @@ describe("cloud provider catalogue", () => {
 
   it("builds an adapter for every provider", () => {
     for (const provider of CLOUD_PROVIDERS) {
-      expect(typeof adapterFor(provider).test).toBe("function");
+      expect(typeof adapterFor(provider.id).test).toBe("function");
     }
   });
 });
