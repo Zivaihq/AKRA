@@ -554,6 +554,15 @@
     re = /(?<![\w$])import(?![\w$])\s*(['"])([^'"]+)\1\s*;?/g;
     out = replaceInCode(out, re, (_m, _q, spec) => 'await ' + imp + '(' + JSON.stringify(spec) + ');');
 
+    // Names of exported functions are hoisted, so a circular importer can use
+    // them even while this module is still running. Publish them first.
+    const hoisted = [];
+    re = /(?<![\w$.])export\s+(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)/g;
+    out.replace(re, (m, name) => { if (name) hoisted.push(name); return m; });
+    if (hoisted.length) {
+      out = hoisted.map((name) => '__exports[' + JSON.stringify(name) + '] = ' + name + ';').join('\n') + '\n' + out;
+    }
+
     // export declarations
     re = /(?<![\w$])export\s+(default\s+)?(const|let|var|function\s*\*?|async\s+function\s*\*?|class)\s+([A-Za-z_$][\w$]*)/g;
     out = replaceInCode(out, re, (m, def, kw, name) => {
@@ -1357,6 +1366,22 @@
       if (pathname === '/@vite/client') {
         const hot = { data: {}, accept() {}, acceptExports() {}, dispose() {}, prune() {}, decline() {}, invalidate() {}, on() {}, off() {}, send() {} };
         return { ErrorOverlay: function () {}, createHotContext: () => hot, injectQuery: (u) => u, removeStyle() {}, updateStyle() {} };
+      }
+      // React Fast Refresh runtime. A Vite dev page imports it before the app
+      // boot, so a missing module blocks the whole page. HMR does not apply to
+      // a mounted widget, so a no-op runtime is enough.
+      if (pathname === '/@react-refresh') {
+        // Every hook the React plugin asks for, as a no-op. Vite's dev modules
+        // call these at load time, so each one must exist.
+        const noop = function () {};
+        const runtime = {
+          injectIntoGlobalHook: noop, register: noop, createSignatureFunctionForTransform: () => noop,
+          setSignature: noop, getFamilyByType: () => '', refresh: noop,
+          validateRefreshBoundaryAndEnqueueUpdate: noop, performReactRefresh: noop, scheduleRefresh: noop,
+          setRefreshHandler: noop, getRefreshHandler: () => null,
+          getRefreshReg: () => noop, getRefreshSig: () => noop, setRefreshReg: noop, setRefreshSig: noop,
+        };
+        return Object.assign({ default: runtime }, runtime);
       }
       if (state.moduleCache.has(url)) return state.moduleCache.get(url);
       const code = await fetchText(url, true);

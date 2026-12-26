@@ -289,7 +289,15 @@ async function spawnAndWait() {
     // The built ComfyUI frontend ships beside the backend source, so the app
     // never downloads a frontend package at runtime. CORS lets the board mount
     // the UI in Shadow DOM on its own origin instead of an iframe.
-    const args = [mainPy, '--listen', '127.0.0.1', '--port', String(PORT), '--user-directory', config.userDir, '--disable-auto-launch'];
+    // Models belong to the person, not to the app bundle: a packaged app is
+    // read-only, and downloads must survive updates. Keep them under
+    // <userData>/comfyui/models next to the user directory.
+    const modelsDir = path.join(config.userDir, 'models');
+    const modelFolders = ['checkpoints', 'loras', 'vae', 'controlnet', 'upscale_models', 'embeddings', 'clip', 'clip_vision', 'text_encoders', 'diffusion_models'];
+    for (const folder of modelFolders) {
+      try { fs.mkdirSync(path.join(modelsDir, folder), { recursive: true }); } catch (_) {}
+    }
+    const args = [mainPy, '--listen', '127.0.0.1', '--port', String(PORT), '--user-directory', config.userDir, '--models-directory', modelsDir, '--disable-auto-launch'];
     const frontend = frontendRoot();
     if (frontend) args.push('--front-end-root', frontend);
     args.push('--enable-cors-header', '*');

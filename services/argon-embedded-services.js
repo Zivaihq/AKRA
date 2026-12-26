@@ -278,6 +278,15 @@ async function installVoicebox() {
   progressStep(id, 'Installing voice model support', 68);
   await pipRunner(['git+https://github.com/QwenLM/Qwen3-TTS.git'], { cwd: dir, onLine, allowFailure: true });
 
+  // Fetch the default speech-to-text model now, so the first transcription in
+  // the board does not need a long download. The app's download button uses the
+  // same cache.
+  progressStep(id, 'Downloading the speech-to-text model', 71);
+  await runCommand(python, ['-c', [
+    'from huggingface_hub import snapshot_download',
+    "snapshot_download('openai/whisper-base', allow_patterns=['*.json','*.txt','*.safetensors','*.bin'])",
+  ].join('; ')], { cwd: dir, allowFailure: true, onLine });
+
   // Build the web frontend so the FastAPI backend serves the full UI on 17493.
   progressStep(id, 'Installing voicebox web dependencies', 74);
   const bun = findBun();
@@ -464,6 +473,21 @@ function resolveViteBin(dir) {
   return candidates.find((p) => fs.existsSync(p)) || '';
 }
 
+// Studio's Vite dev server refuses cross-origin reads by default. AKRA reads
+// the UI from the board origin to mount it in Shadow DOM, so keep CORS on in
+// the installed copy. Older copies wrote `cors: false`.
+async function patchHyperframesServeConfig(dir) {
+  const configPath = path.join(dir, 'packages', 'studio', 'vite.config.ts');
+  try {
+    const text = fs.readFileSync(configPath, 'utf8');
+    if (!/cors:\s*false/.test(text)) return;
+    fs.writeFileSync(configPath, text.replace(/cors:\s*false/, 'cors: { origin: "*" }'));
+    log('hyperframes: enabled CORS for the native board mount');
+  } catch (error) {
+    log('hyperframes: could not enable CORS', error && error.message ? error.message : error);
+  }
+}
+
 async function spawnHyperframes() {
   const spec = SERVICE_SPECS.hyperframes;
   const dir = serviceDir('hyperframes');
@@ -471,6 +495,7 @@ async function spawnHyperframes() {
   if (!bun) throw new Error('bun is required for hyperframes');
   const viteBin = resolveViteBin(dir);
   if (!viteBin) throw new Error('hyperframes Vite binary is missing');
+  await patchHyperframesServeConfig(dir);
   if (await probe(spec.url + '/')) {
     states.hyperframes.running = true;
     states.hyperframes.healthy = true;
