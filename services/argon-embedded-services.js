@@ -197,10 +197,13 @@ async function gitSync(id) {
     }
     progressStep(id, 'Copying bundled ' + spec.name + ' source', 6);
     if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
-    fs.cpSync(vendored, dir, {
-      recursive: true,
-      filter: (src) => !/(^|\/)\.git(\/|$)/.test(src),
-    });
+    // Do not copy build caches. The e-wallet runs from its prebuilt frontend
+    // and its own Maven wrapper, so its `node_modules` is never needed here
+    // (it was about 460 MB in every profile).
+    const skipCache = (src) => !/(^|\/)\.git(\/|$)/.test(src)
+      && !(id === 'e-wallet' && /(^|\/)node_modules(\/|$)/.test(src))
+      && !/(^|\/)(__pycache__|\.venv|venv|target|\.next)(\/|$)/.test(src);
+    fs.cpSync(vendored, dir, { recursive: true, filter: skipCache });
     try { fs.writeFileSync(stampFile, vendored); } catch (_) {}
     return;
   }

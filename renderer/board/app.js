@@ -1952,8 +1952,15 @@
   }
 
   refreshSystem();
-  setInterval(refreshSystem, 2000);
+  setInterval(() => { if (!document.hidden) refreshSystem(); }, 5000);
   document.addEventListener('visibilitychange', () => {
+    document.body.classList.toggle('is-hidden', document.hidden);
+    // Widget UIs pause while the board is hidden (minimized or in the
+    // background) and pick up again when it is shown.
+    try {
+      const host = window.NF && window.NF.NativeWidgetHost;
+      if (host) { if (document.hidden) host.pauseAll(); else host.resumeAll(); }
+    } catch (_) {}
     if (!document.hidden) refreshSystem();
   });
 
@@ -3613,7 +3620,25 @@
   function rkShow(tab) {
     if (rkRail) rkRail.querySelectorAll('button[data-rk-tab]').forEach((b) => b.classList.toggle('on', b.dataset.rkTab === tab));
     Object.entries(rkPanes).forEach(([key, node]) => { if (node) node.hidden = key !== tab; });
-    Object.values(rkServiceState).forEach((st) => { st.active = st.id === tab; });
+    Object.values(rkServiceState).forEach((st) => {
+      st.active = st.id === tab;
+      const invoke = window.electronAPI && window.electronAPI.invoke;
+      if (st.id === tab) {
+        // Back in this tab: cancel a pending idle stop and start the backend.
+        clearTimeout(st.idleTimer);
+        st.idleTimer = null;
+      } else {
+        // Leave the tab: free the mounted UI now, then stop the backend when
+        // it stays unused for a while. A long job still has time to finish.
+        try { if (st.clearNative) st.clearNative(); } catch (_) {}
+        if (st.last && st.last.running && invoke && !st.idleTimer) {
+          st.idleTimer = setTimeout(() => {
+            st.idleTimer = null;
+            if (!st.active) { try { invoke('embedded:stop', st.id); } catch (_) {} }
+          }, 5 * 60 * 1000);
+        }
+      }
+    });
     if (tab === 'freellmapi') rkLlmLoad();
     const svc = rkServiceState[tab];
     if (svc && svc.kick) {

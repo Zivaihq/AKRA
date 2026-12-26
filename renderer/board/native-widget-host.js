@@ -638,6 +638,9 @@
       title: opts.widgetName || widgetId,
       readyState: 'loading',
       destroyed: false,
+      paused: false,
+      replay: new Set(),
+      recentRaf: null,
       timers: new Set(),
       intervals: new Set(),
       rafs: new Set(),
@@ -828,6 +831,7 @@
       const id = realWin.setTimeout(() => {
         state.timers.delete(id);
         if (state.destroyed) return;
+        if (state.paused) { state.replay.add(() => trackedSetTimeout(fn, ms, ...args)); return; }
         try {
           if (typeof fn === 'function') fn.apply(windowProxy, args);
           else (0, eval)(String(fn));
@@ -840,6 +844,7 @@
     function trackedSetInterval(fn, ms, ...args) {
       const id = realWin.setInterval(() => {
         if (state.destroyed) return;
+        if (state.paused) return;
         try {
           if (typeof fn === 'function') fn.apply(windowProxy, args);
           else (0, eval)(String(fn));
@@ -853,6 +858,7 @@
       const id = realWin.requestAnimationFrame((ts) => {
         state.rafs.delete(id);
         if (state.destroyed) return;
+        if (state.paused) { state.recentRaf = fn; return; }
         try { fn.call(windowProxy, ts); } catch (err) { reportError(err); }
       });
       state.rafs.add(id);
@@ -1673,6 +1679,38 @@
     return state;
   }
 
+  // Stop the timers, animation frames and CSS animations of a mounted UI.
+  // The page stays in place, so a resume loses nothing.
+  function pause(state) {
+    if (!state || state.paused) return;
+    state.paused = true;
+    try {
+      const style = realDoc.createElement('style');
+      style.setAttribute('data-akra-pause', '1');
+      style.textContent = '*,*::before,*::after{animation-play-state:paused !important;transition:none !important}';
+      if (state.rootEl) state.rootEl.appendChild(style);
+    } catch (_) {}
+  }
+
+  function resume(state) {
+    if (!state || !state.paused) return;
+    state.paused = false;
+    try {
+      if (state.rootEl) state.rootEl.querySelectorAll('style[data-akra-pause]').forEach((n) => n.remove());
+    } catch (_) {}
+    const queued = state.replay;
+    state.replay = new Set();
+    queued.forEach((fn) => { try { fn(); } catch (_) {} });
+    if (state.recentRaf) {
+      const fn = state.recentRaf;
+      state.recentRaf = null;
+      trackedRaf(fn);
+    }
+  }
+
+  function pauseAll() { HOSTS.forEach((state) => pause(state)); }
+  function resumeAll() { HOSTS.forEach((state) => resume(state)); }
+
   function unmount(frameEl) {
     const state = HOSTS.get(frameEl);
     if (!state) return;
@@ -1689,5 +1727,5 @@
   function mountHtml(frameEl, html, opts) {
     return mount(frameEl, Object.assign({}, opts || {}, { html: String(html == null ? '' : html) }));
   }
-  window.NF.NativeWidgetHost = { mount, mountHtml, unmount, get, stateOf };
+  window.NF.NativeWidgetHost = { mount, mountHtml, unmount, get, stateOf, pause, resume, pauseAll, resumeAll };
 })();
