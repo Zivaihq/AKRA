@@ -34,7 +34,7 @@ export function createCloudComputerRoutes(deps: { cloud: CloudComputers }): Rout
         }
         if (action === "test") {
           const result = await cloud.test(provider);
-          json(res, 200, { text: `${result.ok ? "Worked" : result.tested ? "Failed" : "Not sent"}: ${result.detail}` });
+          json(res, 200, { text: `${result.ok ? "Worked" : result.tested ? "Failed" : "Not sent"}: ${result.detail}`, isError: !result.ok });
           return;
         }
         if (action === "start") {

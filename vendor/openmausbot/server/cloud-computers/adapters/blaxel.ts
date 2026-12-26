@@ -32,10 +32,18 @@ export const blaxel: ProviderAdapter = {
     return { code: typeof answer?.exitCode === "number" ? answer.exitCode : 1, stdout: String(answer?.stdout ?? ""), stderr: String(answer?.stderr ?? "") };
   },
   async put(key, machine, path, data) {
-    await callText(`${sandboxBase(machine)}/filesystem/${path.replace(/^\//, "")}`, jsonBody("PUT", { content: data.toString("base64"), isBase64: true }, bearer(key)), "Blaxel write file");
+    const form = new FormData();
+    form.set("file", new Blob([new Uint8Array(data)]), path.split("/").pop() || "file");
+    const answer = await fetch(`${sandboxBase(machine)}/filesystem/${encodeURIComponent(path)}`, {
+      method: "PUT",
+      headers: bearer(key),
+      body: form,
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (!answer.ok) throw new Error(`Blaxel write file: HTTP ${answer.status} ${(await answer.text()).slice(0, 200)}`);
   },
   async get(key, machine, path) {
-    return callBytes(`${sandboxBase(machine)}/filesystem/${path.replace(/^\//, "")}`, { headers: { ...bearer(key), accept: "application/octet-stream" } }, "Blaxel read file");
+    return callBytes(`${sandboxBase(machine)}/filesystem/${encodeURIComponent(path)}`, { headers: { ...bearer(key), accept: "application/octet-stream" } }, "Blaxel read file");
   },
   async stop(key, machine) {
     await callText(`${API}/sandboxes/${encodeURIComponent(machine.data.name)}`, { method: "DELETE", headers: bearer(key) }, "Blaxel delete sandbox");

@@ -14,6 +14,7 @@ interface Machine {
   id: string;
   shell: "http" | "ssh" | "none";
   ssh?: string;
+  browserUrl?: string;
 }
 
 interface Row {
@@ -66,6 +67,7 @@ export function CloudComputersPage() {
   const [ssh, setSsh] = useState("");
   const [filePath, setFilePath] = useState("/tmp/akra.txt");
   const [fileNote, setFileNote] = useState("");
+  const [outputIsError, setOutputIsError] = useState(false);
 
   const load = async () => {
     try {
@@ -103,6 +105,21 @@ export function CloudComputersPage() {
     }
   };
 
+  const runCommand = async () => {
+    const answer = await post("exec", { command });
+    if (!answer) return;
+    if (typeof answer.code === "number") {
+      const stdout = typeof answer.stdout === "string" ? answer.stdout : "";
+      const stderr = typeof answer.stderr === "string" ? answer.stderr : "";
+      const body = [stdout, stderr ? `[stderr]\n${stderr}` : ""].filter(Boolean).join("\n");
+      setOutput(`exit ${answer.code}\n${body || "(no output)"}`);
+      setOutputIsError(answer.code !== 0);
+    } else if (typeof answer.output === "string") {
+      setOutput(answer.output);
+      setOutputIsError(false);
+    }
+  };
+
   return (
     <div className="flex min-h-full flex-col gap-4 p-4">
       <div>
@@ -124,7 +141,7 @@ export function CloudComputersPage() {
       <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
         <div className="flex max-h-[520px] flex-col gap-1 overflow-y-auto rounded-xl border border-[var(--settings-edge)] p-1">
           {shown.map((one) => (
-            <button key={one.id} onClick={() => { setSelected(one.id); setKey(""); setMessage(""); setOutput(""); }}
+            <button key={one.id} onClick={() => { setSelected(one.id); setKey(""); setMessage(""); setOutput(""); setOutputIsError(false); setFileNote(""); setSsh(""); }}
               className={`flex flex-col gap-1 rounded-lg px-2.5 py-2 text-start ${selected === one.id ? "bg-ink/[0.07]" : "hover:bg-ink/[0.04]"}`}>
               <span className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
                 {one.name}
@@ -172,7 +189,7 @@ export function CloudComputersPage() {
                 <input value={key} onChange={(event) => setKey(event.target.value)} type="password" autoComplete="off" spellCheck={false}
                   placeholder={row.connected ? `Saved: ${row.masked}` : row.access === "CLI" ? "root@203.0.113.10" : "Paste the key"}
                   className="h-8 flex-1 rounded-lg border border-[var(--settings-edge)] bg-transparent px-2 text-[13px] text-ink outline-none focus:border-ink/30" />
-                <button onClick={() => void post("key", { key })} disabled={busy !== ""}
+                <button onClick={async () => { const answer = await post("key", { key }); if (answer?.ok) setKey(""); }} disabled={busy !== ""}
                   className="h-8 rounded-lg bg-ink/[0.08] px-3 text-[12px] font-medium text-ink hover:bg-ink/[0.12] disabled:opacity-50">Save</button>
                 <button onClick={() => void post("test")} disabled={busy !== ""}
                   className="flex h-8 items-center gap-1 rounded-lg bg-ink px-3 text-[12px] font-medium text-white disabled:opacity-50">
@@ -199,19 +216,30 @@ export function CloudComputersPage() {
                 <span className="text-[12px] text-ink-secondary">{row.machine ? `Running ${row.machine.id}` : "No machine running"}</span>
               </div>
               {row.group === "cli-ssh" && (
-                <input value={ssh} onChange={(event) => setSsh(event.target.value)} placeholder="user@host for this VM"
+                <input value={ssh} onChange={(event) => setSsh(event.target.value)} placeholder="user@host for this VM (optional override)"
                   className="h-8 rounded-lg border border-[var(--settings-edge)] bg-transparent px-2 text-[13px] text-ink outline-none focus:border-ink/30" />
+              )}
+              {row.machine?.shell === "none" && (
+                <div className="rounded-md bg-amber-500/10 px-2.5 py-1.5 text-[11px] leading-4 text-amber-800 dark:text-amber-300">
+                  Browser-only session (no shell on this provider).{row.machine.browserUrl ? " CDP / WebSocket URL is active for browser tools." : ""}
+                </div>
               )}
               <div className="flex gap-2">
                 <input value={command} onChange={(event) => setCommand(event.target.value)} spellCheck={false}
+                  placeholder="Shell command to run, e.g. uname -a"
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter" || busy !== "" || !row.machine) return;
+                    event.preventDefault();
+                    void runCommand();
+                  }}
                   className="h-8 flex-1 rounded-lg border border-[var(--settings-edge)] bg-transparent px-2 font-mono text-[12px] text-ink outline-none focus:border-ink/30" />
-                <button onClick={async () => { const answer = await post("exec", { command }); if (answer && typeof answer.output === "string") setOutput(answer.output); }}
+                <button onClick={() => void runCommand()}
                   disabled={busy !== "" || !row.machine}
                   className="flex h-8 items-center gap-1 rounded-lg bg-ink px-3 text-[12px] font-medium text-white disabled:opacity-40">
                   {busy === "exec" ? <Loader2 size={12} className="animate-spin" /> : <Terminal size={12} />} Run
                 </button>
               </div>
-              {output && <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-black/80 p-2 text-[11px] leading-4 text-white/90">{output}</pre>}
+              {output && <pre className={`max-h-40 overflow-auto whitespace-pre-wrap rounded-md p-2 text-[11px] leading-4 ${outputIsError ? "bg-red-950/90 text-red-100" : "bg-black/80 text-white/90"}`}>{output}</pre>}
               <div className="flex flex-wrap items-center gap-2">
                 <input value={filePath} onChange={(event) => setFilePath(event.target.value)} spellCheck={false}
                   className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--settings-edge)] bg-transparent px-2 font-mono text-[12px] text-ink outline-none focus:border-ink/30" />
@@ -232,9 +260,9 @@ export function CloudComputersPage() {
                 <button onClick={async () => {
                   setFileNote("Downloading…");
                   const answer = await post("get", { path: filePath });
-                  const encoded = typeof answer?.contentBase64 === "string" ? answer.contentBase64 : "";
-                  if (!encoded) { setFileNote("Download failed. See the message above."); return; }
-                  const bytes = Uint8Array.from(atob(encoded), (one) => one.charCodeAt(0));
+                  if (!answer || typeof answer.contentBase64 !== "string") { setFileNote("Download failed. See the message above."); return; }
+                  const encoded = answer.contentBase64;
+                  const bytes = encoded ? Uint8Array.from(atob(encoded), (one) => one.charCodeAt(0)) : new Uint8Array(0);
                   const blob = new Blob([bytes]);
                   const url = URL.createObjectURL(blob);
                   const link = document.createElement("a");

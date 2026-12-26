@@ -76,7 +76,8 @@ export class CloudComputers {
     const provider = this.provider(providerId);
     const key = this.keys.get(providerId);
     if (!key) throw new Error(`${provider.name}: connect this provider first (save its key or SSH target).`);
-    const machine = await this.adapters(providerId).start(key);
+    const credential = provider.group === "cli-ssh" && ssh?.trim() ? ssh.trim() : key;
+    const machine = await this.adapters(providerId).start(credential);
     if (machine.shell === "ssh" && ssh?.trim()) machine.ssh = ssh.trim();
     this.machines.set(providerId, machine);
     return machine;

@@ -25,10 +25,12 @@ export const kernel: ProviderAdapter = {
     const answer = await callJson(`${API}/browsers/${encodeURIComponent(machine.data.session)}/process/exec`, {
       method: "POST", headers: { ...bearer(key), "content-type": "application/json" }, body: JSON.stringify({ command: "/bin/sh", args: ["-lc", command] }),
     }, "Kernel command");
+    const outB64 = answer?.stdout_b64 ?? answer?.stdout;
+    const errB64 = answer?.stderr_b64 ?? answer?.stderr;
     return {
       code: typeof answer?.exit_code === "number" ? answer.exit_code : 1,
-      stdout: answer?.stdout ? Buffer.from(String(answer.stdout), "base64").toString("utf8") : "",
-      stderr: answer?.stderr ? Buffer.from(String(answer.stderr), "base64").toString("utf8") : "",
+      stdout: outB64 ? Buffer.from(String(outB64), "base64").toString("utf8") : "",
+      stderr: errB64 ? Buffer.from(String(errB64), "base64").toString("utf8") : "",
     };
   },
   async put(key, machine, path, data) {

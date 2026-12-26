@@ -9,6 +9,15 @@ function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
+function parseExitCode(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return null;
+}
+
 export const vercel: ProviderAdapter = {
   async test(key): Promise<CloudTestResult> {
     try {
@@ -41,8 +50,10 @@ export const vercel: ProviderAdapter = {
         const item = JSON.parse(line);
         if (item.stream === "stdout" && typeof item.data === "string") stdout += item.data;
         else if (item.stream === "stderr" && typeof item.data === "string") stderr += item.data;
-        else if (typeof item.command?.exitCode === "number") code = item.command.exitCode;
-        else if (typeof item.exitCode === "number") code = item.exitCode;
+        else {
+          const exit = parseExitCode(item.command?.exitCode ?? item.exitCode);
+          if (exit !== null) code = exit;
+        }
       } catch { /* a non-JSON line is skipped */ }
     }
     if (code === null) throw new Error(`Vercel command ended without an exit code. ${stderr.slice(0, 200)}`);

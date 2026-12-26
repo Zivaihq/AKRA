@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import type { CloudProvider } from "../catalog.ts";
 import type { CloudTestResult, ExecOutcome, ProviderAdapter } from "./types.ts";
 
-export function runLocal(bin: string, args: string[], input?: string): Promise<ExecOutcome & { output: string }> {
+export function runLocal(bin: string, args: string[], input?: string | Buffer): Promise<ExecOutcome & { output: string }> {
   return new Promise((resolve) => {
     const child = spawn(bin, args, { stdio: ["pipe", "pipe", "pipe"] });
     let stdout = "";
@@ -14,6 +14,10 @@ export function runLocal(bin: string, args: string[], input?: string): Promise<E
     child.on("close", (code) => resolve({ code: code ?? 1, stdout, stderr, output: `${stdout}${stderr}`.slice(-4000) }));
     child.stdin.end(input ?? "");
   });
+}
+
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
 export function cliSshAdapter(provider: CloudProvider): ProviderAdapter {
@@ -48,17 +52,15 @@ export function cliSshAdapter(provider: CloudProvider): ProviderAdapter {
     },
     async put(_key, machine, path, data) {
       if (!machine.ssh) throw new Error("No SSH target saved for this machine.");
-      const code = await new Promise<number>((done) => {
-        const child = spawn("scp", ["-q", "-", `${machine.ssh}:${path}`], { stdio: ["pipe", "ignore", "ignore"] });
-        child.on("error", () => done(127));
-        child.on("close", (value) => done(value ?? 1));
-        child.stdin.end(data);
-      });
-      if (code !== 0) throw new Error(`scp failed with exit ${code}.`);
+      const slash = path.lastIndexOf("/");
+      const dir = slash > 0 ? path.slice(0, slash) : slash === 0 ? "/" : ".";
+      const remoteCmd = `mkdir -p ${shellQuote(dir)} && cat > ${shellQuote(path)}`;
+      const result = await runLocal("ssh", ["-o", "BatchMode=yes", machine.ssh, remoteCmd], data);
+      if (result.code !== 0) throw new Error(`upload failed (exit ${result.code}): ${result.stderr.slice(0, 200)}`);
     },
     async get(_key, machine, path) {
       if (!machine.ssh) throw new Error("No SSH target saved for this machine.");
-      const result = await runLocal("ssh", [machine.ssh, `cat ${JSON.stringify(path)}`]);
+      const result = await runLocal("ssh", ["-o", "BatchMode=yes", machine.ssh, `cat ${shellQuote(path)}`]);
       if (result.code !== 0) throw new Error(`read failed: ${result.stderr.slice(0, 200)}`);
       return Buffer.from(result.stdout);
     },

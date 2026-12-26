@@ -26,6 +26,8 @@ describe("cloud provider catalogue", () => {
     expect(providerById("digitalocean")?.group).toBe("cli-ssh");
     expect(providerById("browserless")?.group).toBe("browser");
     expect(providerById("e2b")?.group).toBe("sandbox");
+    expect(providerById("fly-io-sprites")?.group).toBe("sandbox");
+    expect(providerById("fly-io-sprites")?.access).toBe("API key");
   });
 
   it("gives every provider a numbered plain-word guide", () => {

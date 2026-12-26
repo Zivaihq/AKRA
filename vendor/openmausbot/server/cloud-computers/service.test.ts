@@ -103,11 +103,38 @@ describe("internal route end to end with a fake adapter", () => {
     const { json: sendJson, readBody } = await import("../harness/http.ts");
     const cloud = new CloudComputers(mkdtempSync(join(tmpdir(), "akra-cloud-route-")));
     const route = createCloudComputerRoutes({ cloud });
-    let answered: { text: string; isError?: boolean } = { text: "" };
-    const res = { statusCode: 0, headersSent: false, writableEnded: false, setHeader() {}, writeHead() {}, end(body: string) { answered = JSON.parse(body); } } as never;
-    const req = { method: "POST", on(event: string, fn: (chunk?: Buffer) => void) { if (event === "data") fn(Buffer.from(JSON.stringify({ action: "start", provider: "e2b" }))); if (event === "end") fn(); return this; }, setEncoding() {} } as never;
-    await route({ req, res, url: new URL("http://127.0.0.1/api/internal/cloud-computers"), path: "/api/internal/cloud-computers", method: "POST", auth: { kind: "loopback" } as never, json: sendJson, readBody });
-    expect(answered.isError).toBe(true);
-    expect(answered.text).toMatch(/connect this provider first/);
+    const call = async (body: unknown) => {
+      let answered: { text: string; isError?: boolean } = { text: "" };
+      const res = { statusCode: 0, headersSent: false, writableEnded: false, setHeader() {}, writeHead() {}, end(raw: string) { answered = JSON.parse(raw); } } as never;
+      const req = { method: "POST", on(event: string, fn: (chunk?: Buffer) => void) { if (event === "data") fn(Buffer.from(JSON.stringify(body))); if (event === "end") fn(); return this; }, setEncoding() {} } as never;
+      await route({ req, res, url: new URL("http://127.0.0.1/api/internal/cloud-computers"), path: "/api/internal/cloud-computers", method: "POST", auth: { kind: "loopback" } as never, json: sendJson, readBody });
+      return answered;
+    };
+    const started = await call({ action: "start", provider: "e2b" });
+    expect(started.isError).toBe(true);
+    expect(started.text).toMatch(/connect this provider first/);
+    const tested = await call({ action: "test", provider: "e2b" });
+    expect(tested.isError).toBe(true);
+    expect(tested.text).toMatch(/Not sent:.*save the key/i);
+  });
+
+  it("reads Kernel stdout_b64/stderr_b64 and Vercel string exitCode", async () => {
+    const realFetch = globalThis.fetch;
+    try {
+      const { kernel } = await import("./adapters/kernel.ts");
+      const { vercel } = await import("./adapters/vercel.ts");
+      globalThis.fetch = async (url) => {
+        if (String(url).includes("onkernel.com")) {
+          return new Response(JSON.stringify({ exit_code: 0, stdout_b64: Buffer.from("ok-kernel").toString("base64"), stderr_b64: Buffer.from("warn").toString("base64") }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ command: { exitCode: "0" } }) + "\n" + JSON.stringify({ stream: "stdout", data: "ok-vercel" }) + "\n", { status: 200 });
+      };
+      const kOut = await kernel.exec("k", { id: "s1", providerId: "kernel", shell: "http", data: { session: "s1" }, createdAt: 0 }, "echo hi");
+      expect(kOut).toEqual({ code: 0, stdout: "ok-kernel", stderr: "warn" });
+      const vOut = await vercel.exec("v", { id: "v1", providerId: "vercel-sandbox", shell: "http", data: { name: "v1", session: "s1" }, createdAt: 0 }, "echo hi");
+      expect(vOut).toEqual({ code: 0, stdout: "ok-vercel", stderr: "" });
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 });

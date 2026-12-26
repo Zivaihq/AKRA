@@ -20,6 +20,10 @@ function eventsOf(text: string): SpriteEvent[] {
   return out;
 }
 
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
 function join(events: SpriteEvent[], field: "stdout" | "stderr"): string {
   return events.map((event) => typeof event[field] === "string" ? event[field] : "").join("");
 }
@@ -51,12 +55,12 @@ export const sprites: ProviderAdapter = {
     return { code: end.exit_status ?? 1, stdout: join(events, "stdout"), stderr: join(events, "stderr") };
   },
   async put(key, machine, path, data) {
-    await callText(`${API}/v1/sprites/${encodeURIComponent(machine.data.sprite)}/fs/write?path=${encodeURIComponent(path)}`, {
+    await callText(`${API}/v1/sprites/${encodeURIComponent(machine.data.sprite)}/fs/write?path=${encodeURIComponent(path)}&mkdir=true`, {
       method: "PUT", headers: headers(key, { "content-type": "application/octet-stream" }), body: data,
     }, "Sprites write file");
   },
   async get(key, machine, path) {
-    const result = await this.exec(key, machine, `base64 < ${JSON.stringify(path)}`);
+    const result = await this.exec(key, machine, `base64 < ${shellQuote(path)}`);
     if (result.code !== 0) throw new Error(`Sprites read file failed: ${result.stderr.slice(0, 200)}`);
     return Buffer.from(result.stdout.replace(/\s+/g, ""), "base64");
   },

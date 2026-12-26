@@ -32,7 +32,7 @@ export const CLOUD_PROVIDERS: CloudProvider[] = [
   { id: "daytona", name: "Daytona", freeTier: "Trial credits", offer: "$200 in free compute", cardRequired: false, access: "API key", features: ["Compute", "GPU", "persistent disk", "checkpoints"], pricing: "https://www.daytona.io/pricing", docs: "https://www.daytona.io/docs", group: "sandbox" },
   { id: "blaxel", name: "Blaxel", freeTier: "Trial credits", offer: "Up to $200 in free trial credits", cardRequired: false, access: "API key", features: ["Compute", "persistent disk", "checkpoints"], pricing: "https://blaxel.ai/pricing", docs: "https://docs.blaxel.ai", group: "sandbox" },
   { id: "e2b", name: "E2B", freeTier: "Trial credits", offer: "$100 one-time credit", cardRequired: false, access: "API key", features: ["Compute", "browser", "persistent disk", "checkpoints"], pricing: "https://e2b.dev/pricing", docs: "https://e2b.dev/docs", group: "sandbox" },
-  { id: "fly-io-sprites", name: "Fly.io Sprites", freeTier: "Monthly free", offer: "$1 trial credit / $5 usage per month", cardRequired: false, access: "CLI", features: ["Compute", "persistent disk", "checkpoints"], pricing: "https://sprites.dev", docs: "https://fly.io/docs/sprites/", group: "cli-ssh", cli: {"bin":"fly","login":"fly auth login","key":"API token"} },
+  { id: "fly-io-sprites", name: "Fly.io Sprites", freeTier: "Monthly free", offer: "$1 trial credit / $5 usage per month", cardRequired: false, access: "API key", features: ["Compute", "persistent disk", "checkpoints"], pricing: "https://sprites.dev", docs: "https://fly.io/docs/sprites/", group: "sandbox", cli: {"bin":"fly","login":"fly auth login","key":"API token"} },
   { id: "steel", name: "Steel", freeTier: "Trial credits", offer: "$30 one-time credits", cardRequired: false, access: "API key", features: ["Compute", "browser", "persistent disk"], pricing: "https://steel.dev/pricing", docs: "https://docs.steel.dev", group: "sandbox" },
   { id: "browserbase", name: "Browserbase", freeTier: "Monthly free", offer: "1 browser hour", cardRequired: false, access: "API key", features: ["Compute", "browser"], pricing: "https://www.browserbase.com/pricing", docs: "https://docs.browserbase.com", group: "sandbox" },
   { id: "anchor-browser", name: "Anchor Browser", freeTier: "Monthly free", offer: "5 credits/month", cardRequired: false, access: "API key", features: ["Compute", "browser"], pricing: "https://anchorbrowser.io/pricing", docs: "https://docs.anchorbrowser.io", group: "sandbox" },
@@ -82,6 +82,10 @@ export function setupGuide(provider: CloudProvider): string[] {
       ? "Open the widget and the bot can use this browser through its browser tool."
       : "Start a machine, then the bot can run shell commands and move files in and out of it.",
   ];
-  if (provider.group === "sandbox") steps.push("This provider has no public API for starting a machine in every plan. If the test fails with a 404, use the provider dashboard and paste a running sandbox id in the guide card.");
+  if (provider.id === "modal-sandboxes") {
+    steps.push("Modal Sandboxes have no public REST API for start, exec, or files in AKRA yet. Use the Modal SDK or CLI (modal token set), or its dashboard.");
+  } else if (provider.group === "sandbox") {
+    steps.push("If this provider has no public API adapter wired in AKRA yet, Test connection will say so honestly; use its dashboard or CLI until an adapter is added.");
+  }
   return steps;
 }
