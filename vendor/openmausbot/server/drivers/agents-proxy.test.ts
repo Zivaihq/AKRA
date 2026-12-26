@@ -713,6 +713,7 @@ describe("agents-proxy MCP surface", () => {
       "skill_manage",
       "mcp_server",
       "app_settings",
+      "cloud_computer",
     ]);
     const tool = (name: string) => list.result.tools.find((entry: { name: string }) => entry.name === name);
     const coordinate = tool("coordinate_bots");
