@@ -3425,6 +3425,11 @@
       const invoke = window.electronAPI && window.electronAPI.invoke;
       if (!invoke) throw new Error('The embedded engine is only available inside AKRA.');
       result = await invoke(restart ? 'freellmapi:restart' : 'freellmapi:status');
+      if (!restart && result && !result.running) {
+        // Nothing starts the embedded router on its own; do it the first time
+        // its tab asks for the dashboard.
+        result = await invoke('freellmapi:start');
+      }
     } catch (error) {
       result = { running: false, error: String((error && error.message) || error || 'Could not reach the embedded engine') };
     }

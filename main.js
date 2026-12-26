@@ -1500,6 +1500,7 @@ ipcMain.handle('permissions:request', async () => {
 // retries a failed boot. Both return the same { running, starting, port,
 // endpoint, error } shape to the board and the ARGON widget.
 ipcMain.handle('freellmapi:status', async () => freeLlmApi.status());
+ipcMain.handle('freellmapi:start', async () => freeLlmApi.start());
 ipcMain.handle('freellmapi:restart', async () => freeLlmApi.restart());
 
 // Embedded OpenWhispr Control Panel: same status/restart contract for the

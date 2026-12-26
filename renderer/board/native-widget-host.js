@@ -12,6 +12,25 @@
   const HEAD_TAGS = { SCRIPT: 1, LINK: 1, STYLE: 1 };
   const INLINE_EVENT_RE = /^on[a-z]+$/i;
 
+  // Each widget that is loaded as a real ES module graph gets its own slot in
+  // this registry. Every module of that widget starts with a prologue that
+  // reads its own document, window and timers from the slot.
+  const ESM_SCOPES = (window.__NF_ESM_SCOPES__ = window.__NF_ESM_SCOPES__ || Object.create(null));
+  let esmSeq = 0;
+
+  const MODULE_SPECIFIER_RE = /(^|[;}\n])\s*(?:import|export)(?:\s*[^;()]*?\bfrom)?\s*(['"])([^'"\n]+)\2/g;
+
+  function esmPrelude(key) {
+    const names = ['document', 'window', 'self', 'globalThis', 'location', 'history', 'localStorage', 'sessionStorage',
+      'fetch', 'XMLHttpRequest', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval',
+      'requestAnimationFrame', 'cancelAnimationFrame', 'addEventListener', 'removeEventListener',
+      'dispatchEvent', 'postMessage', 'matchMedia', 'EventSource'];
+    const decl = names.map((n) => `const ${n}=__s.${n};`).join(' ');
+    // The shadow names include globalThis, so the lookup cannot use it
+    // directly: that would hit the new binding before it is initialized.
+    return `const __s=new Function('return globalThis')().__NF_ESM_SCOPES__[${JSON.stringify(key)}];` + decl + '\n';
+  }
+
   function realFetch(url, init) {
     return window.fetch.call(window, url, init);
   }
@@ -764,6 +783,15 @@
     }
     state.XMLHttpRequest = ScopedXMLHttpRequest;
 
+    class ScopedEventSource extends realWin.EventSource {
+      constructor(url, options) {
+        let next = url;
+        try { next = new URL(String(url), state.baseUrl).href; } catch (_) {}
+        super(next, options);
+      }
+    }
+    state.EventSource = ScopedEventSource;
+
     /* ----- virtual history ----- */
     // Single-page apps push routes with window.history. The real board shares
     // that object, so without this the wallet changed the board's own URL to
@@ -1299,7 +1327,7 @@
     const runCode = async (code, url) => {
       state.currentScript = makeCurrentScriptStub(url);
       try {
-        if (isModule) await runModuleCode(code, url, state);
+        if (isModule) await runModuleScript(code, url, state);
         else runClassicCode(code, url, state);
       } finally { state.currentScript = null; }
     };
@@ -1457,6 +1485,83 @@
       return runModuleCode(code, url, state);
     };
     return importFn;
+  }
+
+  // Load a built widget as a real ES module graph. Every file becomes a blob
+  // module with its own base URL and a prologue that binds the widget's
+  // document, window and timers, so the browser itself resolves the graph:
+  // circular imports, live bindings and export lists all behave normally.
+  async function loadRealModuleGraph(entryUrl, state, fallbackCode, fallbackUrl) {
+    const key = state.esmKey || (state.esmKey = 'nfw' + (++esmSeq));
+    if (!state.esmCache) state.esmCache = new Map();
+    if (!state.esmUrls) state.esmUrls = new Set();
+    const resolving = new Set();
+    const wp = state.windowProxy;
+    ESM_SCOPES[key] = {
+      document: state.documentProxy, window: wp, self: wp, globalThis: wp,
+      location: state.locationProxy, history: state.historyProxy,
+      localStorage: window.localStorage, sessionStorage: window.sessionStorage,
+      fetch: wp.fetch, XMLHttpRequest: state.XMLHttpRequest || window.XMLHttpRequest,
+      setTimeout: wp.setTimeout, setInterval: wp.setInterval,
+      clearTimeout: wp.clearTimeout, clearInterval: wp.clearInterval,
+      requestAnimationFrame: wp.requestAnimationFrame, cancelAnimationFrame: wp.cancelAnimationFrame,
+      addEventListener: wp.addEventListener, removeEventListener: wp.removeEventListener,
+      dispatchEvent: wp.dispatchEvent, postMessage: wp.postMessage, matchMedia: wp.matchMedia,
+      EventSource: state.EventSource || window.EventSource,
+    };
+
+    async function build(url) {
+      if (state.esmCache.has(url)) return state.esmCache.get(url);
+      if (resolving.has(url)) throw new Error('module cycle at ' + url);
+      resolving.add(url);
+      let code = await fetchText(url);
+      const specs = [];
+      code.replace(MODULE_SPECIFIER_RE, (m, head, quote, spec) => { specs.push(spec); return m; });
+      for (const spec of Array.from(new Set(specs))) {
+        if (/^(data:|blob:)/.test(spec)) continue;
+        let target;
+        if (/^\.{0,2}\//.test(spec)) target = new URL(spec, url).href;
+        else if (/^https?:/.test(spec)) target = spec;
+        else if (state.importMap && Object.prototype.hasOwnProperty.call(state.importMap, spec)) target = new URL(state.importMap[spec], state.baseUrl).href;
+        else continue;
+        let blob;
+        try { blob = await build(target); } catch (_) { continue; }
+        const esc = spec.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        code = code.replace(new RegExp('(["\'])' + esc + '\\1', 'g'), (_m, q) => q + blob + q);
+      }
+      const sourceUrl = url.split('\n')[0].replace(/\s+/g, '%20');
+      const blobUrl = URL.createObjectURL(new Blob([
+        esmPrelude(key) + code + '\n//# sourceURL=' + sourceUrl,
+      ], { type: 'text/javascript' }));
+      state.esmCache.set(url, blobUrl);
+      state.esmUrls.add(blobUrl);
+      resolving.delete(url);
+      return blobUrl;
+    }
+
+    try {
+      const blob = await build(entryUrl);
+      await import(/* webpackIgnore: true */ blob);
+      return true;
+    } catch (error) {
+      try { state.reportError(error); } catch (_) {}
+      if (fallbackCode != null) {
+        try { runClassicCode(fallbackCode, fallbackUrl, state); return true; } catch (_) {}
+      }
+      return false;
+    } finally {
+      resolving.clear();
+    }
+  }
+
+  // Try real ES module loading first; only use the older text transform when
+  // the browser cannot run the graph (for example a circular import graph).
+  async function runModuleScript(code, url, state) {
+    let ok = false;
+    try { ok = await loadRealModuleGraph(url, state, null, url); } catch (_) { ok = false; }
+    if (ok) return;
+    if (code == null) { try { code = await fetchText(url); } catch (_) { code = ''; } }
+    return runModuleCode(code, url, state);
   }
 
   async function runModuleCode(code, url, state) {
@@ -1699,7 +1804,7 @@
         state.currentScript = makeCurrentScriptStub(src, type);
         try {
           if (type === 'module') {
-            await runModuleCode(code, src, state);
+            await runModuleScript(code, src, state);
           } else {
             runClassicCode(code, src, state);
           }
