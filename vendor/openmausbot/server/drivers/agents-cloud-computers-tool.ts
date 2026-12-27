@@ -24,7 +24,7 @@ export async function callCloudComputersTool(context: Pick<ToolCallContext, "cli
 export const CLOUD_COMPUTERS_TOOL_DEFINITION = {
   name: CLOUD_COMPUTERS_TOOL,
   description:
-    "Use a cloud computer the person connected in Settings > Cloud computers. Actions: list every provider with its id and connected state; status of one provider; test its saved key with a real call; start a machine; exec a shell command and read its output and exit code; read_file from the machine; stop and delete the machine. Always list first. A provider that is not connected, not started, or has no public API for the action gives an honest error: report it, do not claim the work was done.",
+    "Use a cloud computer the person connected in Settings > Cloud computers. Actions: list providers with id and connected state; status one; test its saved key with a real call; start a machine; exec a shell command and read its output; read_file; stop it. Always list first. A provider that is not connected, not started, or has no public API gives an honest error: report it, do not claim the work was done.",
   inputSchema: {
     type: "object",
     additionalProperties: false,

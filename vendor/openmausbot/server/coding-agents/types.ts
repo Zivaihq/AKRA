@@ -1,0 +1,77 @@
+// One shape for every coding agent the person already installed and signed in.
+// An adapter describes one agent; the runtime facts (installed, signed in,
+// models, effort levels) always come from the live engine snapshot, never from
+// this file. A missing thing is reported as missing, never as ready.
+
+/** One engine row as GET /api/instances describes it, reduced to what the pool reads. */
+export interface PoolInstance {
+  instanceId: string;
+  driverKind: string;
+  displayName?: string;
+  models?: { default?: string; options?: Array<{ id: string; label?: string }> };
+  capabilities?: { effortLevels?: readonly string[]; modelVariants?: boolean };
+  snapshot?: { state?: string; authenticated?: boolean; version?: string };
+  enabled?: boolean;
+  hidden?: boolean;
+  access?: string;
+}
+
+/** A choice a model offers, drawn only from what the engine reports it supports. */
+export interface AgentOption {
+  id: "effort" | "variant";
+  label: string;
+  values: string[];
+}
+
+export interface PooledModel {
+  sourceId: string;
+  instanceId: string;
+  /** The engine's own model id, passed through unchanged. */
+  id: string;
+  label: string;
+  options: AgentOption[];
+}
+
+export interface AgentSource {
+  adapterId: string;
+  instanceId: string;
+  driverKind: string;
+  displayName: string;
+  /** available: the CLI is installed. The sign-in state is `signedIn`. */
+  installed: boolean;
+  signedIn: boolean | null;
+  version?: string;
+  install: string;
+  auth: string;
+  models: PooledModel[];
+  /** Why this source cannot run a turn now, or null when it can. */
+  blocked: string | null;
+  accentColor?: string;
+}
+
+export interface PoolAdapter {
+  /** The catalogue id; also the switch identity's driver part. */
+  id: string;
+  displayName: string;
+  /** Driver kinds this adapter serves; the first is the canonical one. */
+  driverKinds: readonly string[];
+  /** Plain words for a person without this agent installed. */
+  install: string;
+  /** Plain words for a person who installed it but is not signed in. */
+  auth: string;
+  accentColor?: string;
+  optionsFor?(instance: PoolInstance, modelId: string): AgentOption[];
+}
+
+/** `instanceId` is the source instance, so two accounts of one agent stay apart. */
+export interface PooledSelection {
+  instanceId: string;
+  model: string;
+  effort?: string;
+  variant?: string;
+}
+
+export function sameSelection(a: PooledSelection | undefined, b: PooledSelection | undefined): boolean {
+  return Boolean(a && b) && a!.instanceId === b!.instanceId && a!.model === b!.model &&
+    a!.effort === b!.effort && a!.variant === b!.variant;
+}

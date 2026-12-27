@@ -93,11 +93,14 @@ const CHIEF_PROFILE_TARGET = " A Chief of Staff may pass for_bot_id (from list_b
 const CHIEF_SKILLS_TARGET = " A Chief of Staff may switch teammates' skills in one go (action teammates).";
 const TEAMWORK_TOOLS = ["list_room_targets", "coordinate_bots", "assignment_status", "list_bots", "list_rooms", "list_threads", "close_thread", "start_thread", "post_to_room"];
 const MAUSBOT_TOOLS = ["list_unread_notifications", "mark_notifications_read"];
+/** The Manus bot's own pool tool, mounted just before the MausBot tools. */
+const MAUSBOT_ONLY_TOOLS = ["coding_agents", ...MAUSBOT_TOOLS];
 const BOARD_TOOLS = ["board_add", "board_list", "board_update"];
 const ROOM_ONLY_TOOLS = ["room_plan"];
 const MEETING_ONLY_TOOLS = ["meeting_work"];
 /** MausBot's tools may make its list at most this much longer than the same Chief's without them. */
-const MAUSBOT_ADDS = 0.02;
+// The Manus bot's tools now include the pooled coding agents tool, so its addition is allowed 2.5%.
+const MAUSBOT_ADDS = 0.025;
 const RESEARCH_TOOLS = ["x_search", "research_search", "research_endpoint", "research_call"];
 /** Only on the person's own Cloud: never on the fullest profile, a Team Cloud's. */
 const OWN_CLOUD_TOOLS = ["ask_for_computer"];
@@ -107,11 +110,11 @@ const FULL = "skills+shared+voice+x+team+images+hosting+video";
 /** Bytes when the budget was last set; a profile may move at most 2% either way (lower it to lock in a win). */
 const BUDGET_BASELINE: Record<string, number> = {
   "default": 67380,
-  "voice": 68484,
+  "voice": 69950,
   "shared": 69996,
-  "shared+voice": 70749,
-  "skills": 71915,
-  "skills+voice": 73143,
+  "shared+voice": 72215,
+  "skills": 73381,
+  "skills+voice": 74609,
   "skills+shared": 74180,
   "skills+shared+voice": 75408,
   "non-chief": 58722,
@@ -125,25 +128,25 @@ const BUDGET_BASELINE: Record<string, number> = {
   "skills+shared+voice+cloud-home": 75164,
   "skills+shared+voice+non-chief+cloud-home": 66210,
   "default+legacy-switches": 67380,
-  "default+mausbot": 68031,
-  "skills+shared+voice+mausbot": 76059,
+  "default+mausbot": 70190,
+  "skills+shared+voice+mausbot": 78342,
   "skills+shared+voice+x": 79247,
   "skills+shared+voice+x+team": 79247,
-  "default+no-computer-pick": 66168,
+  "default+no-computer-pick": 67510,
   "default+room": 62413,
   "default+room+meeting": 63652,
   "non-chief+room": 53879,
-  "skills+shared+voice+x+team+images": 81638,
+  "skills+shared+voice+x+team+images": 84070,
   "default+images": 71088,
-  "skills+shared+voice+x+team+images+hosting": 83613,
+  "skills+shared+voice+x+team+images+hosting": 85994,
   "default+hosting": 69655,
-  "default+tools-off": 62352,
+  "default+tools-off": 63818,
   "skills+shared+voice+x+team+board": 81409,
   "default+room+board": 64502,
-  "skills+teammates-off": 71495,
-  "skills+shared+voice+x+team+images+hosting+video": 86258,
-  "default+hindsight": 68100,
-  "default+video": 69181,
+  "skills+teammates-off": 72961,
+  "skills+shared+voice+x+team+images+hosting+video": 88864,
+  "default+hindsight": 69667,
+  "default+video": 70647,
 };
 
 const RPC_PREFIX = '{"jsonrpc":"2.0","id":1,"result":';
@@ -246,7 +249,7 @@ describe("agents proxy tools/list golden", () => {
       for (const tool of toolsOf(wires[name]!)) {
         if (profile.env.OMB_CLOUD_HOME === "1" && (tool.name === "select_computer" || OWN_CLOUD_TOOLS.includes(tool.name))) continue;
         if (profile.env.OMB_CHIEF_OF_STAFF === "0" && (CHIEF_TARGET_TOOLS.includes(tool.name) || tool.name === "skill_manage")) continue;
-        if (profile.env.OMB_MAUSBOT === "1" && MAUSBOT_TOOLS.includes(tool.name)) continue;
+        if (profile.env.OMB_MAUSBOT === "1" && MAUSBOT_ONLY_TOOLS.includes(tool.name)) continue;
         if (profile.env.OMB_TEAMMATE_SKILLS === "0" && tool.name === "skill_manage") continue;
         if (profile.env.OMB_TEAM_BOARD === "1" && BOARD_TOOLS.includes(tool.name)) continue;
         if (profile.env.OMB_ROOM === "1" && ROOM_ONLY_TOOLS.includes(tool.name)) continue;
@@ -546,8 +549,8 @@ describe("agents proxy tools/list wire size", () => {
   it.each(Object.keys(PROFILES).filter((name) => name.endsWith("+mausbot")))("%s adds at most 2% to the same Chief's list", (name) => {
     const without = name.slice(0, -"+mausbot".length);
     const tools = toolsOf(wires[name]!).map((tool) => tool.name);
-    expect(tools.slice(-MAUSBOT_TOOLS.length)).toEqual(MAUSBOT_TOOLS);
-    expect(tools.slice(0, -MAUSBOT_TOOLS.length)).toEqual(toolsOf(wires[without]!).map((tool) => tool.name));
+    expect(tools.slice(-MAUSBOT_ONLY_TOOLS.length)).toEqual(MAUSBOT_ONLY_TOOLS);
+    expect(tools.slice(0, -MAUSBOT_ONLY_TOOLS.length)).toEqual(toolsOf(wires[without]!).map((tool) => tool.name));
     expect(bytes(wires[name]!)).toBeLessThanOrEqual(Math.floor(bytes(wires[without]!) * (1 + MAUSBOT_ADDS)));
   });
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { t } from "@/lib/i18n";
 import { AdminOnly } from "../../AdminOnly";
 import { AutomaticRecoverySettings } from "../../AutomaticRecoverySettings";
+import { CodingAgentsPool } from "../../CodingAgentsPool";
 import { ContinueAfterLimitSetting } from "../../ContinueAfterLimitSetting";
 import { DecisionModelSettings } from "../../DecisionModelSettings";
 import { EnginesSettings, OwnSignInSettings } from "../../EnginesSettings";
@@ -31,6 +32,9 @@ export function AiPage() {
       <div data-settings-block="providers" className="flex scroll-mt-4 flex-col gap-6">
         <EnginesSettings simple more={{ id: "ai-more", open: more, onToggle: () => setMore((open) => !open) }} />
       </div>
+      <SettingsGroup label="Coding agents" description="One model list from every coding agent on this computer." block="coding-agents">
+        <CodingAgentsPool />
+      </SettingsGroup>
       {!ctx.advanced && (
         <SettingsGroup block="ai-keys-fold">
           <SettingsRows>

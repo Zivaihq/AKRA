@@ -3203,6 +3203,42 @@
           "action"
         ]
       }
+    },
+    {
+      "name": "cloud_computer",
+      "description": "Use a cloud computer the person connected in Settings > Cloud computers. Actions: list providers with id and connected state; status one; test its saved key with a real call; start a machine; exec a shell command and read its output; read_file; stop it. Always list first. A provider that is not connected, not started, or has no public API gives an honest error: report it, do not claim the work was done.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "status",
+              "test",
+              "start",
+              "exec",
+              "read_file",
+              "stop"
+            ],
+            "description": "What to do. Default: list."
+          },
+          "provider": {
+            "type": "string",
+            "description": "Provider id from list, e.g. e2b, daytona, browserbase. Not needed for list."
+          },
+          "command": {
+            "type": "string",
+            "description": "exec only: the shell command to run in the machine."
+          },
+          "path": {
+            "type": "string",
+            "description": "read_file only: the file to read back, e.g. /tmp/out.txt."
+          }
+        },
+        "required": []
+      }
     }
   ]
 }

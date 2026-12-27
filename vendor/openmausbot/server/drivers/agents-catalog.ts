@@ -12,6 +12,7 @@ import { WHAT_CHANGED_TOOL_DEFINITION } from "./agents-what-changed-tool.ts";
 import { USAGE_LIMITS_TOOL_DEFINITION } from "./agents-usage-tool.ts";
 import { APP_SETTINGS_TOOL_DEFINITION } from "./agents-app-settings-tool.ts";
 import { CLOUD_COMPUTERS_TOOL_DEFINITION } from "./agents-cloud-computers-tool.ts";
+import { CODING_AGENTS_TOOL_DEFINITION } from "./agents-coding-agents-tool.ts";
 import { THREAD_POST_TOOL_DEFINITION } from "./agents-thread-post-tool.ts";
 import { REACTION_TOOL_DEFINITION } from "./agents-reaction-tool.ts";
 import { ROOM_PLAN_TOOL_DEFINITION, ROOM_PLAN_TOOL_NAMES } from "./agents-room-plan-tool.ts";
@@ -973,5 +974,6 @@ function catalogTools(profile: CatalogProfile) {
       const properties = Object.fromEntries(Object.entries(tool.inputSchema.properties).filter(([key]) => !CHIEF_TARGET_FIELDS.has(key)));
       return { ...tool, description: tool.description.replace(CHIEF_PROFILE_TARGET, ""), inputSchema: { ...tool.inputSchema, properties } };
     });
-  return [...ROLE_TOOLS, ...(profile.mausbot === true ? MAUSBOT_TOOL_DEFINITIONS : [])];
+  // The pooled coding agents belong to the Manus bot: only its profiles list them.
+  return [...ROLE_TOOLS, ...(profile.mausbot === true ? [CODING_AGENTS_TOOL_DEFINITION, ...MAUSBOT_TOOL_DEFINITIONS] : [])];
 }
