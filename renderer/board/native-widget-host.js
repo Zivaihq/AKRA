@@ -1689,6 +1689,16 @@
     if (!shadow) shadow = frameEl.attachShadow({ mode: 'open' });
     shadow.innerHTML = '';
     state.shadow = shadow;
+    // The board's window-level wheel handler pans/zooms the canvas for every
+    // wheel event that reaches it. Wheel events are composed, so scrolling a
+    // widget (settings lists, model pickers, chats) would otherwise leave the
+    // widget in place and move the board instead. Keep them inside the shadow
+    // tree so the browser's normal scroll runs.
+    if (!frameEl.__akraWheelGuard) {
+      const guard = (event) => { event.stopPropagation(); };
+      frameEl.__akraWheelGuard = guard;
+      shadow.addEventListener('wheel', guard, { passive: true });
+    }
 
     const baseStyle = document.createElement('style');
     baseStyle.setAttribute('data-nf-base', '1');

@@ -48,6 +48,12 @@ describe('native widget ES module loader', () => {
     expect(source).toContain('NATIVE_APPEND_CHILD.call(target, node)');
   });
 
+  it('keeps wheel scrolling inside the widget instead of panning the board', () => {
+    expect(source).toContain("const guard = (event) => { event.stopPropagation(); };");
+    expect(source).toContain("shadow.addEventListener('wheel', guard, { passive: true });");
+    expect(source).toContain('if (!frameEl.__akraWheelGuard)');
+  });
+
   it('injects the desktop-owner capability only in the local API proxy', () => {
     expect(ombUiSource).toContain("if (ownerToken) out['x-openmausbot-desktop-owner'] = ownerToken;");
     expect(ombUiSource).toContain("lower === 'x-openmausbot-desktop-owner'");
