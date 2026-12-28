@@ -1,10 +1,11 @@
-const { app, BrowserWindow, session, ipcMain, dialog, shell, clipboard, Menu, Tray, nativeImage, systemPreferences, safeStorage, globalShortcut, screen, powerMonitor, desktopCapturer } = require('electron');
+const { app, BrowserWindow, session, ipcMain, dialog, shell, clipboard, Menu, Tray, nativeImage, systemPreferences, safeStorage, globalShortcut, screen, powerMonitor, desktopCapturer, utilityProcess } = require('electron');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
 const { execFile, execFileSync, spawn } = require('child_process');
 const https = require('https');
 const http = require('http');
+const crypto = require('crypto');
 const express = require('express');
 let autoUpdater = null;
 try {
@@ -2003,6 +2004,11 @@ const rakazo = {
   checkedAt: 0,
   autoStarted: false,
 };
+// The bundled OpenMausBot server only trusts this computer's owner when the
+// desktop parent proves it over Electron's private utility-process port. The
+// same capability is injected by our /api proxy, never exposed to the page.
+const OMB_OWNER_TOKEN = crypto.randomBytes(32).toString('base64url');
+const OMB_COMPANION_TOKEN = crypto.randomBytes(32).toString('base64url');
 
 function rakazoInstalled() {
   try { return fs.existsSync(path.join(OMB_DIR, 'package.json')); } catch (_) { return false; }
@@ -2168,6 +2174,9 @@ async function waitForRakazo(run) {
     if (run !== rakazo.run || rakazo.state !== 'starting') return;
     if (await probeUrl(OMB_UI_URL + '/')) {
       if (run !== rakazo.run) return;
+      // Re-post the capability now that the server is listening: the spawn
+      // post can arrive before its parent-port receiver is attached.
+      for (const child of rakazo.children) { try { child.postMessage({ type: 'openmausbot:desktop-mutation-token', token: OMB_OWNER_TOKEN, companionToken: OMB_COMPANION_TOKEN }); } catch (_) {} }
       rakazo.state = 'ready';
       rakazo.url = OMB_UI_URL;
       rakazo.error = '';
@@ -2201,6 +2210,9 @@ function startRakazoStack() {
   const env = Object.assign({}, process.env, {
     OMB_PORT: String(OMB_API_PORT),
     OMB_UI_PORT: String(OMB_UI_PORT),
+    // The fallback `pnpm dev:server` runs from source and uses dev browser
+    // trust. The bundled server gets the real desktop-owner capability over
+    // Electron's utility-process port instead.
     OMB_DEV_TRUST_LOCAL_BROWSER: '1',
   });
   // Debug flags make the stack log every request and parser step, which once
@@ -2218,6 +2230,15 @@ function startRakazoStack() {
     logFd = fs.openSync(stackLog, 'a');
   } catch (_) {}
 
+  const trackChild = (child) => {
+    if (!child) return;
+    child.on('error', () => {});
+    child.on('exit', () => {
+      rakazo.children = rakazo.children.filter((entry) => entry !== child);
+    });
+    try { child.unref(); } catch (_) {}
+    rakazo.children.push(child);
+  };
   const launch = (script) => {
     let child;
     try {
@@ -2230,15 +2251,53 @@ function startRakazoStack() {
     } catch (_) {
       return;
     }
-    child.on('error', () => {});
-    child.on('exit', () => {
-      rakazo.children = rakazo.children.filter((entry) => entry !== child);
-    });
-    try { child.unref(); } catch (_) {}
-    rakazo.children.push(child);
+    trackChild(child);
   };
 
-  launch('dev:server');
+  const bundledEntry = path.join(OMB_DIR, 'dist-server', 'desktop-entry.mjs');
+  const bundledServer = fs.existsSync(bundledEntry);
+  let ownerProcess = null;
+  const sendOwnerToken = (child) => {
+    try {
+      child.postMessage({
+        type: 'openmausbot:desktop-mutation-token',
+        token: OMB_OWNER_TOKEN,
+        companionToken: OMB_COMPANION_TOKEN,
+      });
+    } catch (_) {}
+  };
+  if (bundledServer) {
+    // The packaged app ships OpenMausBot's bundled server (dist-server), which
+    // carries its own dependencies. Electron's utilityProcess gives it the
+    // private parent port the server expects from the desktop app; plain
+    // spawn() leaves the owner capability unset, so every browser request is
+    // refused with "this browser is not signed in".
+    try {
+      const childEnv = Object.assign({}, env, {
+        OMB_DESKTOP_PARENT: '1',
+        OMB_DESKTOP_PACKAGED: '1',
+        OMB_STATIC_DIR: path.join(OMB_DIR, 'dist'),
+      });
+      delete childEnv.OMB_DEV_TRUST_LOCAL_BROWSER;
+      const child = utilityProcess.fork(bundledEntry, [], {
+        cwd: OMB_DIR,
+        env: childEnv,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      ownerProcess = child;
+      child.stdout?.on('data', (chunk) => { try { fs.writeSync(logFd, chunk); } catch (_) {} });
+      child.stderr?.on('data', (chunk) => { try { fs.writeSync(logFd, chunk); } catch (_) {} });
+      child.on('spawn', () => sendOwnerToken(child));
+      child.on('exit', () => {
+        if (ownerProcess === child) ownerProcess = null;
+        rakazo.children = rakazo.children.filter((entry) => entry !== child);
+      });
+      trackChild(child);
+    } catch (_) {
+      // Fall back to a source checkout server below.
+    }
+  }
+  if (!ownerProcess) launch('dev:server');
   // Prefer the built UI served by AKRA with CORS headers, so the ARGON pane
   // can mount it natively in Shadow DOM. Fall back to the Vite dev server
   // when no build exists yet.
@@ -2249,6 +2308,9 @@ function startRakazoStack() {
       root: path.join(OMB_DIR, 'dist'),
       port: OMB_UI_PORT,
       apiPort: OMB_API_PORT,
+      // Only the bundled utility process accepts the desktop capability. A
+      // dev:server fallback uses OMB_DEV_TRUST_LOCAL_BROWSER instead.
+      ownerToken: ownerProcess ? OMB_OWNER_TOKEN : '',
       log: (...args) => console.log('[omb-ui]', ...args),
     });
     staticUi = true;

@@ -51,7 +51,37 @@ function isApiPath(pathname) {
     || pathname.startsWith('/.well-known/openmausbot/');
 }
 
-function start({ root, port = 5199, apiPort = 8799, log = () => {} } = {}) {
+function forwardHeaders(headers, ownerToken, apiPort) {
+  const out = {};
+  for (const [key, value] of Object.entries(headers || {})) {
+    const lower = key.toLowerCase();
+    // The API server trusts a loopback non-browser caller carrying the
+    // desktop capability. Strip browser provenance and any caller-supplied
+    // capability so only this proxy can assert it.
+    if (lower === 'host' || lower === 'origin' || lower === 'referer' || lower === 'x-openmausbot-desktop-owner'
+      || lower.startsWith('sec-fetch-') || lower.startsWith('x-forwarded-')) continue;
+    out[lower] = value;
+  }
+  out.host = '127.0.0.1:' + apiPort;
+  if (ownerToken) out['x-openmausbot-desktop-owner'] = ownerToken;
+  return out;
+}
+
+function upgradeHeaderLines(rawHeaders, ownerToken, apiPort) {
+  const skip = new Set(['host', 'origin', 'referer', 'x-openmausbot-desktop-owner']);
+  const lines = [];
+  for (let i = 0; i < rawHeaders.length; i += 2) {
+    const name = rawHeaders[i];
+    const lower = String(name).toLowerCase();
+    if (skip.has(lower) || lower.startsWith('sec-fetch-') || lower.startsWith('x-forwarded-')) continue;
+    lines.push(name + ': ' + rawHeaders[i + 1]);
+  }
+  lines.push('Host: 127.0.0.1:' + apiPort);
+  if (ownerToken) lines.push('X-OpenMausBot-Desktop-Owner: ' + ownerToken);
+  return lines;
+}
+
+function start({ root, port = 5199, apiPort = 8799, ownerToken = '', log = () => {} } = {}) {
   if (server) return server;
   const indexPath = path.join(root, 'index.html');
   if (!fs.existsSync(indexPath)) {
@@ -70,7 +100,7 @@ function start({ root, port = 5199, apiPort = 8799, log = () => {} } = {}) {
       return;
     }
     if (isApiPath(u.pathname)) {
-      const headers = Object.assign({}, req.headers, { host: '127.0.0.1:' + apiPort });
+      const headers = forwardHeaders(req.headers, ownerToken, apiPort);
       const preq = http.request({
         host: '127.0.0.1',
         port: apiPort,
@@ -128,10 +158,7 @@ function start({ root, port = 5199, apiPort = 8799, log = () => {} } = {}) {
     if (!isApiPath(u.pathname)) { try { socket.destroy(); } catch (_) {} return; }
     const upstream = net.connect(apiPort, '127.0.0.1', () => {
       let raw = req.method + ' ' + req.url + ' HTTP/1.1\r\n';
-      for (let i = 0; i < req.rawHeaders.length; i += 2) {
-        raw += req.rawHeaders[i] + ': ' + req.rawHeaders[i + 1] + '\r\n';
-      }
-      raw += '\r\n';
+      raw += upgradeHeaderLines(req.rawHeaders, ownerToken, apiPort).join('\r\n') + '\r\n\r\n';
       upstream.write(raw);
       if (head && head.length) upstream.write(head);
       upstream.pipe(socket);

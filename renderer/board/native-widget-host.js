@@ -11,6 +11,8 @@
   const SOURCE_CACHE = new Map();
   const HEAD_TAGS = { SCRIPT: 1, LINK: 1, STYLE: 1 };
   const INLINE_EVENT_RE = /^on[a-z]+$/i;
+  const NATIVE_APPEND_CHILD = Node.prototype.appendChild;
+  const NATIVE_INSERT_BEFORE = Node.prototype.insertBefore;
 
   // Each widget that is loaded as a real ES module graph gets its own slot in
   // this registry. Every module of that widget starts with a prologue that
@@ -19,6 +21,11 @@
   let esmSeq = 0;
 
   const MODULE_SPECIFIER_RE = /(^|[;}\n])\s*(?:import|export)(?:\s*[^;()]*?\bfrom)?\s*(['"])([^'"\n]+)\2/g;
+  // Dynamic import("./chunk.js") is often written inside an arrow or paren, not
+  // at a statement boundary, so it needs its own pattern. Without it the
+  // specifier stays relative to the generated blob URL and the browser fails
+  // with "Failed to resolve module specifier './chunk.js'".
+  const DYNAMIC_IMPORT_SPECIFIER_RE = /(?<![.\w$])import\s*\(\s*(['"])([^'"\n]+)\1\s*\)/g;
 
   function esmPrelude(key) {
     const names = ['document', 'window', 'self', 'globalThis', 'location', 'history', 'localStorage', 'sessionStorage',
@@ -864,6 +871,7 @@
         if (prop === 'sessionStorage') return realWin.sessionStorage;
         if (prop === 'fetch') return scopedFetch;
         if (prop === 'XMLHttpRequest') return state.XMLHttpRequest || realWin.XMLHttpRequest;
+        if (prop === 'EventSource') return state.EventSource || realWin.EventSource;
         if (prop === 'setTimeout') return trackedSetTimeout;
         if (prop === 'setInterval') return trackedSetInterval;
         if (prop === 'clearTimeout') return trackedClearTimeout;
@@ -1180,32 +1188,30 @@
     });
     state.documentProxy = documentProxy;
 
-    /* ----- head/body wrappers with dynamic script/link interception ----- */
-    function makeContainerProxy(el, kind) {
-      return new Proxy(el, {
-        get(target, prop) {
-          if (prop === 'appendChild') return (node) => appendToContainer(state, target, node, kind);
-          if (prop === 'append') return (...nodes) => { nodes.forEach((n) => appendToContainer(state, target, n, kind)); };
-          if (prop === 'prepend') return (...nodes) => { nodes.forEach((n) => appendToContainer(state, target, n, kind, true)); };
-          if (prop === 'insertBefore') return (node, ref) => appendToContainer(state, target, node, kind, false, ref);
-          if (prop === 'insertAdjacentHTML') return (pos, html) => {
-            const result = target.insertAdjacentHTML(pos, html);
-            stripInlineInTree(target, state);
-            return result;
-          };
-          const value = target[prop];
-          if (typeof value === 'function') return value.bind(target);
-          return value;
-        },
-        set(target, prop, value) {
-          try { target[prop] = value; } catch (_) {}
-          if (prop === 'innerHTML') stripInlineInTree(target, state);
-          return true;
-        },
+    /* ----- head/body dynamic script/link interception ----- */
+    // Keep the real shadow-root elements as document.body and document.head.
+    // A Proxy around a DOM Node fails WebIDL brand checks such as
+    // MutationObserver.observe(document.body), which React apps use. Own
+    // methods on these two elements intercept insertions without changing
+    // their identity.
+    function installContainerMethods(el, kind) {
+      const define = (name, value) => {
+        try { Object.defineProperty(el, name, { configurable: true, writable: true, value }); } catch (_) {}
+      };
+      define('appendChild', (node) => appendToContainer(state, el, node, kind));
+      define('append', (...nodes) => { nodes.forEach((n) => appendToContainer(state, el, n, kind)); });
+      define('prepend', (...nodes) => { nodes.forEach((n) => appendToContainer(state, el, n, kind, true)); });
+      define('insertBefore', (node, ref) => appendToContainer(state, el, node, kind, false, ref));
+      define('insertAdjacentHTML', (pos, html) => {
+        const result = Element.prototype.insertAdjacentHTML.call(el, pos, html);
+        stripInlineInTree(el, state);
+        return result;
       });
     }
-    const bodyProxy = makeContainerProxy(bodyEl, 'body');
-    const headProxy = makeContainerProxy(headEl, 'head');
+    installContainerMethods(bodyEl, 'body');
+    installContainerMethods(headEl, 'head');
+    const bodyProxy = bodyEl;
+    const headProxy = headEl;
     state.bodyProxy = bodyProxy;
     state.headProxy = headProxy;
 
@@ -1411,9 +1417,9 @@
       prepareTree(node, state);
     }
     try {
-      if (prepend) target.prepend(node);
-      else if (ref) target.insertBefore(node, ref);
-      else target.appendChild(node);
+      if (prepend) NATIVE_INSERT_BEFORE.call(target, node, target.firstChild);
+      else if (ref) NATIVE_INSERT_BEFORE.call(target, node, ref);
+      else NATIVE_APPEND_CHILD.call(target, node);
     } catch (err) { state.reportError && state.reportError(err); }
     return node;
   }
@@ -1488,14 +1494,15 @@
   }
 
   // Load a built widget as a real ES module graph. Every file becomes a blob
-  // module with its own base URL and a prologue that binds the widget's
-  // document, window and timers, so the browser itself resolves the graph:
-  // circular imports, live bindings and export lists all behave normally.
+  // module with its own prelude that binds the widget's document, window and
+  // timers. Built apps have circular imports between page chunks, so the whole
+  // graph is collected first and every specifier is rewritten to a bare id
+  // registered in a document import map. The browser then resolves and
+  // executes the graph with real cycles and live bindings instead of failing
+  // on a relative specifier that cannot resolve against a blob URL.
   async function loadRealModuleGraph(entryUrl, state, fallbackCode, fallbackUrl) {
     const key = state.esmKey || (state.esmKey = 'nfw' + (++esmSeq));
-    if (!state.esmCache) state.esmCache = new Map();
     if (!state.esmUrls) state.esmUrls = new Set();
-    const resolving = new Set();
     const wp = state.windowProxy;
     ESM_SCOPES[key] = {
       document: state.documentProxy, window: wp, self: wp, globalThis: wp,
@@ -1510,38 +1517,68 @@
       EventSource: state.EventSource || window.EventSource,
     };
 
-    async function build(url) {
-      if (state.esmCache.has(url)) return state.esmCache.get(url);
-      if (resolving.has(url)) throw new Error('module cycle at ' + url);
-      resolving.add(url);
-      let code = await fetchText(url);
+    const resolveSpecifier = (spec, fromUrl) => {
+      if (/^(data:|blob:)/.test(spec)) return null;
+      if (/^\.{0,2}\//.test(spec)) return new URL(spec, fromUrl).href;
+      if (/^https?:/.test(spec)) return spec;
+      if (state.importMap && Object.prototype.hasOwnProperty.call(state.importMap, spec)) {
+        return new URL(state.importMap[spec], state.baseUrl).href;
+      }
+      return null;
+    };
+
+    // Collect every module first. A dependency already on the stack is a
+    // cycle, not an error: its id is assigned once the whole graph is known.
+    const modules = new Map();
+    const visiting = new Set();
+    async function collect(url) {
+      if (modules.has(url) || visiting.has(url)) return;
+      visiting.add(url);
+      const code = await fetchText(url);
+      const rawSpecs = [];
+      code.replace(MODULE_SPECIFIER_RE, (m, head, quote, spec) => { rawSpecs.push(spec); return m; });
+      code.replace(DYNAMIC_IMPORT_SPECIFIER_RE, (m, quote, spec) => { rawSpecs.push(spec); return m; });
       const specs = [];
-      code.replace(MODULE_SPECIFIER_RE, (m, head, quote, spec) => { specs.push(spec); return m; });
-      for (const spec of Array.from(new Set(specs))) {
-        if (/^(data:|blob:)/.test(spec)) continue;
-        let target;
-        if (/^\.{0,2}\//.test(spec)) target = new URL(spec, url).href;
-        else if (/^https?:/.test(spec)) target = spec;
-        else if (state.importMap && Object.prototype.hasOwnProperty.call(state.importMap, spec)) target = new URL(state.importMap[spec], state.baseUrl).href;
-        else continue;
-        let blob;
-        try { blob = await build(target); } catch (_) { continue; }
+      for (const spec of Array.from(new Set(rawSpecs))) {
+        const target = resolveSpecifier(spec, url);
+        if (target) specs.push({ spec, target });
+      }
+      modules.set(url, { code, specs });
+      for (const { target } of specs) {
+        if (visiting.has(target) || modules.has(target)) continue;
+        try { await collect(target); } catch (_) {}
+      }
+      visiting.delete(url);
+    }
+    await collect(entryUrl);
+    if (!modules.has(entryUrl)) throw new Error('could not load ' + entryUrl);
+
+    const ids = new Map();
+    let seq = 0;
+    for (const url of modules.keys()) ids.set(url, '__nf_' + key + '_' + (seq++));
+    const importsMap = {};
+    for (const [url, mod] of modules) {
+      let code = mod.code;
+      for (const { spec, target } of mod.specs) {
+        const id = ids.get(target);
+        if (!id) continue;
         const esc = spec.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        code = code.replace(new RegExp('(["\'])' + esc + '\\1', 'g'), (_m, q) => q + blob + q);
+        code = code.replace(new RegExp('(["\'])' + esc + '\\1', 'g'), (_m, q) => q + id + q);
       }
       const sourceUrl = url.split('\n')[0].replace(/\s+/g, '%20');
       const blobUrl = URL.createObjectURL(new Blob([
         esmPrelude(key) + code + '\n//# sourceURL=' + sourceUrl,
       ], { type: 'text/javascript' }));
-      state.esmCache.set(url, blobUrl);
       state.esmUrls.add(blobUrl);
-      resolving.delete(url);
-      return blobUrl;
+      importsMap[ids.get(url)] = blobUrl;
     }
 
     try {
-      const blob = await build(entryUrl);
-      await import(/* webpackIgnore: true */ blob);
+      const importMap = document.createElement('script');
+      importMap.type = 'importmap';
+      importMap.textContent = JSON.stringify({ imports: importsMap });
+      (document.head || document.documentElement).appendChild(importMap);
+      await import(/* webpackIgnore: true */ ids.get(entryUrl));
       return true;
     } catch (error) {
       try { state.reportError(error); } catch (_) {}
@@ -1549,8 +1586,6 @@
         try { runClassicCode(fallbackCode, fallbackUrl, state); return true; } catch (_) {}
       }
       return false;
-    } finally {
-      resolving.clear();
     }
   }
 
