@@ -60,6 +60,13 @@ describe("coding agent pool", () => {
     expect(signedOut.blocked).toBe("Installed, but not signed in.");
   });
 
+  it("blocks an engine an organization policy restricts, with the policy's own reason", () => {
+    const restricted = buildPool([{ ...claude, policy: { organizationName: "Acme", reason: "Acme allows Claude only on the team plan." } }])[0]!;
+    expect(restricted.blocked).toBe("Acme allows Claude only on the team plan.");
+    const unnamed = buildPool([{ ...claude, policy: { organizationName: "Acme" } }])[0]!;
+    expect(unnamed.blocked).toContain("Acme");
+  });
+
   it("keeps an engine no adapter names, through the ACP fallback", () => {
     const odd = buildPool([{ ...claude, instanceId: "mystery", driverKind: "mysteryAgent", displayName: "Mystery" }])[0]!;
     expect(adapterForKind("mysteryAgent").id).toBe("acp");

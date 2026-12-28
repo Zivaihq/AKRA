@@ -53,6 +53,14 @@ export function createCodingAgentRoutes(deps: CodingAgentRouteDeps): RouteHandle
     const chosen = source.models.find((model) => model.id === target.model)!;
     const unavailable = source.blocked ?? chosen.blocked;
     if (unavailable) return { error: `${source.displayName}: ${unavailable} Nothing was switched.`, status: 409 as const };
+    for (const option of ["effort", "variant"] as const) {
+      const wanted = target[option];
+      if (!wanted) continue;
+      const offered = chosen.options.find((row) => row.id === option);
+      if (!offered?.values.some((value) => value.value === wanted)) {
+        return { error: `${source.displayName} does not offer ${option} "${wanted}" for ${chosen.label}.`, status: 400 as const };
+      }
+    }
     const targetState = { adapterId: source.adapterId, instanceId: source.instanceId, selection: target };
     const transition = decideAgentTransition({
       current: current

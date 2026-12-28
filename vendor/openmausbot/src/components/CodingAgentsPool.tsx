@@ -5,6 +5,7 @@ import { approvalModeFor, modelSwitchNeedsAsk } from "../../shared/approval-mode
 import { limitLine, reportsUsage, useEngineLimits } from "@/lib/limit-resets";
 import { api, currentTaskBot, type ModelSelection } from "@/state/store";
 import { useStoreActions, useStoreSelector } from "@/state/store-select";
+import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 interface OptionChoice { value: string; label: string }
@@ -62,6 +63,7 @@ export function CodingAgentsPool() {
   const bots = useStoreSelector((state) => state.bots);
   const instances = useStoreSelector((state) => state.instances);
   const limits = useEngineLimits();
+  const ownerOrAdmin = useOwnerOrAdmin() === true;
   const visibleBots = useMemo(() => bots.filter((one) => !one.hidden), [bots]);
   const [pool, setPool] = useState<Pool | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -101,7 +103,7 @@ export function CodingAgentsPool() {
       botId: botIdToUse,
       threadId,
       selection: next.selection,
-      updateBotDefault: true,
+      updateBotDefault: ownerOrAdmin,
       ...(resetApprovalToAsk ? { resetApprovalToAsk: true } : {}),
     });
     const targetBot = visibleBots.find((one) => one.id === botIdToUse);

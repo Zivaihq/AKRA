@@ -29,6 +29,8 @@ export interface PoolInstance {
   enabled?: boolean;
   hidden?: boolean;
   access?: string;
+  /** An organization policy restricts this engine; the person cannot pick it. */
+  policy?: { organizationName?: string; reason?: string };
 }
 
 /** One choice a model offers, drawn only from what the engine reports it supports. */

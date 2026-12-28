@@ -63,6 +63,7 @@ export function sourceFrom(instance: PoolInstance): AgentSource {
   const models = modelsOf(instance, adapter);
   let blocked: string | null = null;
   if (instance.enabled === false) blocked = "It is switched off in AI model settings.";
+  else if (instance.policy) blocked = instance.policy.reason?.trim() || `${instance.policy.organizationName?.trim() || "Your organization"} restricts this agent.`;
   else if (!installed) blocked = "Not installed yet.";
   else if (signedIn === false) blocked = "Installed, but not signed in.";
   else if (!models.length) blocked = "Installed, but it reported no models.";

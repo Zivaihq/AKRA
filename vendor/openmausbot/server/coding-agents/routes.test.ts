@@ -55,6 +55,29 @@ describe("coding agent routes", () => {
     expect(answer.body.error).toContain("organization");
   });
 
+  it("refuses an effort or variant the chosen model does not offer", async () => {
+    const withOptions: PoolInstance = {
+      ...claude,
+      models: { options: [{ id: "sonnet", effortLevels: ["low", "high"], variants: [{ id: "fast", label: "Fast" }] }] },
+      capabilities: { ...claude.capabilities, modelVariants: true },
+    };
+    const route = createCodingAgentRoutes({ instances: async () => [withOptions] });
+    const ask = async (target: Record<string, unknown>) => {
+      let answer: { status?: number; body?: any } = {};
+      await route({
+        req: {} as never, res: {} as never, url: new URL("http://127.0.0.1/api/coding-agents/plan"), path: "/api/coding-agents/plan", method: "POST",
+        auth: { kind: "loopback" } as never,
+        json: (_res: unknown, status: number, payload: unknown) => { answer = { status, body: payload }; },
+        readBody: async () => ({ current: { instanceId: "claude", model: "sonnet" }, target }),
+      } as never);
+      return answer;
+    };
+    expect((await ask({ instanceId: "claude", model: "sonnet", effort: "max" })).body.error).toContain("does not offer effort");
+    expect((await ask({ instanceId: "claude", model: "sonnet", variant: "deep" })).body.error).toContain("does not offer variant");
+    const ok = await ask({ instanceId: "claude", model: "sonnet", effort: "high", variant: "fast" });
+    expect(ok.body.transition.type).toBe("switch_model_in_session");
+  });
+
   it("plans a handoff between two agents and carries the new prompt whole", async () => {
     const answer = await call([claude, { ...codexMissing, snapshot: { state: "available", authenticated: true } }], "POST", "/api/coding-agents/plan", {
       current: { instanceId: "claude", model: "sonnet" },
