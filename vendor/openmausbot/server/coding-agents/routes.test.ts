@@ -4,7 +4,7 @@ import type { PoolInstance } from "./types.ts";
 
 const claude: PoolInstance = {
   instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude",
-  models: { options: [{ id: "sonnet" }] }, snapshot: { state: "available", authenticated: true },
+  models: { options: [{ id: "sonnet" }, { id: "opus", orgBlocked: true }] }, snapshot: { state: "available", authenticated: true },
 };
 const codexMissing: PoolInstance = {
   instanceId: "codex", driverKind: "codexAgent", displayName: "Codex",
@@ -30,18 +30,29 @@ describe("coding agent routes", () => {
     const answer = await call([claude, codexMissing], "GET", "/api/coding-agents");
     expect(answer.status).toBe(200);
     expect(answer.body.sources.map((source: { instanceId: string }) => source.instanceId)).toEqual(["claude", "codex"]);
-    expect(answer.body.models).toHaveLength(2);
+    expect(answer.body.models).toHaveLength(3);
+    expect(answer.body.models[1]).toMatchObject({ id: "opus", blocked: expect.stringContaining("organization") });
     expect(answer.body.ready).toBe(1);
     expect(answer.body.usage).toBeNull();
   });
 
-  it("rejects a target that cannot run and gives the reason", async () => {
+  it("refuses a target that cannot run and gives the real reason", async () => {
     const answer = await call([claude, codexMissing], "POST", "/api/coding-agents/plan", {
       current: { instanceId: "claude", model: "sonnet" },
       target: { instanceId: "codex", model: "gpt-5-codex" },
     });
-    expect(answer.body.transition.type).toBe("reject");
-    expect(answer.body.source.blocked).toBe("Not installed yet.");
+    expect(answer.status).toBe(409);
+    expect(answer.body.error).toContain("Not installed yet.");
+    expect(answer.body.error).toContain("Nothing was switched");
+  });
+
+  it("refuses a model the account blocked instead of claiming a switch", async () => {
+    const answer = await call([claude], "POST", "/api/coding-agents/plan", {
+      current: { instanceId: "claude", model: "sonnet" },
+      target: { instanceId: "claude", model: "opus" },
+    });
+    expect(answer.status).toBe(409);
+    expect(answer.body.error).toContain("organization");
   });
 
   it("plans a handoff between two agents and carries the new prompt whole", async () => {

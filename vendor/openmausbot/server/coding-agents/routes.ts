@@ -50,6 +50,9 @@ export function createCodingAgentRoutes(deps: CodingAgentRouteDeps): RouteHandle
       return { error: `${source.displayName} does not list the model "${target.model}".`, status: 400 as const };
     }
     const current = selection(body.current);
+    const chosen = source.models.find((model) => model.id === target.model)!;
+    const unavailable = source.blocked ?? chosen.blocked;
+    if (unavailable) return { error: `${source.displayName}: ${unavailable} Nothing was switched.`, status: 409 as const };
     const targetState = { adapterId: source.adapterId, instanceId: source.instanceId, selection: target };
     const transition = decideAgentTransition({
       current: current
@@ -59,7 +62,7 @@ export function createCodingAgentRoutes(deps: CodingAgentRouteDeps): RouteHandle
           selection: current,
         }
         : null,
-      target: { ...targetState, available: source.blocked === null },
+      target: { ...targetState, available: true },
     });
     const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
     const handoff = transition.type === "create_with_handoff" && prompt

@@ -6,7 +6,7 @@ const claude: PoolInstance = {
   instanceId: "claude",
   driverKind: "claudeAgent",
   displayName: "Claude",
-  models: { default: "sonnet", options: [{ id: "sonnet", label: "Sonnet" }, { id: "opus", label: "Opus" }] },
+  models: { default: "sonnet", options: [{ id: "sonnet", label: "Sonnet" }, { id: "opus", label: "Opus", effortLevels: ["high", "max"] }] },
   capabilities: { effortLevels: ["low", "high"] },
   snapshot: { state: "available", authenticated: true, version: "2.0.1" },
 };
@@ -16,7 +16,40 @@ describe("coding agent pool", () => {
     const [source] = buildPool([claude]);
     expect(source).toMatchObject({ adapterId: "claude-code", instanceId: "claude", installed: true, signedIn: true, blocked: null });
     expect(source.models.map((model) => model.id)).toEqual(["sonnet", "opus"]);
-    expect(source.models[0]!.options).toEqual([{ id: "effort", label: "Effort", values: ["Fast", "Deep"] }]);
+    expect(source.models[0]).toMatchObject({ isDefault: true, blocked: null });
+    expect(source.models[0]!.options).toEqual([{ id: "effort", label: "Effort", values: [
+      { value: "low", label: "Low" }, { value: "high", label: "High" },
+    ] }]);
+  });
+
+  it("prefers a model's own effort levels and only offers variants the model reported", () => {
+    const codex: PoolInstance = {
+      instanceId: "codex", driverKind: "codexAgent", displayName: "Codex",
+      models: { default: "gpt-5-codex", options: [
+        { id: "gpt-5-codex", effortLevels: ["high", "max"], variants: [{ id: "fast", label: "Fast" }, { id: "deep", label: "Deep" }] },
+        { id: "gpt-5-mini" },
+      ] },
+      capabilities: { effortLevels: ["low"], modelVariants: true },
+      snapshot: { state: "available", authenticated: true },
+    };
+    const [source] = buildPool([codex]);
+    expect(source.models[0]!.options).toEqual([
+      { id: "effort", label: "Effort", values: [{ value: "high", label: "High" }, { value: "max", label: "Max" }] },
+      { id: "variant", label: "Variant", values: [{ value: "fast", label: "Fast" }, { value: "deep", label: "Deep" }] },
+    ]);
+    // The second model reported no variants, so no empty variant picker is invented for it.
+    expect(source.models[1]!.options).toEqual([
+      { id: "effort", label: "Effort", values: [{ value: "low", label: "Low" }] },
+    ]);
+  });
+
+  it("explains a model the account or CLI cannot use, without hiding it", () => {
+    const blockedModel: PoolInstance = {
+      ...claude, models: { options: [{ id: "sonnet", orgBlocked: true }, { id: "opus", needsCliUpdate: "3.0.0" }] },
+    };
+    const [source] = buildPool([blockedModel]);
+    expect(source.models[0]!.blocked).toContain("organization");
+    expect(source.models[1]!.blocked).toContain("3.0.0");
   });
 
   it("reports not installed and not signed in as blocked, never as ready", () => {

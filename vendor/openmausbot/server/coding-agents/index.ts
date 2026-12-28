@@ -37,13 +37,22 @@ function modelsOf(instance: PoolInstance, adapter: PoolAdapter): PooledModel[] {
   const rows = instance.models?.options ?? [];
   return rows
     .filter((model) => typeof model.id === "string" && model.id.trim() !== "")
-    .map((model) => ({
-      sourceId: adapter.id,
-      instanceId: instance.instanceId,
-      id: model.id,
-      label: model.label?.trim() || model.id,
-      options: adapter.optionsFor ? adapter.optionsFor(instance, model.id) : [],
-    }));
+    .map((model) => {
+      const blocked = model.orgBlocked
+        ? "Turned off by the account's organization."
+        : model.needsCliUpdate
+          ? `The installed CLI is too old for this model (needs ${model.needsCliUpdate}).`
+          : null;
+      return {
+        sourceId: adapter.id,
+        instanceId: instance.instanceId,
+        id: model.id,
+        label: model.label?.trim() || model.id,
+        isDefault: instance.models?.default === model.id,
+        blocked,
+        options: adapter.optionsFor ? adapter.optionsFor(instance, model.id) : [],
+      };
+    });
 }
 
 export function sourceFrom(instance: PoolInstance): AgentSource {

@@ -1547,8 +1547,8 @@
     ]
   },
   "default+mausbot": {
-    "bytes": 70190,
-    "sha256": "c9aad4dbab4b77caa0032f5e50aeeebed4691899f483b9d8e117d9eebe3cadb3",
+    "bytes": 69902,
+    "sha256": "294c222edae6c53fdf0d16d3490cb4a9a55f3f8c4939d78f954e483d693c21d1",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -1619,8 +1619,8 @@
     ]
   },
   "skills+shared+voice+mausbot": {
-    "bytes": 78342,
-    "sha256": "371e83dd1210dbe61d232b8d7b7fb5ad52f38565284f733e9b604b780187d2f0",
+    "bytes": 78054,
+    "sha256": "d5b11e39943314220d5edc5e22b7afd1a3cb02b0f697307e0e437e3532719d1d",
     "tools": [
       "tool_result_read",
       "list_shared_computers",

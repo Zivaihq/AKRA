@@ -25,17 +25,15 @@ const pick = {
 
 export const CODING_AGENTS_TOOL_DEFINITION = {
   name: CODING_AGENTS_TOOL,
-  description:
-    "Pooled coding agents on this computer: Claude Code, Codex, OpenCode, Antigravity, Grok, Kiro, Pi, Copilot and ACP. list: instanceId, install and sign-in state, model ids. plan: what a switch to target does. Changes nothing; a blocked agent stays blocked.",
+  description: "Pooled coding agents on this computer: list models and state, or plan a switch. Changes nothing.",
   inputSchema: {
     type: "object",
     additionalProperties: false,
     properties: {
       action: { type: "string", enum: ["list", "plan"] },
-      current: { type: "object", description: "The selection to leave: instanceId, model, effort, variant." },
+      current: { type: "object" },
       target: pick,
       prompt: { type: "string" },
-      messages: { type: "array", items: { type: "object" } },
     },
     required: ["action"],
   },
