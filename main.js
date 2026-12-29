@@ -514,16 +514,47 @@ ipcMain.handle('theme:set-canvas-bg', async (_event, bg) => {
 // ============================================================
 // WINDOW MANAGEMENT
 // ============================================================
+// Open the board centred in the work area at a normal size. macOS Stage
+// Manager scales inactive windows to thumbnails, so a window that is shown
+// without taking focus can look tiny; the default bounds stay at least
+// 1200x800 whenever the display has room for that.
+function mainWindowBounds() {
+  const area = screen.getPrimaryDisplay().workArea;
+  const width = Math.min(1400, Math.max(600, area.width - 64));
+  const height = Math.min(900, Math.max(500, area.height - 64));
+  return {
+    x: Math.round(area.x + (area.width - width) / 2),
+    y: Math.round(area.y + (area.height - height) / 2),
+    width,
+    height,
+  };
+}
+
+// Show the board and make AKRA the active app so Stage Manager brings the
+// board forward as a full-size window instead of leaving it as a thumbnail.
+function revealMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.show();
+  // A brief floating level pulls the window out of a Stage Manager thumbnail
+  // and onto the current stage, then the level is cleared again.
+  try { mainWindow.setAlwaysOnTop(true, 'floating'); } catch (_) {}
+  try { app.focus({ steal: true }); } catch (_) {}
+  try { mainWindow.focus(); mainWindow.moveTop(); } catch (_) {}
+  setTimeout(() => {
+    try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setAlwaysOnTop(false); } catch (_) {}
+  }, 1500);
+}
+
 function createMainWindow() {
   // App icon
   const iconPath = path.join(assetsDir, 'AppIcon.png');
   appIcon = nativeImage.createFromPath(iconPath);
 
   mainWindow = new BrowserWindow({
-    width: 1400,
-    height: 900,
+    ...mainWindowBounds(),
     minWidth: 1000,
     minHeight: 700,
+    resizable: true,
     title: 'AKRA',
     icon: appIcon,
     show: false,
@@ -591,7 +622,7 @@ function createMainWindow() {
   mainWindow.once('ready-to-show', () => {
     // The launch intro covers the whole screen; the board appears when it ends,
     // so the intro blurs the desktop instead of the dark board behind it.
-    if (!introRequested()) mainWindow.show();
+    if (!introRequested()) revealMainWindow();
     
     // Check for updates
     if (supabaseService.isAuthenticated()) {
@@ -792,10 +823,7 @@ function createIntroWindows() {
     });
     win.on('closed', () => {
       introWindows = introWindows.filter((item) => item !== win);
-      if (!introWindows.length && mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.show();
-        mainWindow.focus();
-      }
+      if (!introWindows.length) revealMainWindow();
     });
     introWindows.push(win);
   }
@@ -999,8 +1027,7 @@ function updateTrayMenu() {
 function summonWindow() {
   if (mainWindow) {
     if (mainWindow.isMinimized()) mainWindow.restore();
-    if (!mainWindow.isVisible()) mainWindow.show();
-    mainWindow.focus();
+    revealMainWindow();
   } else {
     createMainWindow();
   }

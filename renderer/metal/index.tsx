@@ -107,7 +107,7 @@ function MetalLayer() {
             variant={b.circle ? 'circle' : 'button'}
             borderRadius={0}
             paused={reduced}
-            style={{ width: '100%', height: '100%', pointerEvents: 'none' }}
+            style={{ width: '100%', height: '100%', pointerEvents: 'none', background: 'transparent' }}
           >
             <div style={{ width: '100%', height: '100%', background: 'transparent' }} />
           </MetalFx>

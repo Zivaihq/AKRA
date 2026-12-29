@@ -3268,23 +3268,19 @@
 
 
   /* ============================================================
-     SQUARE WIDGETS · every widget frame, header, body and inner
-     panel is a crisp rectangle with no rounded corners.
+     SQUARE CHROME · every widget frame, header, body, inner panel,
+     toolbar, button, dock, typing bar and overlay is a crisp square.
+     The high-specificity :not(#akra#akra#akra) chain beats widget
+     !important rules and ids. Metal-fx rings keep their own shape.
      ============================================================ */
-  .obj,
-  .obj *,
-  .obj *::before,
-  .obj *::after,
-  .obj-name,
-  .obj-name *,
-  .obj-name *::before,
-  .obj-name *::after,
-  .panel-orbit,
-  .panel-orbit *,
-  .panel-orbit *::before,
-  .panel-orbit *::after {
+  :root:root:root body *:not(#akra#akra#akra):not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner),
+  :root:root:root body *:not(#akra#akra#akra):not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner)::before,
+  :root:root:root body *:not(#akra#akra#akra):not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner)::after {
     border-radius: 0 !important;
   }
+
+  /* Metal overlay is a ring only: no white fill over the button content. */
+  #akra-metal-layer .metal-fx-root { background: transparent !important; }
 
   /* ============================================================
      AKRA BRAND THEME · Graphite & Lime (tokens.css)
@@ -3311,3 +3307,6 @@
     color: var(--akra-surface);
     box-shadow: inset 3px 0 0 var(--akra-accent);
   }
+
+  /* Orbit lives only inside the OpenMausBot widget now. */
+  #orbitDrawerMount, #orbitDrawer, .orbit-drawer, .orbit-palette { display: none !important; }

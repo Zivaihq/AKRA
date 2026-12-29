@@ -24,6 +24,14 @@ body,
   --akra-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", ui-sans-serif, Helvetica, Arial, sans-serif;
 }
 
+/* Square typing-bar chrome, dock-like buttons and dropdowns. */
+#typing-bar-wrap,
+#typing-bar-wrap *:not(#akra#akra#akra):not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner),
+#typing-bar-wrap *:not(#akra#akra#akra):not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner)::before,
+#typing-bar-wrap *:not(#akra#akra#akra):not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner)::after {
+  border-radius: 0 !important;
+}
+
 .dark {
   --success: oklch(0.72 0.19 150);
   --warning: oklch(0.77 0.16 70);

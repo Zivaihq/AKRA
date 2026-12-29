@@ -850,11 +850,6 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
               </div>
             )}
 
-            {/* Board controls (palette, view/move lock, map, account, update)
-                are mounted here by bridge.js so the whole drawer is one glass
-                panel instead of a second panel stacked under this one. */}
-            <div id="orbitDrawerMount" className="w-full" />
-
             {/* Action Buttons — no separators */}
             <div className="flex items-center justify-end gap-1.5 w-full px-3 pt-0.5 pb-2 flex-wrap">
               {/* Permissions — opt-in; only asks macOS when clicked. */}

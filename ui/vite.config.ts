@@ -76,6 +76,8 @@ export default defineConfig(() => {
     base: '/',
     plugins: [react(), tailwindcss(), scopeTypingBarCss()],
     resolve: {
+      // One React copy for the bar and metal-fx, or hooks fail with a null dispatcher.
+      dedupe: ['react', 'react-dom'],
       alias: {
         '@': path.resolve(__dirname, './src'),
         // Local copy of robot-heads with a 20 fps ticker. The software 3D

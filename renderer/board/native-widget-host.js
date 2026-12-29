@@ -1840,7 +1840,9 @@
       '--akra-mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,monospace;',
       '--bg:var(--akra-canvas);--paper:var(--akra-surface);--paper-2:var(--akra-surface-2);--ink:var(--akra-ink);',
       '--ink-soft:var(--akra-ink-soft);--muted:var(--akra-muted);--line:var(--akra-line);--line-soft:var(--akra-line-soft);}',
-      '*,*::before,*::after{border-radius:0 !important;}',
+      ':host,:host *:not(#akra#akra#akra):not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner),',
+      ':host *:not(#akra#akra#akra):not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner)::before,',
+      ':host *:not(#akra#akra#akra):not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner)::after{border-radius:0 !important;}',
       'html,body,.w-root,.w-body{font-family:var(--akra-font);-webkit-font-smoothing:antialiased;}',
       'button{font-family:inherit;}',
     ].join('\n');

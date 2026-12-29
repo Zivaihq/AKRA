@@ -1592,6 +1592,9 @@
   }
 
   function ensureControls() {
+    // Orbit moved fully into the OpenMausBot widget; the typing bar no longer
+    // mounts an Orbit drawer or its controls.
+    return;
     if (injecting) return;
     // The React drawer renders this slot inside its own glass panel; without
     // the slot the drawer is closed and there is nowhere to mount controls.
