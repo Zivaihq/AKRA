@@ -648,6 +648,8 @@
   /* ---------- host state ---------- */
   function createState(frameEl, opts) {
     const widgetId = String(opts.widgetId || '');
+    const params = Object.assign({}, opts.params && typeof opts.params === 'object' ? opts.params : {});
+    if (opts.botId) params.botId = String(opts.botId);
     // A caller-supplied base URL must exist before the window proxy is made,
     // because the proxy's location is derived from it.
     let baseUrl = new URL('widgets/' + encodeURIComponent(widgetId) + '/index.html', window.location.href).href;
@@ -659,6 +661,8 @@
       frame: frameEl,
       widgetId,
       widgetName: opts.widgetName || widgetId,
+      botId: String(params.botId || ''),
+      params,
       baseUrl,
       origin,
       title: opts.widgetName || widgetId,
@@ -690,6 +694,10 @@
       options: opts || {},
       windowTarget: typeof EventTarget !== 'undefined' ? new EventTarget() : null,
     };
+    // Per-widget launch parameters (for example the botId of a bot chat card)
+    // are visible to the widget's scripts through the virtual window, without
+    // leaking onto the real board window.
+    state.overlay.__AKRA_WIDGET_PARAMS__ = Object.assign({}, params);
     return state;
   }
 

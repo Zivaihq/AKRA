@@ -1061,7 +1061,12 @@
 
     el.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
-      if (layoutLocked) return;
+      if (layoutLocked) {
+        // A locked layout stops cards moving, but clicking a bot-chat card
+        // still tells the typing bar which bot to talk to.
+        if (isBotChatObject(el)) selectObject(el, e.shiftKey);
+        return;
+      }
       if (e.target.closest('#callToggle') || e.target.closest('#callMute') || e.target.closest('.tl-col')) {
         selectObject(el, e.shiftKey);
         bringToFront(el);
@@ -3317,6 +3322,140 @@
     }
   }
 
+  // Every Enter in the AKRA typing bar either sends into the bot-chat card
+  // the person clicked last, or makes a fresh OpenMausBot bot and board widget
+  // dedicated to it. The card is the bot's chat only.
+  const BOT_CHAT_WIDGET_ID = 'bot-chat';
+  const BOT_CHAT_API = 'http://127.0.0.1:5199';
+  const pendingBotNames = new Set();
+
+  function botChatWidgetFor(id) {
+    const widget = id ? widgets[id] : null;
+    if (!widget || widget.kind !== 'widget') return null;
+    if (String(widget.widgetId || '').toLowerCase() !== BOT_CHAT_WIDGET_ID) return null;
+    if (!String(widget.botId || '').trim()) return null;
+    return widget;
+  }
+
+  function isBotChatObject(el) {
+    return !!(el && el.dataset && botChatWidgetFor(el.dataset.id));
+  }
+
+  // The bot-chat card the person clicked last, if it is still on the board.
+  // Creating a card pans to it without selecting it, so a new card only takes
+  // over the typing bar once it is actually clicked.
+  function selectedBotChatWidget() {
+    if (!selectedEl || !selectedEl.isConnected) return null;
+    const id = selectedEl.dataset && selectedEl.dataset.id;
+    if (!id || document.getElementById(id) !== selectedEl) return null;
+    return botChatWidgetFor(id);
+  }
+
+  async function sendToBotChat(widget, text) {
+    const message = String(text || '').trim();
+    if (!widget || !message) return false;
+    try {
+      await botChatApi('/api/bots/' + encodeURIComponent(widget.botId) + '/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: message }),
+      });
+      return true;
+    } catch (err) {
+      const why = err && err.message ? err.message : String(err);
+      orbToast('Could not send to ' + (widget.name || 'this bot') + ': ' + why);
+      return false;
+    }
+  }
+
+  async function botChatApi(path, options) {
+    const response = await fetch(BOT_CHAT_API + path, Object.assign({ cache: 'no-store' }, options || {}));
+    let data = null;
+    try { data = await response.json(); } catch (_) {}
+    if (!response.ok) {
+      const detail = data && (data.error || data.message || data.detail);
+      throw new Error(typeof detail === 'string' && detail ? detail : 'Request failed with status ' + response.status);
+    }
+    return data;
+  }
+
+  function chooseBotName(existingBots) {
+    const taken = new Set(pendingBotNames);
+    (Array.isArray(existingBots) ? existingBots : []).forEach((bot) => {
+      const name = String((bot && bot.name) || '').trim().toLowerCase();
+      if (name) taken.add(name);
+    });
+    let candidate = 'ARGON';
+    if (taken.has(candidate.toLowerCase())) {
+      for (let n = 2; n < 100000; n += 1) {
+        const next = 'ARGON ' + n;
+        if (!taken.has(next.toLowerCase())) { candidate = next; break; }
+      }
+    }
+    return candidate;
+  }
+
+  async function createBotChatFromTyping(text) {
+    const message = String(text || '').trim();
+    // Reserve a name synchronously so two fast Enters never pick the same one
+    // while their bot lists are still loading.
+    let reservedName = chooseBotName([]);
+    pendingBotNames.add(reservedName.toLowerCase());
+    try {
+      let existing = [];
+      try {
+        const list = await botChatApi('/api/bots?messages=0');
+        existing = list && Array.isArray(list.bots) ? list.bots : [];
+      } catch (_) {}
+      // Re-check against the real bot list without counting our own hold.
+      pendingBotNames.delete(reservedName.toLowerCase());
+      reservedName = chooseBotName(existing);
+      pendingBotNames.add(reservedName.toLowerCase());
+      const created = await botChatApi('/api/bots', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: reservedName }),
+      });
+      const bot = created && created.bot;
+      if (!bot || !bot.id) throw new Error('The bot service did not return a new bot.');
+      const botId = String(bot.id);
+      const botName = String(bot.name || reservedName).trim() || reservedName;
+      const widgetId = createWidget({
+        kind: 'widget',
+        widgetId: BOT_CHAT_WIDGET_ID,
+        botId,
+        name: botName,
+        w: 440,
+        h: 580,
+        source: 'user',
+      });
+      if (!widgetId) throw new Error('AKRA could not place the new bot chat widget on the board.');
+      // focusObject selects the new card to bring it into view; drop that
+      // highlight so the typing bar keeps making new bots until a card is
+      // actually clicked.
+      if (selectedEl && selectedEl.dataset && selectedEl.dataset.id === widgetId) clearSelection();
+      if (message) {
+        try {
+          await botChatApi('/api/bots/' + encodeURIComponent(botId) + '/messages', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: message }),
+          });
+        } catch (err) {
+          const why = err && err.message ? err.message : String(err);
+          orbToast(botName + ' was created, but its first message could not be sent: ' + why);
+        }
+      }
+      try { broadcastAppEvent('bot-chat:created', { botId, widgetId }, 'board'); } catch (_) {}
+    } catch (err) {
+      const why = err && err.message ? err.message : String(err);
+      console.error('[AKRA] new bot chat failed:', err);
+      orbToast('Could not create a new bot: ' + why);
+    } finally {
+      if (reservedName) pendingBotNames.delete(reservedName.toLowerCase());
+    }
+  }
+
   function rakazoSync() {
     const state = rakazoStatus.state || 'idle';
     rakazoState.classList.remove('off');
@@ -4321,12 +4460,18 @@
       clearLoading();
       if (window.NF && window.NF.NativeWidgetHost) {
         const existingHost = window.NF.NativeWidgetHost.get(frame);
-        if (!force && existingHost && !existingHost.destroyed && String(existingHost.widgetId || '') === String(widget.widgetId || '')) {
+        if (!force && existingHost && !existingHost.destroyed
+          && String(existingHost.widgetId || '') === String(widget.widgetId || '')
+          && String(existingHost.botId || '') === String(widget.botId || '')) {
           return;
         }
+        const isBotChat = String(widget.widgetId || '').toLowerCase() === 'bot-chat';
         window.NF.NativeWidgetHost.mount(frame, {
           widgetId: widget.widgetId,
           widgetName: widget.name || '',
+          botId: widget.botId || '',
+          params: { botId: String(widget.botId || ''), widgetKey: id },
+          fill: isBotChat,
           onReload: () => { if (widgets[id]) refreshWidget(id); },
           onReady: () => {
             clearLoading();
@@ -5258,6 +5403,7 @@
       html: kind === 'html' ? String(source.html || '') : '',
       pageId: kind === 'page' ? String(source.pageId || '') : '',
       widgetId: kind === 'widget' ? String(source.widgetId || '') : '',
+      botId: kind === 'widget' ? String(source.botId || '') : '',
       accent: source.accent || (kind === 'html' ? 'violet' : kind === 'page' ? 'sky' : kind === 'computer' ? 'red' : kind === 'os' ? 'amber' : kind === 'wallet' ? 'green' : kind === 'zivaibot' ? 'emerald' : 'ok'),
       native: source.native && typeof source.native === 'object' ? source.native : {},
       createdAt: Date.now(),
@@ -5361,6 +5507,7 @@
           html: String(w.html || ''),
           pageId: String(w.pageId || ''),
           widgetId: String(w.widgetId || ''),
+          botId: String(w.botId || ''),
           accent: w.accent || 'sky',
           native: w.native && typeof w.native === 'object' ? w.native : {},
           createdAt: Number(w.createdAt) || Date.now(),
@@ -6991,16 +7138,13 @@
     if (d.type === 'tb-submit') {
       const value = String(d.text || '').trim();
       const files = Array.isArray(d.files) ? d.files : [];
-      // Board commands keep working; everything else is a chat message for the
-      // live AKRA app when one is running. Building a widget is AKRA's job:
-      // it writes the HTML and calls widgets_create, so only fall back to
-      // Widget Studio when AKRA is not loaded.
-      const plan = localPlan(value);
-      const wantsWidget = !!(plan && plan.actions && plan.actions.some((a) => a.op === 'new_widget'));
-      if ((value || files.length) && (!plan || wantsWidget)) {
-        if (rakazoSend(value, files)) return;
-      }
-      submitPrompt(value);
+      if (!value && !files.length) return;
+      // A clicked bot-chat card owns the next Enter: the message goes into
+      // that bot only. With no bot-chat card clicked, every Enter makes a new
+      // bot and a new chat-only card, independently per submit.
+      const target = value ? selectedBotChatWidget() : null;
+      if (target) sendToBotChat(target, value);
+      else createBotChatFromTyping(value);
     } else if (d.type === 'tb-attach-request') {
       (async () => {
         let picked = null;

@@ -1,0 +1,20 @@
+{
+  "id": "bot-chat",
+  "name": "Bot Chat",
+  "version": "1.0.0",
+  "author": "AKRA",
+  "description": "A private chat card for one dedicated OpenMausBot bot, created for each typing-bar prompt",
+  "icon": "message-square",
+  "entry": "index.html",
+  "defaultSize": { "w": 440, "h": 580 },
+  "lodCard": {
+    "title": "Bot Chat",
+    "description": "Chat with one dedicated bot",
+    "icon": "message-square",
+    "color": "emerald"
+  },
+  "permissions": ["network:127.0.0.1"],
+  "stateSchema": { "botId": "string" },
+  "mcpTools": [],
+  "category": "communication"
+}
