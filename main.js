@@ -527,7 +527,9 @@ function createMainWindow() {
     title: 'AKRA',
     icon: appIcon,
     show: false,
-    backgroundColor: '#f2f2f4',
+    backgroundColor: '#f2ede3',
+    titleBarStyle: 'hiddenInset',
+    acceptFirstMouse: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.bundle.js'),
       contextIsolation: true,

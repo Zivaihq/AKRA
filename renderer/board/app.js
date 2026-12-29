@@ -519,7 +519,6 @@
 
   const DEFAULTS = [
     
-    { id: 'orbit', x: -640, y: 800, w: 1216, h: 640, minW: 640, minH: 380 },
     { id: 'celeste', x: 640, y: 800, w: 900, h: 700, minW: 460, minH: 420 },
     { id: 'rakazo', x: 1600, y: 800, w: 1000, h: 760, minW: 600, minH: 460 },
   ];
@@ -567,10 +566,8 @@
   try {
     const saved = JSON.parse(localStorage.getItem(OBJECT_KEY) || '{}');
     savedGeometry = saved && typeof saved === 'object' ? saved : {};
-    // Pre-Orbit builds saved this panel's geometry under the "library" id.
-    if (saved && saved.library && !saved.orbit) saved.orbit = saved.library;
     const staleLayout = savedLayoutVersion !== LAYOUT_VERSION;
-    needsInitialFit = staleLayout || !saved.system || !saved.suggestions || !saved.orbit;
+    needsInitialFit = staleLayout || !saved.system || !saved.suggestions;
     Object.keys(state).forEach((id) => {
       const s = saved[id];
       if (!s) return;
@@ -809,6 +806,9 @@
   // Every widget keeps its name visible. The label lives in world space, so it
   // pans, zooms and reflows with the board instead of floating over the canvas.
   const nameBadges = new Map();
+  // Declared before the first badge sync: name badges read it to decide
+  // whether a widget is a user-created widget.
+  const widgets = {};
   const worldEl = document.getElementById('world');
 
   function nameBadgeFor(el) {
@@ -821,13 +821,40 @@
     const label = document.createElement('span');
     label.className = 'obj-name-text';
     badge.appendChild(label);
-    // A native widget hands its Start/Stop/status controls over to this row, so
-    // they sit beside the widget's name instead of in a strip inside it.
+    // Every widget keeps its controls beside its name: reload and close live
+    // here for all widgets, and native service widgets also hand over their
+    // Start/Stop/status controls through template[data-w-actions].
     const source = el.querySelector('template[data-w-actions]');
-    if (source) {
+    const objectId = el.dataset.id;
+    const isUserWidget = !!widgets[objectId];
+    const isBuiltin = objectId === 'celeste' || objectId === 'rakazo';
+    const isNote = el.classList.contains('panel-note');
+    const canReload = isUserWidget || isBuiltin;
+    const canClose = isUserWidget || isBuiltin || isNote;
+    if (source || canReload || canClose) {
       const actions = document.createElement('span');
       actions.className = 'obj-name-actions';
-      actions.appendChild(source.content.cloneNode(true));
+      if (source) actions.appendChild(source.content.cloneNode(true));
+      if (canReload) {
+        const reload = document.createElement('button');
+        reload.type = 'button';
+        reload.className = 'n-icon';
+        reload.dataset.wReload = '';
+        reload.title = 'Reload';
+        reload.setAttribute('aria-label', 'Reload ' + objectTitle(objectId));
+        reload.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>';
+        actions.appendChild(reload);
+      }
+      if (canClose) {
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'n-icon';
+        close.dataset.wClose = '';
+        close.title = 'Close';
+        close.setAttribute('aria-label', 'Close ' + objectTitle(objectId));
+        close.textContent = '✕';
+        actions.appendChild(close);
+      }
       badge.classList.add('has-actions');
       for (const type of ['pointerdown', 'click', 'dblclick']) {
         actions.addEventListener(type, (e) => e.stopPropagation());
@@ -1800,7 +1827,7 @@
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
   window.addEventListener('wheel', (e) => {
-    if (e.target.closest && (e.target.closest('#typing-bar-wrap') || e.target.closest('#cameraPanel') || e.target.closest('#zoom') || e.target.closest('#layoutBtn') || e.target.closest('#orbit'))) return;
+    if (e.target.closest && (e.target.closest('#typing-bar-wrap') || e.target.closest('#cameraPanel') || e.target.closest('#zoom') || e.target.closest('#layoutBtn') || e.target.closest('.rk-pane'))) return;
     e.preventDefault();
     let dx = e.deltaX;
     let dy = e.deltaY;
@@ -1872,7 +1899,7 @@
       // The tall orbit and celeste panels sit below the main board and would
       // otherwise shrink the opening view to an unreadable overview; the Fit
       // button still frames every object on demand.
-      fitAll(Object.keys(state).filter((id) => id !== 'orbit' && id !== 'celeste'));
+      fitAll(Object.keys(state).filter((id) => id !== 'celeste'));
     }, 120);
   }
   if (needsInitialFit) setTimeout(() => { initialFitPending = false; }, 1500);
@@ -3205,7 +3232,8 @@
     } catch (_) {}
   }
   refreshCelestePill();
-  if (celesteFrame) {
+  function mountCeleste() {
+    if (!celesteFrame) return false;
     // Celeste is a first-party widget: mount its full HTML/CSS/JS natively in
     // a Shadow DOM card instead of loading it in an iframe.
     const host = window.NF && window.NF.NativeWidgetHost;
@@ -3218,10 +3246,22 @@
         console.error('[celeste]', err && err.message ? err.message : err);
         try { refreshCelestePill(); } catch (_) {}
       });
-    } else {
-      celesteFrame.addEventListener('load', refreshCelestePill);
+      return true;
     }
+    celesteFrame.addEventListener('load', refreshCelestePill);
+    return false;
   }
+  function reloadCeleste() {
+    if (!celesteFrame) return false;
+    try { if (window.NF && window.NF.NativeWidgetHost) window.NF.NativeWidgetHost.unmount(celesteFrame); } catch (_) {}
+    if (celesteFrame.tagName !== 'IFRAME') {
+      celesteFrame.innerHTML = '';
+      return mountCeleste();
+    }
+    try { celesteFrame.contentWindow.location.reload(); } catch (_) {}
+    return true;
+  }
+  mountCeleste();
   window.addEventListener('storage', (e) => {
     if (!e.key || e.key === 'celeste-v9') refreshCelestePill();
   });
@@ -3523,6 +3563,7 @@
   const rkRail = document.getElementById('rakazoSide');
   const rkPanes = {
     agent: document.getElementById('rakazoPaneAgent'),
+    orbit: document.getElementById('rakazoPaneOrbit'),
     freellmapi: document.getElementById('rakazoPaneLlm'),
     comfyui: document.getElementById('rakazoPaneComfyui'),
     voicebox: document.getElementById('rakazoPaneVoicebox'),
@@ -4078,7 +4119,6 @@
      hide/restore, minimap, Fit, rename and layout lock all apply.
      ============================================================ */
   const WIDGETS_KEY = 'wb:v1:widgets';
-  const widgets = {};
   /* First failure each widget frame reports while loading, so a create or an
      update can be answered with the real error instead of "ok". */
   const widgetRuntimeErrors = {};
@@ -4401,11 +4441,6 @@
           '<button type="button" class="app-btn" data-w-open title="Open in a window" aria-label="Open in a window">' +
             '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3h7v7"/><path d="M21 3l-9 9"/><path d="M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/></svg>' +
           '</button>' : '') +
-        (widget.kind === 'html' ? '' :
-          '<button type="button" class="app-btn" data-w-reload title="Refresh widget" aria-label="Refresh widget">' +
-            '<svg class="icon" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>' +
-          '</button>') +
-        '<button type="button" class="app-btn" data-w-close title="Delete widget" aria-label="Delete widget">✕</button>' +
       '</div>' +
       '<div class="rz" data-rz></div>';
     const body = el.querySelector('.app-body');
@@ -5825,7 +5860,46 @@
     });
   })();
 
-  // Floating chrome actions for user widgets.
+  // Widget controls (reload + close) sit beside each widget's name, not
+  // inside it. The name row is a sibling of the widget, so resolve the widget
+  // through the badge that owns the clicked button.
+  function objectForAction(button) {
+    if (!button) return null;
+    const badge = button.closest('.obj-name');
+    const id = badge ? badge.dataset.for : (button.closest('.obj') ? button.closest('.obj').dataset.id : '');
+    return id ? document.getElementById(id) : null;
+  }
+
+  function reloadObject(id) {
+    if (!id) return false;
+    if (widgets[id]) return refreshWidget(id);
+    if (id === 'celeste') return reloadCeleste();
+    if (id === 'rakazo') return reloadRakazoPanel();
+    return false;
+  }
+
+  function reloadRakazoPanel() {
+    const visiblePane = Object.values(rkPanes).find((pane) => pane && !pane.hidden);
+    if (visiblePane && visiblePane.id !== 'rakazoPaneAgent') {
+      const st = rkServiceState[visiblePane.dataset.rkService];
+      if (st) {
+        try { if (st.clearNative) st.clearNative(); } catch (_) {}
+        if (st.kick) { st.kick(false); return true; }
+      }
+    }
+    clearRakazoNative();
+    rakazoSync();
+    return true;
+  }
+
+  function closeObject(id) {
+    if (!id) return false;
+    if (widgets[id]) return deleteWidget(id);
+    if (notes[id]) return deleteNote(id);
+    return removeObject(id);
+  }
+
+  // Floating chrome actions for widgets and panels.
   document.addEventListener('click', (e) => {
     const openWin = e.target && e.target.closest && e.target.closest('[data-w-open]');
     if (openWin) {
@@ -5840,17 +5914,15 @@
     }
     const reload = e.target && e.target.closest && e.target.closest('[data-w-reload]');
     if (reload) {
-      const host = reload.closest('.obj');
-      if (host) { refreshWidget(host.dataset.id); e.preventDefault(); e.stopPropagation(); }
+      const host = objectForAction(reload);
+      if (host) { reloadObject(host.dataset.id); e.preventDefault(); e.stopPropagation(); }
       return;
     }
     const close = e.target && e.target.closest && e.target.closest('[data-w-close]');
     if (close) {
-      const host = close.closest('.obj');
-      // Built-in panels (Orbit, Celeste, AKRA, host, OS, wallet) have no
-      // registry entry, so only user-created widgets can be deleted here.
-      if (host && widgets[host.dataset.id]) {
-        deleteWidget(host.dataset.id);
+      const host = objectForAction(close);
+      if (host) {
+        closeObject(host.dataset.id);
         e.preventDefault();
         e.stopPropagation();
       }
@@ -6134,7 +6206,7 @@
   // canvas to the widgets that were behind covers.
   window.addEventListener('argon:account-ready', () => {
     setTimeout(() => {
-      fitAll(Object.keys(state).filter((id) => id !== 'orbit' && id !== 'celeste'));
+      fitAll(Object.keys(state).filter((id) => id !== 'celeste'));
     }, 260);
   });
   window.addEventListener('argon:account', postOrbitState);
@@ -6166,7 +6238,6 @@
       call: 'call', voice: 'call',
       system: 'system', stats: 'system',
       suggestions: 'suggestions', prompts: 'suggestions', cards: 'suggestions',
-      orbit: 'orbit', library: 'orbit',
       celeste: 'celeste', books: 'celeste', lessons: 'celeste',
     };
     if (aliases[q] && state[aliases[q]]) return aliases[q];
@@ -8591,7 +8662,7 @@ void main(){
     {
       title: 'Widgets & Tools',
       desc: 'Embed websites, AKRA pages, and system tools directly onto the canvas. Drag them anywhere you like.',
-      target: '#orbit',
+      target: '#rakazo',
     },
     {
       title: 'Infinite Zoom & LOD',

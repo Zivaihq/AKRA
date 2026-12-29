@@ -1827,6 +1827,25 @@
       }
     }
 
+    // One universal AKRA theme and square corners for every widget, header,
+    // body and inner panel. Appended last so it wins over widget styles.
+    const akraTheme = document.createElement('style');
+    akraTheme.setAttribute('data-akra-theme', '1');
+    akraTheme.textContent = [
+      ':host{--akra-canvas:#f2ede3;--akra-surface:#fffefb;--akra-surface-2:#fbf8f1;--akra-surface-3:#f4efe5;',
+      '--akra-ink:#1f1c16;--akra-ink-soft:#57503f;--akra-muted:#7a7365;--akra-line:rgba(31,28,22,0.10);',
+      '--akra-line-soft:rgba(31,28,22,0.07);--akra-line-strong:rgba(31,28,22,0.18);--akra-accent:#c8ff3d;',
+      '--akra-accent-ink:#2f3b05;--akra-focus:#2563eb;--akra-danger:#dc2626;--akra-warn:#d97706;--akra-ok:#059669;',
+      '--akra-radius:0px;--akra-radius-pill:0px;--akra-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;',
+      '--akra-mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,monospace;',
+      '--bg:var(--akra-canvas);--paper:var(--akra-surface);--paper-2:var(--akra-surface-2);--ink:var(--akra-ink);',
+      '--ink-soft:var(--akra-ink-soft);--muted:var(--akra-muted);--line:var(--akra-line);--line-soft:var(--akra-line-soft);}',
+      '*,*::before,*::after{border-radius:0 !important;}',
+      'html,body,.w-root,.w-body{font-family:var(--akra-font);-webkit-font-smoothing:antialiased;}',
+      'button{font-family:inherit;}',
+    ].join('\n');
+    shadow.appendChild(akraTheme);
+
     // Mount body content without script tags.
     const fragment = document.createDocumentFragment();
     Array.from(bodySource.childNodes).forEach((child) => {

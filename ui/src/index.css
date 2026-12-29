@@ -10,6 +10,18 @@ body,
   --success: oklch(0.72 0.19 150);
   --warning: oklch(0.77 0.16 70);
   --info: oklch(0.62 0.19 260);
+  /* AKRA universal brand theme — Graphite & Lime */
+  --akra-canvas: #f2ede3;
+  --akra-surface: #fffefb;
+  --akra-surface-2: #fbf8f1;
+  --akra-ink: #1f1c16;
+  --akra-ink-soft: #57503f;
+  --akra-muted: #7a7365;
+  --akra-line: rgba(31, 28, 22, 0.10);
+  --akra-accent: #c8ff3d;
+  --akra-accent-ink: #2f3b05;
+  --akra-radius: 0px;
+  --akra-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", ui-sans-serif, Helvetica, Arial, sans-serif;
 }
 
 .dark {

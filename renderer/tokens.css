@@ -1,39 +1,49 @@
-// ui/src/tokens.ts
-export const tokens = {
-  colors: {
-    canvas: '#f2f2f7',
-    sheet: '#ffffff',
-    ink: '#1d1d1f',
-    muted: '#86868b',
-    line: '#d2d2d7',
-    accent: '#0071e3',
-    accentHover: '#0060d1',
-    glass: 'rgba(255,255,255,.85)',
-    rowHover: '#f5f5f7',
-    danger: '#ff3b30',
-    warn: '#ff9f0a',
-    ok: '#34c759'
-  },
-  radii: 22,
-  spacing: {
-    0: 0,
-    1: 4,
-    2: 8,
-    2xl: 16,
-    3xl: 24,
-    4xl: 40,
-    5xl: 40
-  },
-  shadows: {
-    0: '0 0 0 rgba(0,0,0,0)',
-    1: '0 2px 4px rgba(0,0,0,0.1)',
-    2: '0 4px 6px rgba(0,0,0,0.1)',
-    3: '0 6px 10px rgba(0,0,0,0.15)'
-  },
-  motion: {
-    duration: '0.2s',
-    ease: 'cubic-bezier(0.4, 0, 0.2, 1)',
-    stagger: '0.05s',
-    spring: 'cubic-bezier(0.3, 0, 0.5, 1)'
-  }
-};
+/* AKRA universal brand theme — "Graphite & Lime".
+   One token set for the board, the typing bar, every widget and Orbit.
+   Square corners (--akra-radius: 0) and chromatic metal buttons are part
+   of the brand system. */
+:root {
+  /* Surface */
+  --akra-canvas: #f2ede3;
+  --akra-surface: #fffefb;
+  --akra-surface-2: #fbf8f1;
+  --akra-surface-3: #f4efe5;
+
+  /* Ink */
+  --akra-ink: #1f1c16;
+  --akra-ink-soft: #57503f;
+  --akra-muted: #7a7365;
+
+  /* Lines */
+  --akra-line: rgba(31, 28, 22, 0.10);
+  --akra-line-soft: rgba(31, 28, 22, 0.07);
+  --akra-line-strong: rgba(31, 28, 22, 0.18);
+
+  /* Brand */
+  --akra-accent: #c8ff3d;
+  --akra-accent-ink: #2f3b05;
+  --akra-focus: #2563eb;
+  --akra-danger: #dc2626;
+  --akra-warn: #d97706;
+  --akra-ok: #059669;
+
+  /* Shape: every widget, header, body and inner panel is square. */
+  --akra-radius: 0px;
+  --akra-radius-pill: 0px;
+
+  /* Shadow */
+  --akra-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 26px 48px -28px rgba(45, 36, 20, 0.38),
+    0 4px 10px -5px rgba(45, 36, 20, 0.14);
+
+  /* Type */
+  --akra-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+    ui-sans-serif, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --akra-serif: ui-serif, "New York", "Iowan Old Style", Palatino, Georgia, serif;
+  --akra-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+
+  /* Motion */
+  --akra-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --akra-fast: 150ms;
+  --akra-med: 260ms;
+}

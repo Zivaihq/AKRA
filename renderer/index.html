@@ -35,143 +35,6 @@
 
 <div id="world">
 
-  <!-- Orbit -->
-  <div class="obj panel-orbit empty" id="orbit" data-id="orbit" data-kind="panel" data-title="Orbit">
-    <div class="orb-head" data-drag>
-      <div class="orb-nav">
-        <span class="orb-ico">
-          <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1"/><ellipse cx="12" cy="12" rx="9.2" ry="4" transform="rotate(-28 12 12)"/><circle cx="19.1" cy="6.9" r="1.2" fill="currentColor" stroke="none"/></svg>
-        </span>
-      </div>
-      <div class="orb-title">Orbit<span class="orb-count" id="orbCount">0</span></div>
-      <div class="orb-tools">
-        <button type="button" class="orb-btn" id="orbSearchBtn" data-no-drag aria-label="Search Orbit" title="Search">
-          <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        </button>
-        <button type="button" class="orb-btn on" id="orbAddBtn" data-no-drag aria-label="Save to Orbit" title="Save something">
-          <svg class="icon" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        </button>
-      </div>
-    </div>
-
-    <div class="orb-search">
-      <input type="text" id="orbSearch" data-no-drag placeholder="Search titles, notes, tags, sources" autocomplete="off" spellcheck="false" />
-    </div>
-
-    <div class="orb-filters" id="orbFilters"></div>
-
-    <div class="orb-body">
-      <div class="orb-scroll" id="orbScroll">
-        <div class="orb-grid" id="orbGrid"></div>
-        <div class="orb-empty" id="orbEmpty">
-          <div class="big" id="orbEmptyTitle">Orbit is empty</div>
-          <div class="sm" id="orbEmptyText">Drop screenshots, photos, videos or PDFs here — or save a note, bookmark or social post.</div>
-          <div class="row">
-            <button type="button" class="orb-cta dark" id="orbEmptyImport">Import files</button>
-            <button type="button" class="orb-cta" id="orbEmptyNote">Save a note</button>
-          </div>
-        </div>
-      </div>
-      <aside class="orb-inspector" id="orbInspector"></aside>
-    </div>
-
-    <div class="orb-foot">
-      <div class="orb-nav">
-        <button type="button" class="orb-btn on" id="orbGridBtn" data-no-drag aria-label="Grid view" title="Grid">
-          <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
-        </button>
-        <button type="button" class="orb-btn" id="orbListBtn" data-no-drag aria-label="List view" title="List">
-          <svg class="icon" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
-        </button>
-      </div>
-      <select id="orbSort" class="orb-sort" data-no-drag aria-label="Sort Orbit">
-        <option value="new">Newest first</option>
-        <option value="old">Oldest first</option>
-        <option value="title">Title A–Z</option>
-        <option value="size">Largest first</option>
-      </select>
-    </div>
-
-    <div class="orb-menu" id="orbMenu">
-      <button type="button" data-orb-act="files">
-        <svg class="icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-        <span>Import files…</span>
-      </button>
-      <button type="button" data-orb-act="paste">
-        <svg class="icon" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
-        <span>Paste screenshot</span>
-      </button>
-      <div class="sep"></div>
-      <button type="button" data-orb-act="text">
-        <svg class="icon" viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
-        <span>New note</span>
-      </button>
-      <button type="button" data-orb-act="link">
-        <svg class="icon" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-        <span>New bookmark</span>
-      </button>
-      <button type="button" data-orb-act="post">
-        <svg class="icon" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.4 8.9 8.9 0 0 1-3.7-.8L3 21l1.9-5.3a8.3 8.3 0 0 1-.9-3.7A8.4 8.4 0 0 1 12.5 3a8.4 8.4 0 0 1 8.5 8.5z"/></svg>
-        <span>Social post</span>
-      </button>
-    </div>
-
-    <div class="orb-sheet" id="orbSheet">
-      <div class="sh-title" id="orbSheetTitle">New note</div>
-      <div class="sh-field" id="orbFieldTitle">
-        <label for="orbInTitle">Title</label>
-        <input type="text" id="orbInTitle" data-no-drag autocomplete="off" />
-      </div>
-      <div class="sh-field" id="orbFieldUrl">
-        <label for="orbInUrl">Link</label>
-        <input type="text" id="orbInUrl" data-no-drag placeholder="https://" autocomplete="off" spellcheck="false" />
-      </div>
-      <div class="sh-field" id="orbFieldPlatform">
-        <label for="orbInPlatform">Platform</label>
-        <select id="orbInPlatform" data-no-drag>
-          <option value="X">X</option>
-          <option value="Instagram">Instagram</option>
-          <option value="Reddit">Reddit</option>
-          <option value="TikTok">TikTok</option>
-          <option value="YouTube">YouTube</option>
-          <option value="LinkedIn">LinkedIn</option>
-          <option value="Threads">Threads</option>
-        </select>
-      </div>
-      <div class="sh-field" id="orbFieldAuthor">
-        <label for="orbInAuthor">Author</label>
-        <input type="text" id="orbInAuthor" data-no-drag placeholder="@handle" autocomplete="off" spellcheck="false" />
-      </div>
-      <div class="sh-field" id="orbFieldBody">
-        <label for="orbInBody" id="orbInBodyLabel">Text</label>
-        <textarea id="orbInBody" rows="6" data-no-drag spellcheck="false"></textarea>
-      </div>
-      <div class="sh-actions">
-        <button type="button" class="orb-cta" id="orbSheetCancel">Cancel</button>
-        <button type="button" class="orb-cta dark" id="orbSheetSave">Save</button>
-      </div>
-    </div>
-
-    <div class="orb-viewer" id="orbViewer">
-      <div class="orb-viewer-head">
-        <div class="orb-viewer-title" id="orbViewerTitle"></div>
-        <div class="orb-viewer-tools">
-          <button type="button" class="orb-btn" id="orbViewerOpen" data-no-drag aria-label="Open in default app" title="Open in default app">
-            <svg class="icon" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-          </button>
-          <button type="button" class="orb-btn" id="orbViewerClose" data-no-drag aria-label="Close preview" title="Close">
-            <svg class="icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          </button>
-        </div>
-      </div>
-      <div class="orb-viewer-stage" id="orbViewerStage"></div>
-    </div>
-
-    <div class="orb-drop">Drop to save to your Orbit</div>
-    <div class="orb-toast" id="orbToast"></div>
-    <div class="rz" data-rz></div>
-  </div>
-
   <!-- Celeste -->
   <div class="obj panel panel-celeste panel-app" id="celeste" data-id="celeste" data-kind="panel" data-title="Celeste">
     <div class="celeste-body">
@@ -191,6 +54,7 @@
     <div class="app-body rk-body">
       <nav class="rk-rail" id="rakazoSide">
         <button type="button" data-rk-tab="agent" class="on" data-no-drag>ARGON</button>
+        <button type="button" data-rk-tab="orbit" data-no-drag>Orbit</button>
         <button type="button" data-rk-tab="comfyui" data-no-drag>ComfyUI</button>
         <button type="button" data-rk-tab="voicebox" data-no-drag>voicebox</button>
         <button type="button" data-rk-tab="hyperframes" data-no-drag>hyperframes</button>
@@ -259,6 +123,144 @@
             <button type="button" class="rk-btn" data-rk-retry data-no-drag>Retry</button>
           </div>
         </div>
+      </div>
+
+      <div class="rk-pane rk-orbit" id="rakazoPaneOrbit" hidden>
+      <div class="panel-orbit empty" id="orbit" data-title="Orbit">
+        <div class="orb-head">
+          <div class="orb-nav">
+            <span class="orb-ico">
+              <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1"/><ellipse cx="12" cy="12" rx="9.2" ry="4" transform="rotate(-28 12 12)"/><circle cx="19.1" cy="6.9" r="1.2" fill="currentColor" stroke="none"/></svg>
+            </span>
+          </div>
+          <div class="orb-title">Orbit<span class="orb-count" id="orbCount">0</span></div>
+          <div class="orb-tools">
+            <button type="button" class="orb-btn" id="orbSearchBtn" data-no-drag aria-label="Search Orbit" title="Search">
+              <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            </button>
+            <button type="button" class="orb-btn on" id="orbAddBtn" data-no-drag aria-label="Save to Orbit" title="Save something">
+              <svg class="icon" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="orb-search">
+          <input type="text" id="orbSearch" data-no-drag placeholder="Search titles, notes, tags, sources" autocomplete="off" spellcheck="false" />
+        </div>
+
+        <div class="orb-filters" id="orbFilters"></div>
+
+        <div class="orb-body">
+          <div class="orb-scroll" id="orbScroll">
+            <div class="orb-grid" id="orbGrid"></div>
+            <div class="orb-empty" id="orbEmpty">
+              <div class="big" id="orbEmptyTitle">Orbit is empty</div>
+              <div class="sm" id="orbEmptyText">Drop screenshots, photos, videos or PDFs here — or save a note, bookmark or social post.</div>
+              <div class="row">
+                <button type="button" class="orb-cta dark" id="orbEmptyImport">Import files</button>
+                <button type="button" class="orb-cta" id="orbEmptyNote">Save a note</button>
+              </div>
+            </div>
+          </div>
+          <aside class="orb-inspector" id="orbInspector"></aside>
+        </div>
+
+        <div class="orb-foot">
+          <div class="orb-nav">
+            <button type="button" class="orb-btn on" id="orbGridBtn" data-no-drag aria-label="Grid view" title="Grid">
+              <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            </button>
+            <button type="button" class="orb-btn" id="orbListBtn" data-no-drag aria-label="List view" title="List">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+            </button>
+          </div>
+          <select id="orbSort" class="orb-sort" data-no-drag aria-label="Sort Orbit">
+            <option value="new">Newest first</option>
+            <option value="old">Oldest first</option>
+            <option value="title">Title A–Z</option>
+            <option value="size">Largest first</option>
+          </select>
+        </div>
+
+        <div class="orb-menu" id="orbMenu">
+          <button type="button" data-orb-act="files">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Import files…</span>
+          </button>
+          <button type="button" data-orb-act="paste">
+            <svg class="icon" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+            <span>Paste screenshot</span>
+          </button>
+          <div class="sep"></div>
+          <button type="button" data-orb-act="text">
+            <svg class="icon" viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+            <span>New note</span>
+          </button>
+          <button type="button" data-orb-act="link">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            <span>New bookmark</span>
+          </button>
+          <button type="button" data-orb-act="post">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.4 8.9 8.9 0 0 1-3.7-.8L3 21l1.9-5.3a8.3 8.3 0 0 1-.9-3.7A8.4 8.4 0 0 1 12.5 3a8.4 8.4 0 0 1 8.5 8.5z"/></svg>
+            <span>Social post</span>
+          </button>
+        </div>
+
+        <div class="orb-sheet" id="orbSheet">
+          <div class="sh-title" id="orbSheetTitle">New note</div>
+          <div class="sh-field" id="orbFieldTitle">
+            <label for="orbInTitle">Title</label>
+            <input type="text" id="orbInTitle" data-no-drag autocomplete="off" />
+          </div>
+          <div class="sh-field" id="orbFieldUrl">
+            <label for="orbInUrl">Link</label>
+            <input type="text" id="orbInUrl" data-no-drag placeholder="https://" autocomplete="off" spellcheck="false" />
+          </div>
+          <div class="sh-field" id="orbFieldPlatform">
+            <label for="orbInPlatform">Platform</label>
+            <select id="orbInPlatform" data-no-drag>
+              <option value="X">X</option>
+              <option value="Instagram">Instagram</option>
+              <option value="Reddit">Reddit</option>
+              <option value="TikTok">TikTok</option>
+              <option value="YouTube">YouTube</option>
+              <option value="LinkedIn">LinkedIn</option>
+              <option value="Threads">Threads</option>
+            </select>
+          </div>
+          <div class="sh-field" id="orbFieldAuthor">
+            <label for="orbInAuthor">Author</label>
+            <input type="text" id="orbInAuthor" data-no-drag placeholder="@handle" autocomplete="off" spellcheck="false" />
+          </div>
+          <div class="sh-field" id="orbFieldBody">
+            <label for="orbInBody" id="orbInBodyLabel">Text</label>
+            <textarea id="orbInBody" rows="6" data-no-drag spellcheck="false"></textarea>
+          </div>
+          <div class="sh-actions">
+            <button type="button" class="orb-cta" id="orbSheetCancel">Cancel</button>
+            <button type="button" class="orb-cta dark" id="orbSheetSave">Save</button>
+          </div>
+        </div>
+
+        <div class="orb-viewer" id="orbViewer">
+          <div class="orb-viewer-head">
+            <div class="orb-viewer-title" id="orbViewerTitle"></div>
+            <div class="orb-viewer-tools">
+              <button type="button" class="orb-btn" id="orbViewerOpen" data-no-drag aria-label="Open in default app" title="Open in default app">
+                <svg class="icon" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+              </button>
+              <button type="button" class="orb-btn" id="orbViewerClose" data-no-drag aria-label="Close preview" title="Close">
+                <svg class="icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="orb-viewer-stage" id="orbViewerStage"></div>
+        </div>
+
+        <div class="orb-drop">Drop to save to your Orbit</div>
+        <div class="orb-toast" id="orbToast"></div>
+        <div class="rz" data-rz></div>
+      </div>
       </div>
     </div>
     <div class="app-grab" aria-hidden="true">
@@ -457,6 +459,7 @@
 
 <script src="./board/native-widget-host.js"></script>
 <script src="./board/app.js"></script>
+<script src="./metal/metal.bundle.js" defer></script>
 
 <script src="./board/widget-errors.js"></script>
 <script src="/bridge.js"></script>

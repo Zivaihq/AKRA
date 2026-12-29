@@ -15,6 +15,7 @@ import { X, Paperclip, Image as ImageIcon, FileText, Settings, ShieldCheck, Penc
 import { RobotHead } from 'robot-heads';
 import { useMicrophone } from 'voice-glow';
 import { NotchSettingsPanel, type NotchSettings, type NotchState } from './NotchSettingsPanel';
+import { MetalFx } from 'metal-fx';
 
 interface SpotlightBarProps {
   onNotify?: (message: string) => void;
@@ -1100,33 +1101,40 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
             itself, so the bar has no send button. */}
         <div className="flex items-center gap-1.5 shrink-0">
           {query && (
-            <button
-              type="button"
-              onClick={handleClear}
-              title="Clear text"
-              className="p-1.5 rounded-full text-white/50 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <MetalFx preset="chromatic" strength={0.85} variant="circle" theme="dark">
+              <button
+                type="button"
+                onClick={handleClear}
+                title="Clear text"
+                aria-label="Clear text"
+                className="p-1.5 rounded-full text-white/50 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </MetalFx>
           )}
         </div>
 
         {/* Drawer trigger: the white top-left quadrant of the AKRA mark,
             sitting flush on the bottom-right edge of the pill. */}
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            setIsOpen(!isOpen);
-            if (soundOn) playSound(isOpen ? 'close' : 'open');
-          }}
-          className="absolute bottom-0 right-0 z-10 flex size-12 items-end justify-center rounded-full active:scale-95 cursor-pointer"
-          title={isOpen ? 'Close drawer' : 'Open drawer'}
-          aria-label={isOpen ? 'Close drawer' : 'Open drawer'}
-          aria-expanded={isOpen}
-        >
-          <ZivaiMark className="mb-0.5 h-11 w-11" />
-        </button>
+        <div className="absolute bottom-0 right-0 z-10">
+          <MetalFx preset="chromatic" strength={0.85} variant="circle" theme="dark">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsOpen(!isOpen);
+                if (soundOn) playSound(isOpen ? 'close' : 'open');
+              }}
+              className="flex size-12 items-end justify-center rounded-full active:scale-95 cursor-pointer"
+              title={isOpen ? 'Close drawer' : 'Open drawer'}
+              aria-label={isOpen ? 'Close drawer' : 'Open drawer'}
+              aria-expanded={isOpen}
+            >
+              <ZivaiMark className="mb-0.5 h-11 w-11" />
+            </button>
+          </MetalFx>
+        </div>
       </div>
     </div>
   );
