@@ -283,3 +283,8 @@ main { flex: 1; min-height: 0; padding: 10px; display: flex; }
   .search { width: 100px; }
   .brand p { display: none; }
 }
+
+/* AKRA universal light theme: white surfaces, one accent. */
+:root { --bg:#ffffff; --panel:#ffffff; --soft:#fafafa; --text:#1d1d1f; --muted:#86868b; --line:rgba(0,0,0,.10); --accent:#007aff; --accent-soft:#eaf3ff; --radius:0px; }
+html, body { background:#ffffff !important; color:#1d1d1f !important; }
+* { border-radius: 0 !important; }

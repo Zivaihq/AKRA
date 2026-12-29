@@ -1,19 +1,19 @@
   :root {
-    --bg: #f2ede3;
-    --paper: #fffefb;
-    --paper-2: #fbf8f1;
-    --ink: #1f1c16;
-    --ink-soft: #57503f;
-    --muted: #7a7365;
-    --line: rgba(31, 28, 22, 0.10);
-    --line-soft: rgba(31, 28, 22, 0.07);
-    --surface: rgba(255, 253, 248, 0.86);
-    --lime: #c8ff3d;
-    --lime-ink: #2f3b05;
-    --shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 26px 48px -28px rgba(45, 36, 20, 0.38), 0 4px 10px -5px rgba(45, 36, 20, 0.14);
-    --glass: rgba(27, 25, 21, 0.94);
-    --glass-border: rgba(255, 255, 255, 0.10);
-    --serif: ui-serif, "New York", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+    --bg: #ffffff;
+    --paper: #ffffff;
+    --paper-2: #fafafa;
+    --ink: #1d1d1f;
+    --ink-soft: #515154;
+    --muted: #86868b;
+    --line: rgba(0, 0, 0, 0.10);
+    --line-soft: rgba(0, 0, 0, 0.06);
+    --surface: #ffffff;
+    --lime: #007aff;
+    --lime-ink: #ffffff;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 12px 32px -18px rgba(0, 0, 0, 0.22);
+    --glass: #ffffff;
+    --glass-border: #e5e5e7;
+    --serif: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif;
     --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
   }
 
@@ -3307,6 +3307,92 @@
     color: var(--akra-surface);
     box-shadow: inset 3px 0 0 var(--akra-accent);
   }
+
+  /* ============================================================
+     AKRA UNIVERSAL LIGHT · one clean white UI for the board,
+     dock, typing bar, palette, settings and overlays.
+     ============================================================ */
+  html, body { background: #ffffff !important; color: #1d1d1f !important; }
+  body::after { display: none !important; }
+  #wash { display: none !important; }
+  .panel-orbit, .panel-celeste, .panel-rakazo, .panel-note, .native-app,
+  .obj {
+    background: #ffffff !important;
+    color: #1d1d1f !important;
+    border: 1px solid #e5e5e7 !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 12px 32px -18px rgba(0, 0, 0, 0.22) !important;
+  }
+  .panel-celeste .panel-head, .panel-rakazo .panel-head, .panel-note .panel-head {
+    background: #fafafa !important; border-bottom-color: #e5e5e7 !important;
+  }
+  .celeste-body, .app-body, .app-body .native-w-frame, .celeste-body .native-w-frame,
+  .native-app .native-stage { background: #ffffff !important; border-color: #e5e5e7 !important; }
+  .panel-title { color: #1d1d1f !important; }
+  .panel-sub, .obj-name { color: #86868b !important; text-shadow: none !important; }
+  .obj.selected { outline-color: #007aff !important; }
+  .rz { border-color: #007aff !important; background: #ffffff !important; }
+  .obj-name-actions button, .obj-name-actions select {
+    background: #ffffff !important; color: #515154 !important; border: 1px solid #e5e5e7 !important;
+  }
+  .obj-name-actions button:hover { background: #f5f5f7 !important; color: #1d1d1f !important; }
+  .obj-name-actions button.n-dark { background: #1d1d1f !important; color: #ffffff !important; border-color: #1d1d1f !important; }
+  /* Dock */
+  #zoom, #layoutBtn {
+    background: #ffffff !important;
+    border: 1px solid #e5e5e7 !important;
+    color: #515154 !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 8px 24px -14px rgba(0, 0, 0, 0.18) !important;
+    backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  }
+  #zoom button { color: #515154 !important; }
+  #zoom button:hover, #layoutBtn:hover { background: #f5f5f7 !important; color: #1d1d1f !important; }
+  #zoom #zoomLock.active, #layoutBtn.locked, #layoutBtn.locked:hover {
+    background: #1d1d1f !important; color: #ffffff !important; border-color: #1d1d1f !important;
+  }
+  #zoom .sep { background: #e5e5e7 !important; }
+  /* Orbit + OpenMausBot widget controls */
+  .orb-head, .orb-foot, .orb-search, .rk-llm-bar, .rk-rail { background: #fafafa !important; border-color: #e5e5e7 !important; }
+  .rk-body, .rk-pane.rk-llm, .rk-llm-stage, .rk-native-stage, .rk-state, .orb-body, .orb-scroll { background: #ffffff !important; }
+  .orb-title, .rk-state-title, .orb-empty .big, .rk-llm-empty b { color: #1d1d1f !important; }
+  .orb-empty .sm, .rk-state-sub { color: #86868b !important; }
+  .orb-btn { color: #515154 !important; background: transparent !important; border: 1px solid transparent !important; }
+  .orb-btn:hover { background: #f0f0f2 !important; color: #1d1d1f !important; }
+  .orb-btn.on { background: #1d1d1f !important; color: #ffffff !important; border-color: #1d1d1f !important; }
+  .orb-chip { background: #ffffff !important; color: #515154 !important; border: 1px solid #e5e5e7 !important; }
+  .orb-chip.on { background: #1d1d1f !important; color: #ffffff !important; border-color: #1d1d1f !important; }
+  .orb-cta { background: #ffffff !important; color: #1d1d1f !important; border: 1px solid #e5e5e7 !important; }
+  .orb-cta:hover { background: #f5f5f7 !important; }
+  .orb-cta.dark { background: #007aff !important; color: #ffffff !important; border-color: #007aff !important; }
+  .orb-cta.dark:hover { background: #0069d9 !important; }
+  .orb-sort { background: #ffffff !important; color: #515154 !important; border-color: #e5e5e7 !important; }
+  .orb-search input { background: #ffffff !important; color: #1d1d1f !important; border-color: #e5e5e7 !important; }
+  .rk-rail { border-right: 1px solid #e5e5e7 !important; }
+  .rk-rail button { color: #515154 !important; background: transparent !important; }
+  .rk-rail button:hover { background: #f0f0f2 !important; color: #1d1d1f !important; }
+  .rk-rail button.on { background: #1d1d1f !important; color: #ffffff !important; box-shadow: inset 3px 0 0 #007aff !important; }
+  .rk-btn { background: #007aff !important; border-color: #007aff !important; color: #ffffff !important; }
+  .rk-btn:hover { background: #0069d9 !important; border-color: #0069d9 !important; color: #ffffff !important; }
+  /* Agent console, camera panel, tooltip */
+  #agentConsole, #cameraPanel, #tlTip {
+    background: #ffffff !important; color: #1d1d1f !important;
+    border: 1px solid #e5e5e7 !important;
+    box-shadow: 0 10px 30px -16px rgba(0, 0, 0, 0.25) !important;
+    backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  }
+  #agentConsole .ac-orb { background: #007aff !important; color: #ffffff !important; }
+  #agentConsole .ac-title, #agentConsole .ac-body, #agentConsole .ac-reply { color: #1d1d1f !important; }
+  #agentConsole .ac-btn, #agentConsole .ac-cta button { background: #f5f5f7 !important; color: #1d1d1f !important; border-color: #e5e5e7 !important; }
+  #agentConsole .ac-action { color: #6e6e73 !important; }
+  #agentConsole .ac-action b { color: #007aff !important; }
+  #camMap { background: #f5f5f7 !important; }
+  #camFoot button { background: #f5f5f7 !important; color: #1d1d1f !important; }
+  #tlTip .tip-text { color: #1d1d1f !important; }
+  #tlTip .tip-time { color: #6e6e73 !important; background: #f5f5f7 !important; }
+  /* Tour */
+  .tour-step { background: #ffffff !important; color: #1d1d1f !important; border: 1px solid #e5e5e7 !important; }
+  .tour-btn-primary { background: #007aff !important; color: #ffffff !important; border-color: #007aff !important; }
+  .tour-btn-secondary { background: #ffffff !important; color: #515154 !important; border-color: #e5e5e7 !important; }
+  .agent-highlight, .tour-highlight { border-color: #007aff !important; }
 
   /* Orbit lives only inside the OpenMausBot widget now. */
   #orbitDrawerMount, #orbitDrawer, .orbit-drawer, .orbit-palette { display: none !important; }

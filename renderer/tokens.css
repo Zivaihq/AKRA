@@ -1,45 +1,45 @@
-/* AKRA universal brand theme — "Graphite & Lime".
-   One token set for the board, the typing bar, every widget and Orbit.
-   Square corners (--akra-radius: 0) and chromatic metal buttons are part
-   of the brand system. */
+/* AKRA universal theme — "White & Blue".
+   One clean, light design for the board, dock, typing bar, palette, settings,
+   access screens, cloud computers and every widget: white and near-white
+   surfaces, one neutral grey scale, one accent, thin 1px lines, square plates. */
 :root {
   /* Surface */
-  --akra-canvas: #f2ede3;
-  --akra-surface: #fffefb;
-  --akra-surface-2: #fbf8f1;
-  --akra-surface-3: #f4efe5;
+  --akra-canvas: #ffffff;
+  --akra-surface: #ffffff;
+  --akra-surface-2: #fafafa;
+  --akra-surface-3: #f2f2f3;
 
-  /* Ink */
-  --akra-ink: #1f1c16;
-  --akra-ink-soft: #57503f;
-  --akra-muted: #7a7365;
+  /* Ink (one neutral grey scale) */
+  --akra-ink: #1d1d1f;
+  --akra-ink-soft: #515154;
+  --akra-muted: #86868b;
 
   /* Lines */
-  --akra-line: rgba(31, 28, 22, 0.10);
-  --akra-line-soft: rgba(31, 28, 22, 0.07);
-  --akra-line-strong: rgba(31, 28, 22, 0.18);
+  --akra-line: rgba(0, 0, 0, 0.10);
+  --akra-line-soft: rgba(0, 0, 0, 0.06);
+  --akra-line-strong: rgba(0, 0, 0, 0.18);
 
-  /* Brand */
-  --akra-accent: #c8ff3d;
-  --akra-accent-ink: #2f3b05;
-  --akra-focus: #2563eb;
-  --akra-danger: #dc2626;
-  --akra-warn: #d97706;
-  --akra-ok: #059669;
+  /* One accent */
+  --akra-accent: #007aff;
+  --akra-accent-ink: #ffffff;
+  --akra-accent-soft: #eaf3ff;
+  --akra-focus: #007aff;
+  --akra-danger: #d70015;
+  --akra-warn: #b25000;
+  --akra-ok: #248a3d;
 
-  /* Shape: every widget, header, body and inner panel is square. */
+  /* Shape: square plates everywhere. */
   --akra-radius: 0px;
   --akra-radius-pill: 0px;
 
-  /* Shadow */
-  --akra-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset,
-    0 26px 48px -28px rgba(45, 36, 20, 0.38),
-    0 4px 10px -5px rgba(45, 36, 20, 0.14);
+  /* Shadow: light and calm. */
+  --akra-shadow: 0 1px 2px rgba(0, 0, 0, 0.04),
+    0 12px 32px -18px rgba(0, 0, 0, 0.22);
 
   /* Type */
   --akra-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
     ui-sans-serif, "Helvetica Neue", Helvetica, Arial, sans-serif;
-  --akra-serif: ui-serif, "New York", "Iowan Old Style", Palatino, Georgia, serif;
+  --akra-serif: -apple-system, BlinkMacSystemFont, "SF Pro Display", ui-sans-serif, Helvetica, Arial, sans-serif;
   --akra-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
 
   /* Motion */

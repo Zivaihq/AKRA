@@ -1316,6 +1316,67 @@
     } catch (_) {}
   }
 
+  // Replace hardcoded dark colours inside a widget with the white AKRA skin.
+  // Neutral dark surfaces become white; light text on those surfaces becomes
+  // ink. Saturated accent colours (blue buttons, status dots) stay as they are.
+  function applyLightTheme(rootEl) {
+    if (!rootEl || !rootEl.isConnected) return;
+    const INK = 'rgb(29, 29, 31)';
+    const LINE = '#e5e5e7';
+    const parse = (s) => {
+      const m = /rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+))?\)/.exec(s || '');
+      if (!m) return null;
+      return { r: +m[1], g: +m[2], b: +m[3], a: m[4] === undefined ? 1 : +m[4] };
+    };
+    const lum = (c) => (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255;
+    const sat = (c) => {
+      const max = Math.max(c.r, c.g, c.b);
+      const min = Math.min(c.r, c.g, c.b);
+      return max === 0 ? 0 : (max - min) / max;
+    };
+    const rect = rootEl.getBoundingClientRect();
+    const vw = rect.width || window.innerWidth || 900;
+    const vh = rect.height || window.innerHeight || 600;
+    const els = [rootEl, ...rootEl.querySelectorAll('*')];
+    for (const el of els) {
+      const tag = el.tagName;
+      if (['SCRIPT', 'STYLE', 'LINK', 'META', 'IMG', 'CANVAS', 'VIDEO', 'AUDIO', 'SVG', 'PATH', 'IFRAME'].includes(tag)) continue;
+      if (el.closest && el.closest('.metal-fx-root')) continue;
+      const cs = getComputedStyle(el);
+      const bg = parse(cs.backgroundColor);
+      if (bg && bg.a > 0.35 && lum(bg) < 0.32 && sat(bg) < 0.25) {
+        const r = el.getBoundingClientRect();
+        const isBackdrop = bg.a < 0.85 && (cs.position === 'fixed' || cs.position === 'absolute')
+          && r.width >= vw * 0.65 && r.height >= vh * 0.65;
+        if (!isBackdrop) {
+          el.style.setProperty('background-color', '#ffffff', 'important');
+          if (cs.backgroundImage && cs.backgroundImage !== 'none') {
+            el.style.setProperty('background-image', 'none', 'important');
+          }
+        }
+      }
+      // Effective background from the nearest ancestor with a solid fill.
+      let eff = { r: 255, g: 255, b: 255, a: 1 };
+      let anchor = el;
+      while (anchor && anchor !== rootEl.parentElement) {
+        const c = parse(getComputedStyle(anchor).backgroundColor);
+        if (c && c.a > 0.5) { eff = c; break; }
+        anchor = anchor.parentElement;
+      }
+      const fg = parse(cs.color);
+      if (fg && lum(eff) > 0.6 && lum(fg) > 0.58 && fg.a > 0.3) {
+        el.style.setProperty('color', INK, 'important');
+      }
+      for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
+        const bc = parse(cs['border' + side + 'Color']);
+        const bw = parseFloat(cs['border' + side + 'Width']) || 0;
+        if (bc && bw > 0 && bc.a > 0.2 && lum(bc) > 0.75) {
+          el.style.setProperty('border-' + side.toLowerCase() + '-color', LINE, 'important');
+        }
+      }
+    }
+  }
+
   function prepareTree(root, state) {
     if (!root || !root.querySelectorAll) return;
     root.querySelectorAll('*').forEach((el) => {
@@ -1832,19 +1893,24 @@
     const akraTheme = document.createElement('style');
     akraTheme.setAttribute('data-akra-theme', '1');
     akraTheme.textContent = [
-      ':host{--akra-canvas:#f2ede3;--akra-surface:#fffefb;--akra-surface-2:#fbf8f1;--akra-surface-3:#f4efe5;',
-      '--akra-ink:#1f1c16;--akra-ink-soft:#57503f;--akra-muted:#7a7365;--akra-line:rgba(31,28,22,0.10);',
-      '--akra-line-soft:rgba(31,28,22,0.07);--akra-line-strong:rgba(31,28,22,0.18);--akra-accent:#c8ff3d;',
-      '--akra-accent-ink:#2f3b05;--akra-focus:#2563eb;--akra-danger:#dc2626;--akra-warn:#d97706;--akra-ok:#059669;',
+      ':host{--akra-canvas:#ffffff;--akra-surface:#ffffff;--akra-surface-2:#fafafa;--akra-surface-3:#f2f2f3;',
+      '--akra-ink:#1d1d1f;--akra-ink-soft:#515154;--akra-muted:#86868b;--akra-line:rgba(0,0,0,0.10);',
+      '--akra-line-soft:rgba(0,0,0,0.06);--akra-line-strong:rgba(0,0,0,0.18);--akra-accent:#007aff;',
+      '--akra-accent-ink:#ffffff;--akra-accent-soft:#eaf3ff;--akra-focus:#007aff;--akra-danger:#d70015;--akra-warn:#b25000;--akra-ok:#248a3d;',
       '--akra-radius:0px;--akra-radius-pill:0px;--akra-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;',
       '--akra-mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,monospace;',
-      '--bg:var(--akra-canvas);--paper:var(--akra-surface);--paper-2:var(--akra-surface-2);--ink:var(--akra-ink);',
-      '--ink-soft:var(--akra-ink-soft);--muted:var(--akra-muted);--line:var(--akra-line);--line-soft:var(--akra-line-soft);}',
+      '--bg:#ffffff;--bg-soft:#fafafa;--win:#ffffff;--paper:#ffffff;--paper-2:#fafafa;--panel:#ffffff;--card:#ffffff;',
+      '--surface:#ffffff;--surface-2:#fafafa;--ink:#1d1d1f;--ink-2:#515154;--ink-soft:#515154;--muted:#86868b;',
+      '--text:#1d1d1f;--text-soft:#515154;--line:#e5e5e7;--line-soft:#f0f0f2;--line-strong:#d2d2d7;--border:#e5e5e7;',
+      '--accent:#007aff;--accent-deep:#0062cc;--accent-soft:#eaf3ff;--lime:#007aff;--radius:0px;--bg-elev:#ffffff;--glass:#ffffff;color-scheme:light;}',
+      'html{--akra-canvas:#ffffff;--akra-surface:#ffffff;--akra-surface-2:#fafafa;--akra-surface-3:#f2f2f3;--akra-ink:#1d1d1f;--akra-ink-soft:#515154;--akra-muted:#86868b;--akra-line:rgba(0,0,0,0.10);--akra-line-soft:rgba(0,0,0,0.06);--akra-line-strong:rgba(0,0,0,0.18);--akra-accent:#007aff;--akra-accent-ink:#ffffff;--akra-focus:#007aff;--text:#1d1d1f;--bg:#ffffff;--line:#e5e5e7;--muted:#86868b;--accent:#007aff;color-scheme:light !important;}',
       ':host,:host *:not(#akra#akra#akra):not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner),',
       ':host *:not(#akra#akra#akra):not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner)::before,',
       ':host *:not(#akra#akra#akra):not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner)::after{border-radius:0 !important;}',
-      'html,body,.w-root,.w-body{font-family:var(--akra-font);-webkit-font-smoothing:antialiased;}',
+      'html,body,.w-root,.w-body{font-family:var(--akra-font);-webkit-font-smoothing:antialiased;background:#ffffff !important;color:#1d1d1f !important;}',
       'button{font-family:inherit;}',
+      'input,textarea,select{background-color:#ffffff;color:#1d1d1f;border-color:#d2d2d7;}',
+      '::selection{background:#eaf3ff;color:#1d1d1f;}',
     ].join('\n');
     shadow.appendChild(akraTheme);
 
@@ -1893,6 +1959,19 @@
 
     // Bind inline handlers now that top-level functions exist.
     bindAllInline(rootEl, state);
+
+    // Universal light skin: turn any hardcoded dark colours inside the widget
+    // into the white AKRA palette, now and when the widget renders new nodes.
+    const lighten = () => { if (!state.destroyed) applyLightTheme(rootEl); };
+    lighten();
+    try {
+      let lightTimer = 0;
+      const lightObserver = new MutationObserver(() => {
+        clearTimeout(lightTimer);
+        lightTimer = setTimeout(lighten, 180);
+      });
+      lightObserver.observe(rootEl, { childList: true, subtree: true });
+    } catch (_) {}
 
     // Observe dynamically inserted inline handlers.
     try {

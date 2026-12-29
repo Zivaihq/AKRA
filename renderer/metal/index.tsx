@@ -24,8 +24,11 @@ function idOf(el: HTMLButtonElement): number {
   return id;
 }
 
+// Only main actions carry the metal ring. Toolbar buttons, icon buttons and
+// ordinary buttons stay plain; mark a main action with data-metal-primary.
 function eligible(el: Element): el is HTMLButtonElement {
   if (!(el instanceof HTMLButtonElement)) return false;
+  if (!el.hasAttribute('data-metal-primary')) return false;
   if (el.disabled) return false;
   if (el.closest('#typing-bar-wrap, #typing-bar')) return false;
   const label = (el.getAttribute('aria-label') || el.title || el.textContent || '').trim();

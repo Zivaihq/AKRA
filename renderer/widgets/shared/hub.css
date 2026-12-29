@@ -176,3 +176,18 @@ label.field { display: block; font-size: 11px; color: var(--muted); margin: 0 0 
   .grid2 { grid-template-columns: 1fr; }
   .llm-stage { height: calc(100vh - 270px); }
 }
+
+/* AKRA universal light theme: white surfaces, one grey scale, one accent. */
+:root {
+  --bg: #ffffff;
+  --panel: #ffffff;
+  --line: rgba(0, 0, 0, 0.10);
+  --text: #1d1d1f;
+  --muted: #86868b;
+  --accent: #007aff;
+  --radius: 0px;
+}
+html, body { background: #ffffff !important; color: #1d1d1f !important; }
+nav { background: #fafafa !important; border-right-color: #e5e5e7 !important; }
+nav button.on { background: #eaf3ff !important; color: #007aff !important; }
+* { border-radius: 0 !important; }

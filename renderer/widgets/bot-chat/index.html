@@ -259,6 +259,23 @@
   .send:focus-visible { outline: 2px solid #d6ff6e; outline-offset: 2px; }
   .send:disabled { opacity: 0.35; cursor: default; background: #3a4135; color: #aeb5a5; }
   .send svg { display: block; width: 17px; height: 17px; }
+  /* AKRA universal light theme: white note card, one accent. */
+  html, body { background: #ffffff !important; color: #1d1d1f !important; }
+  .chat { --bg:#ffffff; --line:#e5e5e7; --text:#1d1d1f; --muted:#86868b; --lime:#007aff; background:#ffffff !important; color:#1d1d1f !important; }
+  .chat-head { background:#fafafa !important; border-bottom-color:#e5e5e7 !important; }
+  .avatar { background:#007aff !important; color:#ffffff !important; box-shadow:none !important; }
+  .row.them .bubble { background:#f5f5f7 !important; color:#1d1d1f !important; border-color:#e5e5e7 !important; }
+  .row.them .bubble strong { color:#1d1d1f !important; }
+  .row.me .bubble { background:#007aff !important; color:#ffffff !important; }
+  .row.me .bubble strong { color:#ffffff !important; }
+  .bubble pre, .bubble code { background:#f5f5f7 !important; color:#1d1d1f !important; border-color:#e5e5e7 !important; }
+  .row.them .bubble pre { color:#1d1d1f !important; background:#f5f5f7 !important; }
+  #composer, .composer, .chat-foot, footer { background:#ffffff !important; border-color:#e5e5e7 !important; }
+  #input, textarea { background:#ffffff !important; color:#1d1d1f !important; border-color:#e5e5e7 !important; }
+  #input::placeholder { color:#86868b !important; }
+  .send { background:#007aff !important; color:#ffffff !important; }
+  .send:hover:not(:disabled) { background:#0069d9 !important; }
+  .messages::-webkit-scrollbar-thumb { background:#d2d2d7 !important; }
 </style>
 </head>
 <body>

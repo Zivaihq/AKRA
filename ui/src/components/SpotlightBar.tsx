@@ -1096,24 +1096,22 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
             itself, so the bar has no send button. */}
         <div className="flex items-center gap-1.5 shrink-0">
           {query && (
-            <MetalFx preset="chromatic" strength={0.85} variant="circle" theme="dark">
-              <button
-                type="button"
-                onClick={handleClear}
-                title="Clear text"
-                aria-label="Clear text"
-                className="p-1.5 rounded-full text-white/50 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </MetalFx>
+            <button
+              type="button"
+              onClick={handleClear}
+              title="Clear text"
+              aria-label="Clear text"
+              className="p-1.5 rounded-full text-white/50 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
           )}
         </div>
 
         {/* Drawer trigger: the white top-left quadrant of the AKRA mark,
             sitting flush on the bottom-right edge of the pill. */}
         <div className="absolute bottom-0 right-0 z-10">
-          <MetalFx preset="chromatic" strength={0.85} variant="circle" theme="dark">
+          <MetalFx preset="chromatic" strength={0.85} variant="circle" theme="light">
             <button
               type="button"
               onClick={(e) => {

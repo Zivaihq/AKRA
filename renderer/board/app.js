@@ -188,8 +188,8 @@
      INFINITE CANVAS + WORLD CAMERA
      ============================================================ */
   const CONFIG = {
-    background: '#f2ede3',
-    dotColor: 'rgba(31, 28, 22, 0.16)',
+    background: '#ffffff',
+    dotColor: 'rgba(0, 0, 0, 0.14)',
     gridBase: 30,
     minScale: 0.08,
     maxScale: 24,

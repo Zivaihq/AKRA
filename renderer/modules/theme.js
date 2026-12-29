@@ -19,32 +19,32 @@ let resolvedTheme = 'light';
 // Theme tokens for light and dark modes
 export const ThemeTokens = {
   light: {
-    // Canvas
-    '--bg': '#f2ede3',
+    // Canvas: AKRA universal white
+    '--bg': '#ffffff',
     '--bg-secondary': '#FFFFFF',
-    '--bg-tertiary': '#dedede',
-    '--ink': '#1f1c16',
-    '--ink-secondary': '#3f3f46',
-    '--ink-muted': '#71717a',
-    '--line': 'rgba(31, 28, 22, 0.10)',
-    '--line-strong': 'rgba(24, 24, 27, 0.16)',
+    '--bg-tertiary': '#f2f2f3',
+    '--ink': '#1d1d1f',
+    '--ink-secondary': '#515154',
+    '--ink-muted': '#86868b',
+    '--line': 'rgba(0, 0, 0, 0.10)',
+    '--line-strong': 'rgba(0, 0, 0, 0.18)',
     
     // Surfaces
-    '--surface': 'rgba(255, 253, 248, 0.86)',
+    '--surface': '#ffffff',
     '--surface-solid': '#ffffff',
-    '--surface-hover': 'rgba(255, 255, 255, 0.95)',
-    '--surface-pressed': 'rgba(255, 255, 255, 0.7)',
+    '--surface-hover': '#f5f5f7',
+    '--surface-pressed': '#ececee',
     
-    // Glass (for dark drawer)
-    '--glass': 'rgba(27, 25, 21, 0.94)',
-    '--glass-border': 'rgba(255, 255, 255, 0.10)',
-    '--glass-hover': 'rgba(16, 18, 24, 0.95)',
+    // Glass (white)
+    '--glass': '#ffffff',
+    '--glass-border': '#e5e5e7',
+    '--glass-hover': '#fafafa',
     
-    // Accents
-    '--accent': '#a1a1aa',
-    '--accent-hover': '#d4d4d8',
-    '--accent-muted': 'rgba(192, 192, 192, 0.25)',
-    '--accent-border': 'rgba(255, 255, 255, 0.5)',
+    // One accent
+    '--accent': '#007aff',
+    '--accent-hover': '#0069d9',
+    '--accent-muted': '#eaf3ff',
+    '--accent-border': '#b9d9ff',
     
     // Success
     '--success': '#10b981',
@@ -76,13 +76,13 @@ export const ThemeTokens = {
     '--elev-3': '0 12px 28px rgba(0,0,0,0.12), 0 4px 8px rgba(0,0,0,0.08)',
     '--elev-4': '0 20px 40px rgba(0,0,0,0.15), 0 8px 16px rgba(0,0,0,0.1)',
     
-    // Canvas backgrounds
-    '--canvas-dots': 'rgba(31, 28, 22, 0.22)',
-    '--canvas-lines': 'rgba(24,24,27,0.06)',
-    '--canvas-gradient-1': 'linear-gradient(135deg, #ffffff 0%, #c0c0c0 100%)',
-    '--canvas-gradient-2': 'linear-gradient(135deg, #ffffff 0%, #d4d4d8 100%)',
-    '--canvas-gradient-3': 'linear-gradient(180deg, #c0c0c0 0%, #ffffff 100%)',
-    '--canvas-glass': GLASS_BACKDROP,
+    // Canvas backgrounds: flat white only, so the board is always clean white.
+    '--canvas-dots': 'rgba(0, 0, 0, 0.14)',
+    '--canvas-lines': 'rgba(0,0,0,0.06)',
+    '--canvas-gradient-1': '#ffffff',
+    '--canvas-gradient-2': '#ffffff',
+    '--canvas-gradient-3': '#ffffff',
+    '--canvas-glass': '#ffffff',
   },
   
   dark: {
@@ -231,11 +231,10 @@ function saveTheme() {
 }
 
 function resolveTheme() {
-  if (currentTheme === 'system') {
-    resolvedTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  } else {
-    resolvedTheme = currentTheme;
-  }
+  // AKRA is one universal light app: the board is always the white theme,
+  // whatever mode or canvas style was stored earlier.
+  resolvedTheme = 'light';
+  currentCanvasBg = 'dots';
   applyTheme();
   applyCanvasBackground();
 }

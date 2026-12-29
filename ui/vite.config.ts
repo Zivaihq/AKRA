@@ -37,6 +37,8 @@ function scopeSelector(selector: string): string {
   const s = selector.trim();
   if (!s) return s;
   if (s === '*') return SCOPE + ' *';
+  // Already scoped to the bar: leave the selector as written.
+  if (s === SCOPE || s.startsWith(SCOPE + ' ') || s.startsWith(SCOPE + ':') || s.startsWith(SCOPE + '.') || s.startsWith(SCOPE + '[') || s.startsWith(SCOPE + ',')) return s;
   if (s === 'html' || s === 'body' || s === ':root' || s === ':host') return SCOPE;
   if (/^(html|body|:root|:host)(?=[.:#\[ >+~])/.test(s)) {
     return s.replace(/^(html|body|:root|:host)/, SCOPE);
