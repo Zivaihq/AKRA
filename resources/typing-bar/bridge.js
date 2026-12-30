@@ -1145,6 +1145,13 @@
     .tb-action svg { width: 17px; height: 17px; display: block; }
     .tb-attach { margin-right: 10px; }
     .tb-attach { position: relative; }
+    /* The avatar is mirrored to the page bubble, so its empty slot goes away. */
+    #root div[title="AI Robot Assistant"] {
+      width: 0 !important;
+      min-width: 0 !important;
+      margin-right: 0 !important;
+      overflow: hidden !important;
+    }
     .tb-call { margin-right: 8px; }
     .tb-call.on { background: rgba(16, 185, 129, 0.92); color: #04140d; }
     .tb-call.on:hover { background: #10b981; }
@@ -1305,7 +1312,7 @@
     { provider: 'terminal-phone', label: 'iPhone', icon: '📲' },
     { provider: 'terminal-mac', label: 'macOS VM', icon: '🖥' },
     { provider: 'atlas', label: 'Atlas', icon: '🌐' },
-    { provider: 'zivaibot', label: 'ZivaiBot widget', icon: 'A' },
+    { provider: 'zivaibot', label: 'ZivaiBot widget', icon: '🤖' },
   ];
 
   const SIMS_CSS = `
@@ -2759,6 +2766,34 @@
       updateStopState();
       return;
     }
+    if (d && d.type === 'tb-robot-takeover') {
+      // The board page can draw the avatar above the whole canvas, where it is
+      // not clipped to the bar's 122px strip. Keep the local float until the
+      // first frame actually reaches the page (see startRobotRelay).
+      robotRelay = true;
+      startRobotRelay();
+      return;
+    }
+    if (d && d.type === 'tb-robot-click') {
+      const node = document.querySelector(ROBOT_SELECTOR);
+      if (node) node.click();
+      // The avatar node is hidden here, and its own handler does not always
+      // fire while hidden, so a click on the page-level head falls back to the
+      // drawer toggle and always opens the assistant.
+      setTimeout(() => {
+        if (drawerIsOpen()) return;
+        if (openDrawer()) {
+          renderAccount();
+          normalizeDrawer();
+        }
+      }, 140);
+      return;
+    }
+    if (d && d.type === 'tb-robot-frame-ack') {
+      // The board page is drawing the head now, so the in-bar copy can go.
+      dropRobotFloat();
+      return;
+    }
     if (d && d.type === 'tb-sim-state') {
       markSim(String(d.provider || ''), String(d.state || 'idle'));
       return;
@@ -2929,6 +2964,7 @@
     updateStopState();
     updateBarPlaceholder();
     normalizeDrawer();
+    ensureFloatingRobot();
     reportHeight();
     const open = drawerIsOpen();
     if (open !== lastOpen) {
@@ -2955,6 +2991,220 @@
     if (open && (tickCount += 1) % 2 === 0) post({ type: 'tb-state-request' });
   }
 
+  /* ---------------- floating robot avatar ---------------- */
+  // The prebuilt bar renders its AI robot head inside the prompt row, whose
+  // glass panel clips descendants, so the avatar cannot be moved out of that
+  // row with CSS alone. Reparenting React's own node would break its
+  // reconciliation, so the original stays mounted (hidden in place) and we
+  // mirror its canvas into a body-level, draggable bubble.
+  const ROBOT_SELECTOR = '[title="AI Robot Assistant"]';
+  const ROBOT_POS_KEY = 'argon:typingbar-robot-pos';
+  let robotFloat = null;
+  let robotCanvas = null;
+  let robotSource = null;
+  let robotDrag = null;
+  let robotDragged = false;
+  let robotRelay = false;
+  let robotRelayPending = false;
+  let robotRelayTimer = 0;
+  let robotMirrorTimer = 0;
+  let robotMirrorCanvas = null;
+  let robotMirrorCtx = null;
+
+  function savedRobotPos() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(ROBOT_POS_KEY) || 'null');
+      if (saved && typeof saved.left === 'number' && typeof saved.top === 'number') return saved;
+    } catch (_) {}
+    return null;
+  }
+
+  function ensureFloatingRobot() {
+    const node = document.querySelector(ROBOT_SELECTOR);
+    if (!node) return;
+    const source = node.querySelector('canvas');
+    if (!source) return;
+    robotSource = source;
+    if (node.style.opacity !== '0') {
+      node.style.opacity = '0';
+      node.style.pointerEvents = 'none';
+    }
+    if (robotRelay) {
+      startRobotRelay();
+      return;
+    }
+    if (!robotFloat) {
+      const rect = source.getBoundingClientRect();
+      const size = Math.round(rect.width || 62);
+      robotFloat = document.createElement('div');
+      robotFloat.id = 'orbitRobotFloat';
+      robotFloat.title = 'AI Robot Assistant';
+      robotFloat.style.cssText = [
+        'position: fixed',
+        'z-index: 2147483000',
+        'width: ' + size + 'px',
+        'height: ' + size + 'px',
+        'cursor: grab',
+        'touch-action: none',
+        'display: flex',
+        'align-items: center',
+        'justify-content: center',
+        'transition: transform 0.15s ease',
+        'filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.45))',
+      ].join(';');
+      robotCanvas = document.createElement('canvas');
+      robotCanvas.width = source.width;
+      robotCanvas.height = source.height;
+      robotCanvas.style.cssText = 'display:block;width:100%;height:100%;pointer-events:none;';
+      robotFloat.appendChild(robotCanvas);
+      document.body.appendChild(robotFloat);
+      const saved = savedRobotPos();
+      if (saved) {
+        const pad = 8;
+        const left = Math.min(Math.max(saved.left, pad), Math.max(pad, window.innerWidth - size - pad));
+        const top = Math.min(Math.max(saved.top, pad), Math.max(pad, window.innerHeight - size - pad));
+        robotFloat.style.left = left + 'px';
+        robotFloat.style.top = top + 'px';
+      } else {
+        robotFloat.style.right = '18px';
+        robotFloat.style.bottom = '18px';
+      }
+      robotFloat.addEventListener('pointerdown', onRobotPointerDown);
+      robotFloat.addEventListener('click', onRobotClick);
+      startRobotMirror();
+    }
+    if (robotCanvas && (robotCanvas.width !== source.width || robotCanvas.height !== source.height)) {
+      robotCanvas.width = source.width;
+      robotCanvas.height = source.height;
+    }
+  }
+
+  // Streaming the head to the board page: small (about 62px) ImageBitmaps at
+  // roughly 20fps, transferred rather than copied. A timer is used instead of
+  // a requestAnimationFrame loop so the work stops on its own when the relay
+  // is off or the window is hidden. The local float is dropped only after the
+  // page has received a frame, so a page that never answers keeps the in-bar
+  // avatar it had before.
+  function startRobotRelay() {
+    if (robotRelayTimer) return;
+    const frame = () => {
+      robotRelayTimer = 0;
+      if (!robotRelay) return;
+      if (robotRelayPending) { robotRelayTimer = setTimeout(frame, 50); return; }
+      if (document.hidden) { robotRelayTimer = setTimeout(frame, 250); return; }
+      const source = robotSource;
+      if (!source || !source.width || !source.height) { robotRelayTimer = setTimeout(frame, 250); return; }
+      robotRelayPending = true;
+      const done = () => { robotRelayPending = false; };
+      try {
+        createImageBitmap(source).then((bitmap) => {
+          done();
+          try {
+            window.parent.postMessage(
+              { type: 'tb-robot-frame', width: bitmap.width, height: bitmap.height, bitmap },
+              '*',
+              [bitmap]
+            );
+          } catch (_) {
+            try { bitmap.close(); } catch (_) {}
+          }
+        }, done);
+      } catch (_) { done(); }
+      robotRelayTimer = setTimeout(frame, 50);
+    };
+    frame();
+  }
+
+  function dropRobotFloat() {
+    if (robotMirrorTimer) { clearTimeout(robotMirrorTimer); robotMirrorTimer = 0; }
+    if (!robotFloat) return;
+    if (robotFloat.parentNode) robotFloat.parentNode.removeChild(robotFloat);
+    robotFloat = null;
+    robotCanvas = null;
+    robotMirrorCanvas = null;
+    robotMirrorCtx = null;
+    robotDrag = null;
+  }
+
+  // Mirror the bar's robot canvas into the floating bubble at 20fps. Stops
+  // when the bubble is gone or the window is hidden.
+  function startRobotMirror() {
+    if (robotMirrorTimer) return;
+    const frame = () => {
+      robotMirrorTimer = 0;
+      const canvas = robotCanvas;
+      const source = robotSource;
+      if (!robotFloat || !canvas || !source || !canvas.width) return;
+      if (!document.hidden) {
+        if (robotMirrorCanvas !== canvas) {
+          robotMirrorCanvas = canvas;
+          robotMirrorCtx = canvas.getContext('2d');
+        }
+        const ctx = robotMirrorCtx;
+        if (ctx) {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          try { ctx.drawImage(source, 0, 0); } catch (_) {}
+        }
+      }
+      robotMirrorTimer = setTimeout(frame, 50);
+    };
+    frame();
+  }
+
+  function onRobotClick(event) {
+    if (robotDragged) {
+      robotDragged = false;
+      event.stopPropagation();
+      event.preventDefault();
+      return;
+    }
+    // Forward a plain click to the real avatar so its panel still opens.
+    const node = document.querySelector(ROBOT_SELECTOR);
+    if (node) node.click();
+  }
+
+  function onRobotPointerDown(event) {
+    if (event.button !== undefined && event.button !== 0) return;
+    const rect = robotFloat.getBoundingClientRect();
+    robotDrag = {
+      offsetX: event.clientX - rect.left,
+      offsetY: event.clientY - rect.top,
+      startX: event.clientX,
+      startY: event.clientY,
+    };
+    robotFloat.style.left = rect.left + 'px';
+    robotFloat.style.top = rect.top + 'px';
+    robotFloat.style.right = 'auto';
+    robotFloat.style.bottom = 'auto';
+    robotFloat.style.cursor = 'grabbing';
+    robotFloat.style.transition = 'none';
+  }
+
+  document.addEventListener('pointermove', (event) => {
+    if (!robotDrag || !robotFloat) return;
+    const dx = event.clientX - robotDrag.startX;
+    const dy = event.clientY - robotDrag.startY;
+    if (Math.abs(dx) + Math.abs(dy) > 4) robotDragged = true;
+    const pad = 8;
+    const maxLeft = Math.max(pad, window.innerWidth - robotFloat.offsetWidth - pad);
+    const maxTop = Math.max(pad, window.innerHeight - robotFloat.offsetHeight - pad);
+    const left = Math.min(Math.max(event.clientX - robotDrag.offsetX, pad), maxLeft);
+    const top = Math.min(Math.max(event.clientY - robotDrag.offsetY, pad), maxTop);
+    robotFloat.style.left = left + 'px';
+    robotFloat.style.top = top + 'px';
+  }, true);
+
+  document.addEventListener('pointerup', () => {
+    if (!robotDrag || !robotFloat) return;
+    robotFloat.style.cursor = 'grab';
+    robotFloat.style.transition = 'transform 0.15s ease';
+    if (robotDragged) {
+      try {
+        localStorage.setItem(ROBOT_POS_KEY, JSON.stringify({ left: robotFloat.offsetLeft, top: robotFloat.offsetTop }));
+      } catch (_) {}
+    }
+    robotDrag = null;
+  }, true);
   function start() {
     ensureControls();
     if (sizeObserver) {

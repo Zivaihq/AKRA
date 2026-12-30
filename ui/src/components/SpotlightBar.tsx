@@ -1,6 +1,6 @@
 /**
  * Standalone Spotlight / Raycast Typing Bar
- * With Mobile Voice Flow (VoiceBeam from voice-glow) and a neutral AKRA mark
+ * With Mobile Voice Flow (VoiceBeam from voice-glow) and animated RobotHead
  * Features:
  * - Pure, minimal bar with all clutter/sub-bars below removed
  * - Keystroke typing energy synced in real-time to the VoiceBeam glow
@@ -12,7 +12,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { MicIcon } from './Icons';
 import { playSound } from '../utils/audio';
 import { X, Paperclip, Image as ImageIcon, FileText, Settings, ShieldCheck, Pencil, LayoutGrid } from 'lucide-react';
-import { AkraMark } from './AkraMark';
+import { RobotHead } from 'robot-heads';
 import { useMicrophone } from 'voice-glow';
 import { NotchSettingsPanel, type NotchSettings, type NotchState } from './NotchSettingsPanel';
 import { MetalFx } from 'metal-fx';
@@ -989,18 +989,17 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
           inputRef.current?.focus();
         }}
       >
-        {/* Left: neutral AKRA mark (opens the assistant drawer on click) */}
+        {/* Left: RobotHead Animated Bot Avatar (62px Size) */}
         <div
           className="shrink-0 mr-3.5 flex items-center justify-center cursor-pointer transition-transform hover:scale-105 active:scale-95"
           onClick={e => {
             e.stopPropagation();
-            setIsOpen(true);
             if (soundOn) playSound('open');
-            onNotify?.('Assistant is active');
+            onNotify?.('Robot Assistant is active');
           }}
-          title="Open AKRA assistant"
+          title="AI Robot Assistant"
         >
-          <AkraMark
+          <RobotHead
             shape="circle"
             state={isListening || mic.state === 'live' ? 'listening' : isTyping ? 'thinking' : 'idle'}
             color="#ffffff"

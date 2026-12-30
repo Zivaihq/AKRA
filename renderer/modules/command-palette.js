@@ -208,7 +208,7 @@ class CommandPalette {
       this.mode = this.query ? 'search' : 'command';
     }
     
-    this.modeIndicator.textContent = this.mode === 'command' ? 'Command' : this.mode === 'search' ? 'Search' : 'Ask AKRA';
+    this.modeIndicator.textContent = this.mode === 'command' ? '⌘ Command' : this.mode === 'search' ? '🔍 Search' : '🤖 Ask AKRA';
     this.modeIndicator.className = `palette-mode-indicator ${this.mode}`;
   }
 
