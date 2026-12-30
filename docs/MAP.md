@@ -36,8 +36,6 @@ Legend
 | `renderer/tokens.css` | 38 | Design tokens shared with the board | `renderer/index.html` |
 | `renderer/hub.html` | 21 | Standalone ARGON hub window shell | `main.js` |
 | ~~`renderer/storage-reader.html`~~ | — | Removed (unused helper page) | — |
-| `renderer/vendor/three.module.min.js` | min | **vendor** — three.js ESM | `celeste/index.html` |
-| `renderer/vendor/three.core.min.js` | min | **vendor** — three.js core split | `three.module.min.js` |
 
 ### 2a. Board modules (`renderer/modules/`)
 
@@ -63,7 +61,6 @@ Each is an ES module imported by `renderer/index.html` unless noted.
 | `task-manager.js` | 504 | Background task UI | live |
 | `theme.js` | 348 | Theme switching | live |
 | `voice-input.js` | 463 | Speech-to-text input | live |
-| `wallet-installer.js` | 390 | Wallet panel (depends on dead `wallet:*` IPC) | live import, broken feature |
 | `widget-bridge.js` | 108 | `window.AKRA` bridge for widgets | live |
 | `bus.js` | 47 | **dead** — tiny event bus, never imported | none |
 | `icons.js` | 9 | **dead** — icon map, never imported | none |
@@ -104,7 +101,6 @@ Each widget owns a folder with `index.html` (+ `manifest.json`, optional
 | `argon/` | 15 | ARGON hub (shared hub UI), manifest |
 | `argon-ai/` | 15 | ARGON AI chat shell |
 | `calendar-tasks/` | 509 | Calendar + tasks |
-| `celeste/` | 2292 | three.js scene (largest widget) |
 | `charts/` | 233 | Chart builder |
 | `chat-embed/` | 129 | Embedded chat |
 | `cloud-pool/` | 1098 | Cloud GPU pool |

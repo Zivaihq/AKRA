@@ -19,7 +19,6 @@
     "motion": "^12.23.24",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
-    "robot-heads": "^0.2.0",
     "voice-glow": "^0.3.0"
   },
   "devDependencies": {

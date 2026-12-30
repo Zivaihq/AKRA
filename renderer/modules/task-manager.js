@@ -451,7 +451,6 @@ function getKindIcon(kind) {
     'chat-embed': '💬',
     'pdf-reader': '📄',
     'ai-image': '🎨',
-    'wallet': '👛',
     'computer': '🖥️',
     'os': '📱',
     'page': '📄',

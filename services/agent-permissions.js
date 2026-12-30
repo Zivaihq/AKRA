@@ -13,7 +13,6 @@ class AgentPermissions extends EventEmitter {
       tools: {
         computer: { enabled: false, approval: 'ask' },
         virtualDevices: { enabled: false, approval: 'ask' },
-        wallet: { enabled: false, approval: 'ask' },
         boardWrite: { enabled: true, approval: 'ask' },
         boardRead: { enabled: true, approval: 'auto' },
         vault: { enabled: false, approval: 'ask' },
@@ -22,7 +21,7 @@ class AgentPermissions extends EventEmitter {
       // Global approval mode
       approvalMode: 'ask', // 'ask' | 'auto-safe' | 'full-auto'
       // Destructive actions that always require approval
-      alwaysAsk: ['delete', 'wallet', 'host-control', 'vault', 'mass-rearrange'],
+      alwaysAsk: ['delete', 'host-control', 'vault', 'mass-rearrange'],
       // Per-tool approval override
       toolApprovals: {},
     };
@@ -172,14 +171,13 @@ class AgentPermissions extends EventEmitter {
       tools: {
         computer: { enabled: false, approval: 'ask' },
         virtualDevices: { enabled: false, approval: 'ask' },
-        wallet: { enabled: false, approval: 'ask' },
         boardWrite: { enabled: true, approval: 'ask' },
         boardRead: { enabled: true, approval: 'auto' },
         vault: { enabled: false, approval: 'ask' },
         network: { enabled: true, approval: 'auto' },
       },
       approvalMode: 'ask',
-      alwaysAsk: ['delete', 'wallet', 'host-control', 'vault', 'mass-rearrange'],
+      alwaysAsk: ['delete', 'host-control', 'vault', 'mass-rearrange'],
       toolApprovals: {},
     };
     this.save();

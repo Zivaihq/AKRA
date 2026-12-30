@@ -19,7 +19,7 @@ import {
   FileText,
   Upload,
 } from 'lucide-react';
-import { RobotHead } from 'robot-heads';
+import { AkraMark } from './AkraMark';
 import { playSound } from '../utils/audio';
 
 function cn(...classes: (string | boolean | undefined | null)[]) {
@@ -424,7 +424,7 @@ export function SpotlightDrawer({
                           <span className="text-[10px] text-emerald-400 font-mono">Active</span>
                         </div>
                         <div className="flex items-center gap-2 py-1 border-t border-white/10">
-                          <RobotHead
+                          <AkraMark
                             shape="circle"
                             state="idle"
                             color="#ffffff"

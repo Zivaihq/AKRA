@@ -6,6 +6,7 @@ ui/node_modules/
 # Build output
 dist/
 ui/dist/
+vendor/openmausbot/dist-native/
 build/Release/
 *.log
 

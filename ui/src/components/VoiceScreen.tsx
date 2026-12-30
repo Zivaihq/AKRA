@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { RobotHead } from 'robot-heads';
+import { AkraMark } from './AkraMark';
 import { Radio, Mic, MicOff, PhoneOff, Sparkles, Volume2, AudioWaveform } from 'lucide-react';
 import { useMicrophone } from 'voice-glow';
 
@@ -121,7 +121,7 @@ export function VoiceScreen({
         {/* Animated Robot Avatar */}
         <div className="relative flex items-center justify-center">
           <div className="w-[74px] h-[74px] rounded-full bg-white/5 border border-white/15 flex items-center justify-center shadow-xl backdrop-blur-md">
-            <RobotHead
+            <AkraMark
               shape="circle"
               state={isLive ? 'listening' : isCallMuted ? 'idle' : 'thinking'}
               color="#ffffff"

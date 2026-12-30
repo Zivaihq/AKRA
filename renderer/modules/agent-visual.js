@@ -464,8 +464,6 @@ function isRevertibleAction(tool) {
     'host_click',
     'host_type',
     'host_scroll',
-    'wallet_send',
-    'wallet_sign',
     'external_open',
     'system_command',
     'browser_navigate',

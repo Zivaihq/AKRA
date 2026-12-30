@@ -73,7 +73,6 @@ const apps = [
   { id: 'voicebox', label: 'voicebox web', root: path.join(ROOT, 'vendor/voicebox/web/dist'), port: 18187 },
   { id: 'openmausbot', label: 'OpenMausBot UI', root: path.join(ROOT, 'vendor/openmausbot/dist'), port: 18186 },
   { id: 'freellmapi', label: 'FreeLLMAPI client', root: path.join(ROOT, 'vendor/freellmapi/client'), port: 18185 },
-  { id: 'wallet', label: 'e-wallet app', root: path.join(ROOT, 'vendor/e-wallet/frontend/build'), port: 18184 },
 ];
 
 async function main() {

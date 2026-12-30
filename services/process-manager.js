@@ -1,5 +1,5 @@
 // services/process-manager.js
-// Main process: widget/agent/wallet process supervision, metrics, and health checks
+// Main process: widget/agent process supervision, metrics, and health checks
 
 const { app, BrowserWindow, ipcMain } = require('electron');
 const { spawn } = require('child_process');

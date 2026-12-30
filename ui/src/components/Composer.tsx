@@ -3,14 +3,14 @@
  * 1. BeamHost — voice-glow guard (Composer.tsx:118–155)
  * 2. The capsule (Composer.tsx:1148–1174) with ZdTimeline & drawer
  * 3. The input row (Composer.tsx:1445–1717):
- *    3a. Left cluster: RobotHead, drawer toggle, mic, goal chip
+ *    3a. Left cluster: AKRA mark, drawer toggle, mic, goal chip
  *    3b. Editor + glowing dual-tone caret overlay
  *    3c. Right cluster: clear & send
  */
 
 import React, { useState, useEffect, useRef, useCallback, ReactNode } from "react";
 import { VoiceBeam, useMicrophone } from "voice-glow";
-import { RobotHead } from "robot-heads";
+import { AkraMark } from './AkraMark';
 import {
   ArrowUp,
   BookOpen,
@@ -322,7 +322,7 @@ export function Composer({
       id: "msg-5",
       role: "assistant",
       label: "Voice",
-      content: "Connected voice-glow mobile beam and RobotHead state sync.",
+      content: "Connected voice-glow mobile beam and mark state sync.",
       timestamp: "10:44 AM",
       meta: "streaming",
     },
@@ -553,7 +553,7 @@ export function Composer({
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="p-2 rounded-xl bg-white/[0.04] border border-white/10 flex items-center gap-2">
-                    <RobotHead
+                    <AkraMark
                       shape="circle"
                       state="idle"
                       color="#ffffff"
@@ -830,7 +830,7 @@ export function Composer({
                   bar already had — listening, thinking (the bot is working), idle — so it
                   is state the composer genuinely has, not decoration pretending to know
                   something. */}
-              <RobotHead
+              <AkraMark
                 shape="circle"
                 state={recording ? "listening" : voiceProcessing || busy ? "thinking" : "idle"}
                 color="#ffffff"

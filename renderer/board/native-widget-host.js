@@ -1311,7 +1311,17 @@
     try {
       if (el.tagName === 'IMG' && el.getAttribute('src')) {
         const src = el.getAttribute('src');
-        if (src && !/^(data:|https?:|blob:|\/\/|\/|#)/i.test(src)) el.setAttribute('src', new URL(src, baseUrl).href);
+        if (!src || /^(data:|https?:|blob:|\/\/|#)/i.test(src)) return;
+        let base = baseUrl;
+        // Root-relative paths belong to the widget's own server (for example
+        // the wallet on 127.0.0.1:3100), not to the board's origin.
+        if (src.startsWith('/')) {
+          const own = new URL(baseUrl);
+          if (own.origin === window.location.origin) return;
+          base = own.origin + '/';
+        }
+        const next = new URL(src, base).href;
+        if (next !== src) el.setAttribute('src', next);
       }
     } catch (_) {}
   }
@@ -1399,17 +1409,17 @@
         state.reportError && state.reportError(err || new Error('Failed to load script ' + src));
       }
     };
-    const runCode = async (code, url) => {
+    const runCode = async (code, url, inline) => {
       state.currentScript = makeCurrentScriptStub(url);
       try {
-        if (isModule) await runModuleScript(code, url, state);
+        if (isModule) await runModuleScript(code, url, state, inline);
         else runClassicCode(code, url, state);
       } finally { state.currentScript = null; }
     };
     if (src) {
       fetchText(src, false).then((code) => {
         // Fetch succeeded: any failure below is an execution error in the script.
-        Promise.resolve().then(() => runCode(code, src)).then(() => finish(true)).catch((err) => {
+        Promise.resolve().then(() => runCode(code, src, false)).then(() => finish(true)).catch((err) => {
           finish(false, err);
         });
       }, (fetchErr) => {
@@ -1431,7 +1441,7 @@
       });
     } else {
       const code = scriptEl.textContent || '';
-      Promise.resolve().then(() => runCode(code, state.baseUrl)).then(() => finish(true)).catch((err) => finish(false, err));
+      Promise.resolve().then(() => runCode(code, state.baseUrl, true)).then(() => finish(true)).catch((err) => finish(false, err));
     }
     return scriptEl;
   }
@@ -1518,9 +1528,7 @@
       let specStr = String(spec);
       // First-party widgets live one folder deeper than the SDK file they import.
       let url;
-      if (specStr === 'three') {
-        url = new URL('/renderer/vendor/three.module.min.js', window.location.origin).href;
-      } else if (state.importMap && Object.prototype.hasOwnProperty.call(state.importMap, specStr)) {
+      if (state.importMap && Object.prototype.hasOwnProperty.call(state.importMap, specStr)) {
         url = new URL(state.importMap[specStr], state.baseUrl).href;
       } else {
         // Relative specifiers resolve against the importing module, not the HTML page.
@@ -1603,7 +1611,9 @@
     async function collect(url) {
       if (modules.has(url) || visiting.has(url)) return;
       visiting.add(url);
-      const code = await fetchText(url);
+      // An inline module has no file of its own; its URL is the page itself, so
+      // use the script text passed by the caller instead of re-fetching HTML.
+      const code = (url === entryUrl && fallbackCode != null) ? fallbackCode : await fetchText(url);
       const rawSpecs = [];
       code.replace(MODULE_SPECIFIER_RE, (m, head, quote, spec) => { rawSpecs.push(spec); return m; });
       code.replace(DYNAMIC_IMPORT_SPECIFIER_RE, (m, quote, spec) => { rawSpecs.push(spec); return m; });
@@ -1660,9 +1670,9 @@
 
   // Try real ES module loading first; only use the older text transform when
   // the browser cannot run the graph (for example a circular import graph).
-  async function runModuleScript(code, url, state) {
+  async function runModuleScript(code, url, state, inline) {
     let ok = false;
-    try { ok = await loadRealModuleGraph(url, state, null, url); } catch (_) { ok = false; }
+    try { ok = await loadRealModuleGraph(url, state, inline ? code : null, url); } catch (_) { ok = false; }
     if (ok) return;
     if (code == null) { try { code = await fetchText(url); } catch (_) { code = ''; } }
     return runModuleCode(code, url, state);
@@ -1854,7 +1864,7 @@
       });
     }
 
-    // Import map (kept for compatibility; three is resolved to the vendored copy).
+    // Import map for widgets that declare one.
     parsed.querySelectorAll('script[type="importmap"]').forEach((im) => {
       try {
         const json = JSON.parse(im.textContent || '{}');
@@ -1944,7 +1954,7 @@
         state.currentScript = makeCurrentScriptStub(src, type);
         try {
           if (type === 'module') {
-            await runModuleScript(code, src, state);
+            await runModuleScript(code, src, state, !srcAttr);
           } else {
             runClassicCode(code, src, state);
           }
@@ -1979,17 +1989,20 @@
         for (const m of mutations) {
           if (m.type === 'attributes' && m.attributeName && INLINE_EVENT_RE.test(m.attributeName)) {
             stripInlineAttrs(m.target, state);
+          } else if (m.type === 'attributes' && m.attributeName === 'src') {
+            rewriteSrcSet(m.target, state.baseUrl);
           } else if (m.type === 'childList') {
             m.addedNodes.forEach((node) => {
               if (node.nodeType === 1) {
                 stripInlineAttrs(node, state);
-                if (node.querySelectorAll) node.querySelectorAll('*').forEach((el) => stripInlineAttrs(el, state));
+                rewriteSrcSet(node, state.baseUrl);
+                if (node.querySelectorAll) node.querySelectorAll('*').forEach((el) => { stripInlineAttrs(el, state); rewriteSrcSet(el, state.baseUrl); });
               }
             });
           }
         }
       });
-      state.observer.observe(rootEl, { childList: true, subtree: true, attributes: true, attributeFilter: ['onclick', 'onerror', 'onload', 'oninput', 'onchange', 'onsubmit', 'onkeydown', 'onkeyup', 'onmousedown', 'onmouseup', 'onmouseover', 'onmouseout', 'onfocus', 'onblur', 'onpointerdown', 'onpointerup', 'onpointermove', 'onwheel', 'onscroll', 'ondragstart', 'ondragover', 'ondrop', 'ondragleave', 'ondragend'] });
+      state.observer.observe(rootEl, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'onclick', 'onerror', 'onload', 'oninput', 'onchange', 'onsubmit', 'onkeydown', 'onkeyup', 'onmousedown', 'onmouseup', 'onmouseover', 'onmouseout', 'onfocus', 'onblur', 'onpointerdown', 'onpointerup', 'onpointermove', 'onwheel', 'onscroll', 'ondragstart', 'ondragover', 'ondrop', 'ondragleave', 'ondragend'] });
     } catch (_) {}
 
     // Complete the document lifecycle.

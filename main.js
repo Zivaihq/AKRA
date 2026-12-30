@@ -1437,7 +1437,7 @@ function hideNotchFor(ms) {
 // APP LIFECYCLE
 // ============================================================
 // ============================================================
-// RENDERER BRIDGE IPC (diagnostics, window, shortcuts, mic, wallet)
+// RENDERER BRIDGE IPC (diagnostics, window, shortcuts, mic)
 // ============================================================
 ipcMain.handle('diagnostics:startup-report', async (_event, report) => {
   console.log('[startup-report]', JSON.stringify(report));
@@ -2305,6 +2305,10 @@ function startRakazoStack() {
       const childEnv = Object.assign({}, env, {
         OMB_DESKTOP_PARENT: '1',
         OMB_DESKTOP_PACKAGED: '1',
+        // The bundled server loads native modules (the Claude Agent SDK) from
+        // <resources>/duckdb/node_modules, outside ASAR. Same layout as the
+        // OpenMausBot desktop app.
+        OMB_RESOURCES_PATH: process.resourcesPath || path.dirname(OMB_DIR),
         OMB_STATIC_DIR: path.join(OMB_DIR, 'dist'),
       });
       delete childEnv.OMB_DEV_TRUST_LOCAL_BROWSER;
@@ -4310,6 +4314,13 @@ app.whenReady().then(async () => {
       console.warn('Could not set activation policy:', error.message);
     }
   }
+
+  // Start the embedded FreeLLMAPI router at launch. The person's Claude Code
+  // settings, and ARGON's FreeLLMAPI route, point at 127.0.0.1:31415; without
+  // the router every Claude turn fails with ECONNREFUSED.
+  freeLlmApi.start().then((status) => {
+    if (status && status.error) console.warn('[freellmapi] start failed: ' + status.error);
+  }).catch((error) => console.warn('[freellmapi] start failed:', error && error.message));
 
   installCspFilter();
   installDeviceAccess();

@@ -41,7 +41,6 @@ ES modules loaded via `<script type="module">`:
 | `sounds.js` | 35 signature sound patches |
 | `spring.js` | Physics-based animation helper |
 | `task-manager.js` | Per-widget CPU/memory monitoring |
-| `wallet-installer.js` | Optional wallet add-on installer |
 | `startup-perf.js` | Lazy loading & deferred initialization |
 
 ### 3. Widget System
@@ -94,7 +93,7 @@ Electron main process responsibilities:
 - **MCP Server** - Model Context Protocol for agent tools
 - **Supabase Service** - Auth, board sync, storage
 - **Vault Service** - Infisical + local Keychain
-- **Process Manager** - Widget/agent/wallet supervision
+- **Process Manager** - Widget/agent supervision
 - **IPC Bridge** - Validated communication with renderer
 
 ### 5. Services (`services/`)

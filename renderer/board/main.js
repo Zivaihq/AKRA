@@ -17,7 +17,6 @@
   import { handleWidgetInvoke } from '../modules/widget-bridge.js';
   import { initTaskManager } from '../modules/task-manager.js';
   import { initNotchTasks } from '../modules/notch-tasks.js';
-  import { initWalletInstaller } from '../modules/wallet-installer.js';
   import { initStartupPerf, optimizeCriticalPath } from '../modules/startup-perf.js';
   import { setTheme, setCanvasBg, getTheme as getThemeState } from '../modules/theme.js';
   import { showOnboardingTour } from '../modules/polish.js';
@@ -41,7 +40,6 @@
   window.agentUndoModule = { buildUndoSummary, undoAgentRun, getAgentRunIds, getLatestAgentRunId, hasUndoableAgentRuns, registerAgentAction, createCompoundAgentAction, undoCompoundAgentAction, agentUndoMcpTools };
   window.voiceInputModule = { initVoiceInput, startVoiceRecording, stopVoiceRecording, toggleVoiceRecording, setAgentThinking, getVoiceState, updateVoiceSettings, onPushToTalkKeyDown, onPushToTalkKeyUp, cleanupVoiceInput, voiceInput };
   window.taskManagerModule = { initTaskManager };
-  window.walletInstallerModule = { initWalletInstaller };
   window.startupPerfModule = { initStartupPerf, optimizeCriticalPath };
   window.widgetRegistryModule = { initWidgetRegistry, getAllWidgets, getWidget, isWidgetAllowedForCurrentUser, isWidgetInstalled, installWidget, uninstallWidget, updateWidget, searchWidgets, getWidgetCategories, galleryMcpTools };
   window.widgetGalleryModule = { mountWidgetGallery, renderWidgetGallery, unmountWidgetGallery };
@@ -338,9 +336,8 @@
   window.widgetRegistryModule?.initWidgetRegistry();
   window.widgetGalleryModule?.mountWidgetGallery();
   
-  // Initialize Phase 5: Task Manager, Wallet Installer, Startup Perf
+  // Initialize Phase 5: Task Manager, Startup Perf
   window.taskManagerModule?.initTaskManager();
-  window.walletInstallerModule?.initWalletInstaller();
   window.startupPerfModule?.initStartupPerf();
   window.startupPerfModule?.optimizeCriticalPath();
   

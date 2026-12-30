@@ -82,9 +82,6 @@ export default defineConfig(() => {
       dedupe: ['react', 'react-dom'],
       alias: {
         '@': path.resolve(__dirname, './src'),
-        // Local copy of robot-heads with a 20 fps ticker. The software 3D
-        // canvas renderer ran at 60 fps and used most of the bar's CPU.
-        'robot-heads': path.resolve(__dirname, './vendor/robot-heads/index.js'),
       },
     },
     build: {

@@ -16,132 +16,6 @@
   }
 
   /* ============================================================
-     DRAGGABLE ROBOT AVATAR (page level)
-     The bar renders its AI head inside its own 640px iframe, which the bar
-     wrapper clips to the bottom strip. The bar streams the head canvas here
-     as ImageBitmaps so the avatar can live anywhere over the canvas.
-     ============================================================ */
-  const ROBOT_POS_KEY = 'wb:v1:robot-pos';
-  const ROBOT_SIZE = 62;
-  let robotFloatHost = null;
-  let robotFloatCanvas = null;
-  let robotFloatDrag = null;
-  let robotFloatDragged = false;
-  let robotFrameAcked = false;
-
-  function savedRobotPos() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(ROBOT_POS_KEY) || 'null');
-      if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) return saved;
-    } catch (_) {}
-    return null;
-  }
-
-  function clampRobotPos(left, top) {
-    const pad = 6;
-    const maxLeft = Math.max(pad, window.innerWidth - ROBOT_SIZE - pad);
-    const maxTop = Math.max(pad, window.innerHeight - ROBOT_SIZE - pad);
-    return { left: clamp(left, pad, maxLeft), top: clamp(top, pad, maxTop) };
-  }
-
-  function ensureRobotFloat(width, height) {
-    if (!robotFloatHost) {
-      robotFloatHost = document.createElement('div');
-      robotFloatHost.id = 'akraRobotFloat';
-      robotFloatHost.title = 'AI Robot Assistant';
-      robotFloatHost.style.width = ROBOT_SIZE + 'px';
-      robotFloatHost.style.height = ROBOT_SIZE + 'px';
-      robotFloatCanvas = document.createElement('canvas');
-      robotFloatCanvas.style.cssText = 'display:block;width:100%;height:100%;pointer-events:none;';
-      robotFloatHost.appendChild(robotFloatCanvas);
-      const saved = savedRobotPos();
-      const spot = clampRobotPos(
-        saved ? saved.left : window.innerWidth - ROBOT_SIZE - 18,
-        saved ? saved.top : window.innerHeight - ROBOT_SIZE - 18
-      );
-      robotFloatHost.style.left = spot.left + 'px';
-      robotFloatHost.style.top = spot.top + 'px';
-      robotFloatHost.addEventListener('pointerdown', onRobotFloatDown);
-      robotFloatHost.addEventListener('click', onRobotFloatClick);
-      document.body.appendChild(robotFloatHost);
-    }
-    if (robotFloatCanvas.width !== width || robotFloatCanvas.height !== height) {
-      robotFloatCanvas.width = width;
-      robotFloatCanvas.height = height;
-    }
-  }
-
-  function onRobotFloatDown(event) {
-    if (!robotFloatHost) return;
-    if (event.button !== undefined && event.button !== 0) return;
-    // Keep a head drag from also panning or drawing on the canvas underneath.
-    event.stopPropagation();
-    const rect = robotFloatHost.getBoundingClientRect();
-    robotFloatDrag = {
-      offsetX: event.clientX - rect.left,
-      offsetY: event.clientY - rect.top,
-      startX: event.clientX,
-      startY: event.clientY,
-    };
-    robotFloatHost.style.left = rect.left + 'px';
-    robotFloatHost.style.top = rect.top + 'px';
-    robotFloatHost.style.cursor = 'grabbing';
-    robotFloatHost.style.transition = 'none';
-  }
-
-  document.addEventListener('pointermove', (event) => {
-    if (!robotFloatDrag || !robotFloatHost) return;
-    event.stopPropagation();
-    if (Math.abs(event.clientX - robotFloatDrag.startX) + Math.abs(event.clientY - robotFloatDrag.startY) > 4) {
-      robotFloatDragged = true;
-    }
-    const spot = clampRobotPos(event.clientX - robotFloatDrag.offsetX, event.clientY - robotFloatDrag.offsetY);
-    robotFloatHost.style.left = spot.left + 'px';
-    robotFloatHost.style.top = spot.top + 'px';
-  }, true);
-
-  document.addEventListener('pointerup', (event) => {
-    if (!robotFloatDrag || !robotFloatHost) return;
-    event.stopPropagation();
-    robotFloatDrag = null;
-    robotFloatHost.style.cursor = 'grab';
-    robotFloatHost.style.transition = 'transform 0.15s ease';
-    if (robotFloatDragged) {
-      try {
-        localStorage.setItem(ROBOT_POS_KEY, JSON.stringify({
-          left: robotFloatHost.offsetLeft,
-          top: robotFloatHost.offsetTop,
-        }));
-      } catch (_) {}
-      // The click that follows this pointerup still belongs to the drag and is
-      // swallowed there; clear the flag right after so the next click opens
-      // the assistant instead of being ignored.
-      setTimeout(() => { robotFloatDragged = false; }, 0);
-    }
-  }, true);
-
-  function onRobotFloatClick(event) {
-    if (robotFloatDragged) {
-      robotFloatDragged = false;
-      event.stopPropagation();
-      event.preventDefault();
-      return;
-    }
-        try { tbPost({ type: 'tb-robot-click' }, '*'); } catch (_) {}
-  }
-
-  function requestRobotHost() {
-        try { tbPost({ type: 'tb-robot-takeover' }, '*'); } catch (_) {}
-  }
-
-  window.addEventListener('resize', () => {
-    if (!robotFloatHost) return;
-    const spot = clampRobotPos(robotFloatHost.offsetLeft, robotFloatHost.offsetTop);
-    robotFloatHost.style.left = spot.left + 'px';
-    robotFloatHost.style.top = spot.top + 'px';
-  });
-
-  /* ============================================================
      SETTINGS (UI lives in the typing bar drawer, state kept here)
      ============================================================ */
   const SETTINGS_KEY = 'wb:v1:settings';
@@ -179,7 +53,6 @@
 
   function bootBarLink() {
     sendConfig();
-    requestRobotHost();
   }
   if (document.readyState === 'complete') setTimeout(bootBarLink, 0);
   else window.addEventListener('load', () => setTimeout(bootBarLink, 0));
@@ -519,7 +392,6 @@
 
   const DEFAULTS = [
     
-    { id: 'celeste', x: 640, y: 800, w: 900, h: 700, minW: 460, minH: 420 },
     { id: 'rakazo', x: 1600, y: 800, w: 1000, h: 760, minW: 600, minH: 460 },
   ];
 
@@ -827,7 +699,7 @@
     const source = el.querySelector('template[data-w-actions]');
     const objectId = el.dataset.id;
     const isUserWidget = !!widgets[objectId];
-    const isBuiltin = objectId === 'celeste' || objectId === 'rakazo';
+    const isBuiltin = objectId === 'rakazo';
     const isNote = el.classList.contains('panel-note');
     const canReload = isUserWidget || isBuiltin;
     const canClose = isUserWidget || isBuiltin || isNote;
@@ -1896,10 +1768,7 @@
     // The window animates open on launch; keep re-framing briefly so the
     // opening view ends up sized to the final window, not an intermediate one.
     initialFitTimer = setTimeout(() => {
-      // The tall orbit and celeste panels sit below the main board and would
-      // otherwise shrink the opening view to an unreadable overview; the Fit
-      // button still frames every object on demand.
-      fitAll(Object.keys(state).filter((id) => id !== 'celeste'));
+      fitAll();
     }, 120);
   }
   if (needsInitialFit) setTimeout(() => { initialFitPending = false; }, 1500);
@@ -3219,54 +3088,6 @@
   orbRender();
 
   /* ============================================================
-     CELESTE
-     ============================================================ */
-  const celesteFrame = document.getElementById('celesteFrame');
-  const celestePill = document.getElementById('celestePill');
-  function refreshCelestePill() {
-    try {
-      // Same file:// origin, so the parent can read the embedded app's state.
-      const saved = JSON.parse(localStorage.getItem('celeste-v9') || 'null');
-      const xp = (saved && Number(saved.xp)) || 0;
-      celestePill.textContent = 'Lv ' + (Math.floor(xp / 100) + 1);
-    } catch (_) {}
-  }
-  refreshCelestePill();
-  function mountCeleste() {
-    if (!celesteFrame) return false;
-    // Celeste is a first-party widget: mount its full HTML/CSS/JS natively in
-    // a Shadow DOM card instead of loading it in an iframe.
-    const host = window.NF && window.NF.NativeWidgetHost;
-    if (host && celesteFrame.tagName !== 'IFRAME') {
-      host.mount(celesteFrame, {
-        widgetId: 'celeste',
-        widgetName: 'Celeste',
-        onReady: () => refreshCelestePill(),
-      }).catch((err) => {
-        console.error('[celeste]', err && err.message ? err.message : err);
-        try { refreshCelestePill(); } catch (_) {}
-      });
-      return true;
-    }
-    celesteFrame.addEventListener('load', refreshCelestePill);
-    return false;
-  }
-  function reloadCeleste() {
-    if (!celesteFrame) return false;
-    try { if (window.NF && window.NF.NativeWidgetHost) window.NF.NativeWidgetHost.unmount(celesteFrame); } catch (_) {}
-    if (celesteFrame.tagName !== 'IFRAME') {
-      celesteFrame.innerHTML = '';
-      return mountCeleste();
-    }
-    try { celesteFrame.contentWindow.location.reload(); } catch (_) {}
-    return true;
-  }
-  mountCeleste();
-  window.addEventListener('storage', (e) => {
-    if (!e.key || e.key === 'celeste-v9') refreshCelestePill();
-  });
-
-  /* ============================================================
      ARGON (ZivaiBot, embedded)
      The web app runs on this Mac (checkout: ~/Downloads/ZivaiBot,
      `pnpm dev:server` + `pnpm dev`); the main process keeps it alive and
@@ -3884,7 +3705,7 @@
   function objectTitle(id) {
     const el = document.getElementById(id);
     if (!el) return id;
-    // Headerless widgets (Celeste, AKRA, user widgets) carry their name here.
+    // Headerless widgets (AKRA, user widgets) carry their name here.
     const named = el.dataset && el.dataset.title;
     if (named) return String(named).replace(/\s+/g, ' ').trim();
     const node = el.querySelector('.panel-title, .card-title, .title');
@@ -4231,7 +4052,6 @@
       : kind === 'widget' ? 'Widget'
       : kind === 'computer' ? 'My Computer'
       : kind === 'os' ? 'Virtual devices simulators'
-      : kind === 'wallet' ? 'Wallet'
       : kind === 'zivaibot' ? 'ARGON widget'
       : 'Website';
   }
@@ -4241,7 +4061,6 @@
       : kind === 'widget' ? 'violet'
       : kind === 'computer' ? 'red'
       : kind === 'os' ? 'amber'
-      : kind === 'wallet' ? 'green'
       : kind === 'zivaibot' ? 'emerald'
       : 'ok';
   }
@@ -4251,7 +4070,6 @@
   const LOD_ICONS = {
     computer: '<rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>',
     os: '<rect x="6" y="2" width="12" height="20" rx="2"/><line x1="10" y1="18" x2="14" y2="18"/>',
-    wallet: '<rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>',
     page: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>',
     url: '<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15 15 0 0 1 0 20a15 15 0 0 1 0-20z"/>',
     html: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
@@ -4313,7 +4131,7 @@
 
   function nativeWidgetMarkup(widget) {
     const kind = widget.kind;
-    const title = kind === 'computer' ? 'My Computer' : kind === 'os' ? 'Virtual devices simulators' : 'Wallet';
+    const title = kind === 'computer' ? 'My Computer' : kind === 'zivaibot' ? 'ARGON widget' : 'Virtual devices simulators';
     const controls = kind === 'computer'
       ? '<span class="n-dot" data-n-dot></span>' +
         '<span class="n-status" data-n-status>Checking…</span>' +
@@ -4339,18 +4157,9 @@
           ? '<span class="n-dot" data-n-dot></span>' +
             '<span class="n-status" data-n-status>Idle</span>' +
             '<button type="button" data-n-use class="n-dark">Use widget</button>'
-          : kind === 'silver-3d-card'
-            ? '<span class="n-dot" data-n-dot></span>' +
-              '<span class="n-status" data-n-status>In wallet</span>' +
-              '<button type="button" data-n-wallet-detail class="n-dark">View wallet details</button>'
-            : '<span class="n-dot" data-n-dot></span>' +
-              '<span class="n-status" data-n-status>Checking…</span>' +
-              '<button type="button" data-n-setup>Set up</button>' +
-              '<button type="button" data-n-start class="n-dark">Start</button>';
+          : '';
 
-    const stage = kind === 'wallet'
-      ? '<div class="native-stage" data-n-stage><div class="native-overlay" data-n-overlay></div></div>'
-      : '<div class="native-stage empty" data-n-stage tabindex="0">' +
+    const stage = '<div class="native-stage empty" data-n-stage tabindex="0">' +
           '<img data-n-frame alt="' + title + ' screen" draggable="false" />' +
           '<div class="native-overlay" data-n-overlay></div>' +
         '</div>';
@@ -4382,7 +4191,7 @@
   function buildWidgetElement(id) {
     const widget = widgets[id];
     if (!widget) return null;
-    const native = widget.kind === 'computer' || widget.kind === 'os' || widget.kind === 'wallet';
+    const native = widget.kind === 'computer' || widget.kind === 'os';
     const el = document.createElement('div');
     el.className = 'obj panel panel-app widget-app' + (native ? ' native-widget' : '');
     el.id = id;
@@ -4453,7 +4262,7 @@
     const el = document.getElementById(id);
     if (!widget || !el) return;
     if (!lodActive) widget.lastSeen = Date.now();
-    if (widget.kind === 'computer' || widget.kind === 'os' || widget.kind === 'wallet' || widget.kind === 'zivaibot') {
+    if (widget.kind === 'computer' || widget.kind === 'os' || widget.kind === 'zivaibot') {
       mountNativeWidget(id);
       return;
     }
@@ -4635,7 +4444,7 @@
   }
 
   /* ============================================================
-     NATIVE SERVICE WIDGETS: host Mac, virtual devices simulators, wallet
+     NATIVE SERVICE WIDGETS: host Mac and virtual devices simulators
      These run in the main process; the widget is a live view plus input.
      ============================================================ */
   const nativeLoops = new Map();
@@ -4769,7 +4578,6 @@
     }
     if (widget.kind === 'computer') mountComputerWidget(id, host, widget);
     else if (widget.kind === 'os') mountOsWidget(id, host, widget);
-    else mountWalletWidget(id, host, widget);
   }
 
   function wireNativeStage(id, host, send) {
@@ -5263,164 +5071,16 @@
     load();
   }
 
-  async function mountWalletWidget(id, host, widget) {
-    const controls = nativeActionsFor(host);
-    const loop = { timer: null };
-    nativeLoops.set(id, loop);
-    let running = false;
-    // The wallet is a local service, not a thing to switch on: start it as soon
-    // as its widget exists, then only offer Start again if that attempt failed.
-    let autoStarted = false;
-
-    const paintButtons = (status) => {
-      const start = nativeFind(host, '[data-n-start]');
-      const setup = nativeFind(host, '[data-n-setup]');
-      const ready = !!(status && status.ok && status.installed && status.java);
-      if (start) start.style.display = ready && !status.running ? '' : 'none';
-      if (setup) setup.style.display = ready ? 'none' : '';
-    };
-
-    // The e-wallet UI is served by AKRA on loopback and mounted in Shadow DOM
-    // on the board, so no window and no iframe are involved.
-    const walletUrl = 'http://127.0.0.1:3100/';
-    const walletStage = host.querySelector('[data-n-stage]');
-    let walletMounted = false;
-    const mountWalletUi = () => {
-      if (!walletStage || !window.NF || !window.NF.NativeWidgetHost) return;
-      if (walletMounted) return;
-      walletMounted = true;
-      fetch(walletUrl, { cache: 'no-cache' })
-        .then((res) => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.text(); })
-        .then((html) => window.NF.NativeWidgetHost.mountHtml(walletStage, html, {
-          baseUrl: walletUrl,
-          widgetId: 'wallet',
-          widgetName: 'Wallet',
-          fill: true,
-        }))
-        .then(() => nativeClearOverlay(host))
-        .catch(() => { walletMounted = false; });
-    };
-
-    const showFrame = (on) => {
-      if (on && !running) {
-        running = true;
-        mountWalletUi();
-      } else if (!on && running) {
-        running = false;
-      }
-    };
-
-    const check = async () => {
-      const status = await nativeInvoke('wallet:status');
-      widget.native.status = status;
-      if (!status || !status.ok) {
-        nativeStatus(host, 'Unavailable', 'warn');
-        return;
-      }
-      if (!status.installed) {
-        showFrame(false);
-        nativeStatus(host, 'Not set up', 'warn');
-        nativeOverlay(host,
-          '<div class="n-card"><strong>Set up the wallet</strong>' +
-          '<span>The local e-wallet app installs once, then runs on this Mac. It needs OpenJDK 17.</span>' +
-          '<button type="button" data-n-setup>Set up wallet</button></div>');
-        return;
-      }
-      if (!status.java) {
-        showFrame(false);
-        nativeStatus(host, 'Java needed', 'warn');
-        nativeOverlay(host,
-          '<div class="n-card"><strong>OpenJDK 17 is required</strong>' +
-          '<span>Install it with <code>brew install openjdk@17</code>, then press Set up.</span>' +
-          '<button type="button" data-n-setup>Check again</button></div>');
-        return;
-      }
-      if (status.running) {
-        nativeStatus(host, 'Running', 'on');
-        paintButtons(status);
-        showFrame(true);
-        return;
-      }
-      if (status.setup && status.setup.step > 0 && status.setup.step < (status.setup.total || 5)) {
-        showFrame(false);
-        nativeStatus(host, 'Setting up…', 'warn');
-        paintButtons(status);
-        nativeOverlay(host,
-          '<div class="n-card"><strong>Setting up the wallet</strong>' +
-          '<span>' + escapeHtml(status.setup.message || 'Working…') + '</span>' +
-          '<span class="native-note">Step ' + status.setup.step + ' of ' + status.setup.total + '</span></div>');
-        return;
-      }
-      if (status.setup && status.setup.step === -1) {
-        nativeStatus(host, 'Setup failed', 'warn');
-        paintButtons(status);
-        nativeOverlay(host, '<div class="n-card"><strong>Setup failed</strong><span>' + escapeHtml(status.setup.message || 'Unknown error') + '</span><button type="button" data-n-setup>Try again</button></div>');
-        return;
-      }
-      if (!status.running) {
-        showFrame(false);
-        paintButtons(status);
-        nativeStatus(host, 'Starting…', 'warn');
-        if (status.starting) {
-          // Backend is booting; poll until it answers instead of offering Start.
-          nativeOverlay(host,
-            '<div class="n-card"><strong>Starting the wallet</strong>' +
-            '<span>The local wallet service is warming up. This takes a few seconds.</span></div>');
-          setTimeout(check, 2000);
-          return;
-        }
-        if (!autoStarted) {
-          autoStarted = true;
-          await nativeInvoke('wallet:start');
-          setTimeout(check, 2000);
-          return;
-        }
-        nativeOverlay(host,
-          '<div class="n-card"><strong>Wallet is installed</strong>' +
-          '<span>Start the local wallet to sign in.</span>' +
-          '<button type="button" data-n-start>Start wallet</button></div>');
-        return;
-      }
-      nativeStatus(host, 'Running', 'on');
-      paintButtons(status);
-      showFrame(true);
-    };
-
-    const onControlClick = async (event) => {
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      if (target.closest('[data-n-setup]')) {
-        nativeStatus(host, 'Setting up…', 'warn');
-        nativeOverlay(host, '<div class="n-card"><strong>Setting up the wallet</strong><span>This can take a few minutes the first time.</span></div>');
-        await nativeInvoke('wallet:setup');
-        setTimeout(check, 2000);
-        return;
-      }
-      if (target.closest('[data-n-start]')) {
-        nativeStatus(host, 'Starting…', 'warn');
-        await nativeInvoke('wallet:start');
-        setTimeout(() => { mountWalletUi(); }, 1500);
-        setTimeout(check, 1500);
-        return;
-      }
-    };
-    host.addEventListener('click', onControlClick);
-    if (controls) controls.addEventListener('click', onControlClick);
-
-    loop.timer = setInterval(check, 4000);
-    check();
-  }
-
   function createWidget(spec) {
     const source = spec || {};
-    const allowed = ['html', 'url', 'page', 'widget', 'computer', 'os', 'wallet', 'zivaibot'];
+    const allowed = ['html', 'url', 'page', 'widget', 'computer', 'os', 'zivaibot'];
     const kind = allowed.includes(source.kind) ? source.kind : 'page';
     const name = String(source.name || '').trim() || widgetKindLabel(kind) + ' widget';
     const id = source.id || 'widget-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
     let w = Number(source.w);
     let h = Number(source.h);
-    if (!Number.isFinite(w) || w <= 0) w = kind === 'computer' ? 720 : kind === 'os' ? 620 : kind === 'wallet' ? 900 : kind === 'html' ? 420 : 480;
-    if (!Number.isFinite(h) || h <= 0) h = kind === 'computer' ? 480 : kind === 'os' ? 560 : kind === 'wallet' ? 620 : kind === 'html' ? 300 : 360;
+    if (!Number.isFinite(w) || w <= 0) w = kind === 'computer' ? 720 : kind === 'os' ? 620 : kind === 'html' ? 420 : 480;
+    if (!Number.isFinite(h) || h <= 0) h = kind === 'computer' ? 480 : kind === 'os' ? 560 : kind === 'html' ? 300 : 360;
     w = Math.max(MIN_W, snapGrid(w));
     h = Math.max(MIN_H, snapGrid(h));
     let x = Number.isFinite(Number(source.x)) ? Number(source.x) : null;
@@ -5439,7 +5099,7 @@
       pageId: kind === 'page' ? String(source.pageId || '') : '',
       widgetId: kind === 'widget' ? String(source.widgetId || '') : '',
       botId: kind === 'widget' ? String(source.botId || '') : '',
-      accent: source.accent || (kind === 'html' ? 'violet' : kind === 'page' ? 'sky' : kind === 'computer' ? 'red' : kind === 'os' ? 'amber' : kind === 'wallet' ? 'green' : kind === 'zivaibot' ? 'emerald' : 'ok'),
+      accent: source.accent || (kind === 'html' ? 'violet' : kind === 'page' ? 'sky' : kind === 'computer' ? 'red' : kind === 'os' ? 'amber' : kind === 'zivaibot' ? 'emerald' : 'ok'),
       native: source.native && typeof source.native === 'object' ? source.native : {},
       createdAt: Date.now(),
       lastSeen: Date.now(),
@@ -5530,10 +5190,13 @@
   try {
     const stored = JSON.parse(localStorage.getItem(WIDGETS_KEY) || '{}');
     if (stored && typeof stored === 'object' && !Array.isArray(stored)) {
+      let droppedLegacy = false;
       Object.keys(stored).forEach((id) => {
         const w = stored[id];
         if (!w || typeof w !== 'object') return;
-        const kind = ['html', 'url', 'page', 'widget', 'computer', 'os', 'wallet'].includes(w.kind) ? w.kind : 'page';
+        // The wallet widget was removed from AKRA; drop its saved card.
+        if (String(w.kind) === 'wallet') { delete stored[id]; droppedLegacy = true; return; }
+        const kind = ['html', 'url', 'page', 'widget', 'computer', 'os'].includes(w.kind) ? w.kind : 'page';
         widgets[id] = {
           id,
           name: String(w.name || widgetKindLabel(kind) + ' widget'),
@@ -5585,6 +5248,7 @@
         delete byId[id];
         delete hiddenObjects[id];
       });
+      if (droppedLegacy) localStorage.setItem(WIDGETS_KEY, JSON.stringify(widgets));
       if (keptUnified) localStorage.setItem(WIDGETS_KEY, JSON.stringify(widgets));
     }
   } catch (_) {}
@@ -5873,7 +5537,6 @@
   function reloadObject(id) {
     if (!id) return false;
     if (widgets[id]) return refreshWidget(id);
-    if (id === 'celeste') return reloadCeleste();
     if (id === 'rakazo') return reloadRakazoPanel();
     return false;
   }
@@ -5931,7 +5594,7 @@
 
   function appWidgetList() {
     return Object.values(widgets || {})
-      .filter((w) => w && w.id !== 'orbit' && w.id !== 'celeste')
+      .filter((w) => w && w.id !== 'orbit')
       .map((w) => ({ id: w.id, name: w.name || '', kind: w.kind || '', widgetId: w.widgetId || '' }));
   }
 
@@ -6206,7 +5869,7 @@
   // canvas to the widgets that were behind covers.
   window.addEventListener('argon:account-ready', () => {
     setTimeout(() => {
-      fitAll(Object.keys(state).filter((id) => id !== 'celeste'));
+      fitAll();
     }, 260);
   });
   window.addEventListener('argon:account', postOrbitState);
@@ -6238,7 +5901,6 @@
       call: 'call', voice: 'call',
       system: 'system', stats: 'system',
       suggestions: 'suggestions', prompts: 'suggestions', cards: 'suggestions',
-      celeste: 'celeste', books: 'celeste', lessons: 'celeste',
     };
     if (aliases[q] && state[aliases[q]]) return aliases[q];
     let best = null;
@@ -6300,7 +5962,7 @@
 
     if (op === 'new_widget' || op === 'create_widget' || op === 'widget') {
       const kind = String(action.kind || '').toLowerCase();
-      if (['html', 'url', 'page', 'computer', 'os', 'wallet'].includes(kind)) {
+      if (['html', 'url', 'page', 'computer', 'os'].includes(kind)) {
         const id = createWidget({
           kind,
           name: action.title || action.name,
@@ -6327,10 +5989,6 @@
     if (op === 'open_os' || op === 'virtual_os') {
       const id = createWidget({ kind: 'os' });
       return id ? { ok: true, label: 'opened Virtual devices simulators' } : { ok: false, label: 'could not open Virtual devices simulators' };
-    }
-    if (op === 'open_wallet' || op === 'wallet') {
-      const id = createWidget({ kind: 'wallet' });
-      return id ? { ok: true, label: 'opened Wallet' } : { ok: false, label: 'could not open Wallet' };
     }
 
     if (op === 'add_note' || op === 'note') {
@@ -6560,9 +6218,6 @@
     if (/^(?:open|show|use|start)\s+(?:the\s+)?(?:virtual\s+os|vm|virtual\s+machine|iphone|utm)\b/i.test(t)) {
       return { reply: 'Opening Virtual devices simulators.', actions: [{ op: 'open_os' }] };
     }
-    if (/^(?:open|show|use|start)\s+(?:the\s+)?wallet\b/i.test(t)) {
-      return { reply: 'Opening Wallet.', actions: [{ op: 'open_wallet' }] };
-    }
     const nt = t.match(/^(?:(?:add|create|make|new|write|take)\s+)?(?:a\s+)?(?:note|sticky)(?:\s+note)?\b[:\s-]*(.*)$/i);
     if (nt && (nt[1] || '').trim()) {
       const body = nt[1].trim();
@@ -6625,7 +6280,7 @@
         return;
       }
       renderAgent({
-        error: 'I can edit the board directly. Try “fit”, “zoom 120%”, “new widget”, “add note buy milk”, “move celeste right”, “focus orbit”, or “arrange in grid”.',
+        error: 'I can edit the board directly. Try “fit”, “zoom 120%”, “new widget”, “add note buy milk”, “move the browser right”, “focus orbit”, or “arrange in grid”.',
       });
     } finally {
       promptBusy = false;
@@ -6911,9 +6566,10 @@
   }
 
   function openBarPalette() {
-        try {
-      tbPost({ type: 'tb-open-drawer' }, '*');
-      tbPost({ type: 'tb-palette-open' }, '*');
+    // The board's command palette is a native overlay. The typing bar no
+    // longer mounts Orbit controls, so its drawer has no palette to open.
+    try {
+      window.commandPaletteModule?.commandPalette?.open?.();
     } catch (_) {}
   }
 
@@ -7187,23 +6843,6 @@
     }
     if (d.type === 'tb-permissions-get' || d.type === 'tb-permissions-request' || d.type === 'tb-open-permission') {
       handlePermissionMessage(d);
-      return;
-    }
-    if (d.type === 'tb-robot-frame') {
-      const bitmap = d.bitmap;
-      if (!bitmap) return;
-      ensureRobotFloat(bitmap.width, bitmap.height);
-      const robotCtx = robotFloatCanvas.getContext('2d');
-      if (robotCtx) {
-        robotCtx.clearRect(0, 0, robotFloatCanvas.width, robotFloatCanvas.height);
-        let drew = false;
-        try { robotCtx.drawImage(bitmap, 0, 0); drew = true; } catch (_) {}
-        if (drew && !robotFrameAcked) {
-          robotFrameAcked = true;
-          try { tbPost({ type: 'tb-robot-frame-ack' }, '*'); } catch (_) {}
-        }
-      }
-      try { bitmap.close(); } catch (_) {}
       return;
     }
     if (d.type === 'tb-submit') {

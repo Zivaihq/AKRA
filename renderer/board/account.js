@@ -8,7 +8,6 @@
 
   const ACCOUNT_KEY = 'argon:account:v1';
   const ACCOUNTS_KEY = 'argon:accounts:v1';
-  const WALLET_ORIGIN = 'http://localhost:3100';
 
   const $ = (id) => document.getElementById(id);
 
@@ -31,12 +30,6 @@
   function current() {
     const account = readJSON(ACCOUNT_KEY, null);
     return account && account.id ? account : null;
-  }
-
-  function randomPassword() {
-    const bytes = new Uint8Array(18);
-    (window.crypto || window.msCrypto).getRandomValues(bytes);
-    return Array.from(bytes, (b) => (b % 36).toString(36)).join('') + 'Aa1!';
   }
 
   function shortHash(text) {
@@ -72,31 +65,6 @@
     return 'AKRA User';
   }
 
-  function walletFor(account) {
-    if (account.wallet && account.wallet.username && account.wallet.password) return account.wallet;
-    const seed = (account.email || account.phone || account.identifier || account.name || 'akra')
-      .toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 11) || 'akra';
-    const username = ('argon_' + seed + '_' + shortHash(account.identifier || account.id)).slice(0, 20);
-    const email = account.email || (account.phone
-      ? 'phone' + account.phone.replace(/\D/g, '') + '@argon.local'
-      : seed + '@argon.local');
-    const name = String(account.name || 'AKRA User').trim() || 'AKRA User';
-    const parts = name.split(/\s+/);
-    const wallet = {
-      username,
-      password: randomPassword(),
-      email,
-      firstName: (parts[0] || 'AKRA').slice(0, 50),
-      lastName: (parts.slice(1).join(' ') || 'AKRA').slice(0, 50) || 'AKRA',
-    };
-    if (wallet.firstName.length < 3) wallet.firstName = 'AKRA';
-    if (wallet.lastName.length < 3) wallet.lastName = 'AKRA';
-    account.wallet = wallet;
-    // Keep the generated password: without this every sync made a new one.
-    try { localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account)); } catch (_) {}
-    return wallet;
-  }
-
   /* ---------- widget hand-off ---------- */
   let lastSyncKey = '';
 
@@ -106,13 +74,9 @@
       lastSyncKey = '';
       return;
     }
-    const wallet = walletFor(account);
     // Post only when the account data changed, or when a frame just loaded
     // and missed the earlier message. This stops the 2.5 s rebuild loop.
-    const key = JSON.stringify([
-      account.id, account.name, account.role, account.status,
-      wallet.username, wallet.password, wallet.email, wallet.firstName, wallet.lastName,
-    ]);
+    const key = JSON.stringify([account.id, account.name, account.role, account.status]);
     if (!force && key === lastSyncKey) return;
     lastSyncKey = key;
     document.querySelectorAll('[data-w-frame].native-w-frame').forEach((frame) => {
@@ -190,7 +154,6 @@
   }
 
   function setAccount(account) {
-    walletFor(account);
     localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account));
     const index = accountsIndex();
     index[account.key || account.identifier] = account;

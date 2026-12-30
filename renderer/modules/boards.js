@@ -460,7 +460,7 @@ export function setBoardContext(ctx) {
 }
 
 // Singleton widgets that should not be duplicated
-export const SINGLETON_WIDGETS = ['wallet', 'computer'];
+export const SINGLETON_WIDGETS = ['computer'];
 
 export function isSingletonWidget(kind) {
   return SINGLETON_WIDGETS.includes(kind);

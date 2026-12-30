@@ -272,26 +272,7 @@
   .pill.sky { background: rgba(14, 165, 233, 0.15); color: #7dd3fc; border-color: rgba(14, 165, 233, 0.3); }
   .pill.violet { background: rgba(124, 58, 237, 0.1); color: #6d28d9; border-color: rgba(124, 58, 237, 0.22); }
 
-  /* Celeste learning widget (light panel hosting a native app) */
-  .panel-celeste {
-    background: #ffffff;
-    border: 1px solid rgba(24, 24, 27, 0.09);
-    color: #18181b;
-    box-shadow: 0 30px 70px -30px rgba(24, 24, 27, 0.36), 0 8px 22px -14px rgba(24, 24, 27, 0.2);
-  }
-  .panel-celeste .panel-head { background: #fcfcfb; border-bottom-color: rgba(24, 24, 27, 0.07); }
-  .panel-celeste .panel-title { color: #3f3f46; }
-  .panel-celeste .panel-sub { color: #a1a1aa; }
-  .panel-celeste .panel-ico {
-    background: rgba(124, 58, 237, 0.1);
-    color: #7c3aed;
-    border-color: rgba(124, 58, 237, 0.22);
-  }
-  .celeste-body { flex: 1; min-height: 0; display: flex; background: #fafafc; border-radius: inherit; overflow: hidden; }
-  .celeste-body .native-w-frame { flex: 1; width: 100%; height: 100%; min-width: 0; min-height: 0; border: 0; display: block; background: #fafafc; position: relative; }
-  .obj.resizing .celeste-body .native-w-frame { pointer-events: none !important; }
-
-  /* App widgets (Celeste, AKRA, user widgets) are full-bleed: no board-owned
+  /* App widgets (AKRA, user widgets) are full-bleed: no board-owned
      header strip. A thin invisible ring keeps them draggable without covering
      the app, and controls only appear on hover / selection. */
   .panel-app { overflow: hidden; }
@@ -569,7 +550,7 @@
     transition: all 200ms ease;
   }
 
-  /* Native service widgets: host Mac, virtual devices simulators and wallet. */
+  /* Native service widgets: host Mac and virtual devices simulators. */
   .native-app { display: flex; flex-direction: column; background: #0b0b0f; color: #e4e4e7; }
   /* Native service controls sit beside the widget's own name, above its top
      edge, so the widget itself is all app and no toolbar strip. */
@@ -743,7 +724,6 @@
     cursor: pointer;
   }
   .native-note { color: #a1a1aa; font-size: 11px; }
-  .native-wallet { flex: 1; min-height: 0; border: 0; width: 100%; background: #fff; }
 
   .app-spin {
     width: 14px;
@@ -2198,21 +2178,6 @@
     overflow: hidden;
   }
 
-  /* The robot avatar is drawn here instead of inside the bar, whose
-     wrapper clips everything to the bottom strip. The bar streams its head
-     canvas frames over, so the avatar can be dragged anywhere on the canvas. */
-  #akraRobotFloat {
-    position: fixed;
-    z-index: 60;
-    cursor: grab;
-    touch-action: none;
-    filter: drop-shadow(0 10px 20px rgba(0, 0, 0, 0.35));
-    transition: transform 0.15s ease;
-    will-change: left, top;
-  }
-  #akraRobotFloat canvas { display: block; width: 100%; height: 100%; pointer-events: none; }
-  .presentation-mode #akraRobotFloat { display: none !important; }
-
   /* Board controls now live inside the typing bar drawer. The camera panel
      stays mounted (invisible) so its minimap keeps measuring and drawing. */
   #cameraPanel {
@@ -2220,8 +2185,6 @@
     visibility: hidden !important;
     pointer-events: none !important;
   }
-  #dock { display: none !important; }
-
   /* ---------------- Widget Studio ---------------- */
   .ws {
     position: fixed;
@@ -2378,7 +2341,6 @@
   .obj,
   .obj.panel,
   .obj.panel-app,
-  .obj.panel-celeste,
   .obj.panel-rakazo,
   .obj.panel-note { box-shadow: none; }
   /* HTML widgets paint their own card, so the frame behind them stays clear
@@ -2422,63 +2384,61 @@
     position: relative;
     width: min(720px, 90vw);
     max-height: 70vh;
-    background: var(--glass);
-    border: 1px solid var(--glass-border);
-    border-radius: 16px;
-    box-shadow: 0 30px 80px -20px rgba(9, 12, 20, 0.6), 0 8px 24px -8px rgba(9, 12, 20, 0.4);
+    background: #ffffff;
+    border: 1px solid #e5e5e7;
+    border-radius: 0;
+    box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.28), 0 6px 18px -8px rgba(0, 0, 0, 0.18);
     display: flex;
     flex-direction: column;
     overflow: hidden;
     animation: slideDown 140ms ease;
-    backdrop-filter: blur(20px) saturate(1.2);
-    -webkit-backdrop-filter: blur(20px) saturate(1.2);
   }
   @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
   @keyframes slideDown { from { opacity: 0; transform: translateY(-20px); } to { opacity: 1; transform: translateY(0); } }
-  
-  .palette-header { padding: 12px 14px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+
+  .palette-header { padding: 12px 14px; border-bottom: 1px solid #ececee; }
   .palette-input-wrapper { position: relative; display: flex; align-items: center; gap: 10px; }
-  .palette-icon { width: 20px; height: 20px; color: rgba(255,255,255,0.5); flex-shrink: 0; }
+  .palette-icon { width: 20px; height: 20px; color: rgba(29, 29, 31, 0.45); flex-shrink: 0; }
   .palette-input {
     flex: 1;
     background: transparent;
     border: none;
     outline: none;
-    color: #fff;
+    color: #1d1d1f;
     font-size: 16px;
     font-family: inherit;
     width: 100%;
   }
-  .palette-input::placeholder { color: rgba(255,255,255,0.35); }
-  .palette-hint { color: rgba(255,255,255,0.25); font-size: 11px; font-family: ui-monospace, monospace; padding: 2px 6px; background: rgba(255,255,255,0.05); border-radius: 4px; }
-  .palette-mode-indicator { padding: 2px 8px; font-size: 10px; font-weight: 600; color: rgba(255,255,255,0.5); border-radius: 4px; background: rgba(255,255,255,0.05); text-transform: uppercase; letter-spacing: 0.05em; margin-top: 8px; }
-  .palette-mode-indicator.command { color: #a855f7; background: rgba(168, 85, 247, 0.15); }
-  .palette-mode-indicator.search { color: #3b82f6; background: rgba(59, 130, 246, 0.15); }
-  .palette-mode-indicator.agent { color: #10b981; background: rgba(16, 185, 129, 0.15); }
-  
+  .palette-input::placeholder { color: rgba(29, 29, 31, 0.4); }
+  .palette-hint { color: rgba(29, 29, 31, 0.5); font-size: 11px; font-family: ui-monospace, monospace; padding: 2px 6px; background: #f2f2f4; border-radius: 0; }
+  .palette-mode-indicator { padding: 2px 8px; font-size: 10px; font-weight: 600; color: rgba(29, 29, 31, 0.55); border-radius: 0; background: #f2f2f4; text-transform: uppercase; letter-spacing: 0.05em; margin-top: 8px; }
+  .palette-mode-indicator.command { color: #007aff; background: rgba(0, 122, 255, 0.1); }
+  .palette-mode-indicator.search { color: #007aff; background: rgba(0, 122, 255, 0.1); }
+  .palette-mode-indicator.agent { color: #047857; background: rgba(4, 120, 87, 0.1); }
+
   .palette-body { display: flex; overflow: hidden; flex: 1; }
   .palette-results { flex: 1; overflow-y: auto; padding: 8px; }
-  .palette-preview { width: 280px; border-left: 1px solid rgba(255,255,255,0.08); padding: 12px; overflow-y: auto; background: rgba(0,0,0,0.15); display: none; }
+  .palette-preview { width: 280px; border-left: 1px solid #ececee; padding: 12px; overflow-y: auto; background: #fafafa; display: none; }
   .palette-preview.visible { display: block; }
   .preview-card h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
-  .preview-card p { margin: 0 0 8px; font-size: 12px; color: rgba(255,255,255,0.7); line-height: 1.5; }
+  .preview-card p { margin: 0 0 8px; font-size: 12px; color: rgba(29, 29, 31, 0.7); line-height: 1.5; }
   .preview-tags { display: flex; flex-wrap: wrap; gap: 4px; }
-  .preview-tags .tag { font-size: 10px; padding: 2px 6px; background: rgba(255,255,255,0.1); border-radius: 4px; }
-  .preview-source { font-size: 10px; color: rgba(255,255,255,0.4); }
-  
-  .palette-group-header { padding: 8px 10px 4px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: rgba(255,255,255,0.4); }
-  .palette-item { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 8px; cursor: pointer; transition: background 80ms ease; }
-  .palette-item:hover, .palette-item[aria-selected="true"] { background: rgba(255,255,255,0.08); }
-  .palette-item-icon { width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; color: rgba(255,255,255,0.6); flex-shrink: 0; }
+  .preview-tags .tag { font-size: 10px; padding: 2px 6px; background: #f2f2f4; border-radius: 0; }
+  .preview-source { font-size: 10px; color: rgba(29, 29, 31, 0.5); }
+
+  .palette-group-header { padding: 8px 10px 4px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: rgba(29, 29, 31, 0.45); }
+  .palette-item { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 0; cursor: pointer; transition: background 80ms ease; }
+  .palette-item:hover, .palette-item[aria-selected="true"] { background: rgba(29, 29, 31, 0.06); }
+  .palette-item-icon { width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; color: rgba(29, 29, 31, 0.6); flex-shrink: 0; }
   .palette-item-content { flex: 1; min-width: 0; }
   .palette-item-label { display: block; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .palette-item-desc { display: block; font-size: 11px; color: rgba(255,255,255,0.5); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .palette-item-shortcut { color: rgba(255,255,255,0.3); font-size: 10px; font-family: ui-monospace, monospace; padding: 2px 6px; background: rgba(255,255,255,0.05); border-radius: 4px; }
-  .palette-item.agent .palette-item-label { color: #6ee7b7; }
-  .palette-footer { padding: 10px 14px; border-top: 1px solid rgba(255,255,255,0.08); }
-  .palette-shortcuts { display: flex; gap: 16px; font-size: 10px; color: rgba(255,255,255,0.4); flex-wrap: wrap; }
-  .palette-shortcuts kbd { background: rgba(255,255,255,0.1); padding: 1px 5px; border-radius: 3px; font-family: ui-monospace, monospace; }
-  
+  .palette-item-desc { display: block; font-size: 11px; color: rgba(29, 29, 31, 0.55); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .palette-item-shortcut { color: rgba(29, 29, 31, 0.45); font-size: 10px; font-family: ui-monospace, monospace; padding: 2px 6px; background: #f2f2f4; border-radius: 0; }
+  .palette-item.agent .palette-item-label { color: #047857; }
+  .palette-footer { padding: 10px 14px; border-top: 1px solid #ececee; }
+  .palette-shortcuts { display: flex; gap: 16px; font-size: 10px; color: rgba(29, 29, 31, 0.5); flex-wrap: wrap; }
+  .palette-shortcuts kbd { background: #f2f2f4; padding: 1px 5px; border-radius: 0; font-family: ui-monospace, monospace; }
+
   /* ============================================================
      PHASE 2: FRAMES
      ============================================================ */
@@ -3179,7 +3139,6 @@
 
   /* Plates */
   .panel-orbit,
-  .panel-celeste,
   .panel-rakazo,
   .panel-note {
     background: var(--paper);
@@ -3188,11 +3147,8 @@
     color: var(--ink);
     box-shadow: var(--shadow);
   }
-  .panel-celeste { background: #fffdf6; }
-  .panel-celeste .panel-head,
   .panel-rakazo .panel-head,
   .panel-note .panel-head { background: var(--paper-2); border-bottom-color: var(--line-soft); }
-  .panel-celeste .panel-title,
   .panel-rakazo .panel-title,
   .panel-note .panel-title { color: var(--ink); }
 
@@ -3315,17 +3271,17 @@
   html, body { background: #ffffff !important; color: #1d1d1f !important; }
   body::after { display: none !important; }
   #wash { display: none !important; }
-  .panel-orbit, .panel-celeste, .panel-rakazo, .panel-note, .native-app,
+  .panel-orbit, .panel-rakazo, .panel-note, .native-app,
   .obj {
     background: #ffffff !important;
     color: #1d1d1f !important;
     border: 1px solid #e5e5e7 !important;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 12px 32px -18px rgba(0, 0, 0, 0.22) !important;
   }
-  .panel-celeste .panel-head, .panel-rakazo .panel-head, .panel-note .panel-head {
+  .panel-rakazo .panel-head, .panel-note .panel-head {
     background: #fafafa !important; border-bottom-color: #e5e5e7 !important;
   }
-  .celeste-body, .app-body, .app-body .native-w-frame, .celeste-body .native-w-frame,
+  .app-body, .app-body .native-w-frame,
   .native-app .native-stage { background: #ffffff !important; border-color: #e5e5e7 !important; }
   .panel-title { color: #1d1d1f !important; }
   .panel-sub, .obj-name { color: #86868b !important; text-shadow: none !important; }

@@ -10,8 +10,9 @@
     "dev": "npm run build:preload && npm run build:intro && npm run build:metal && npm run build:bar && electron .",
     "build:preload": "esbuild preload.js --bundle --platform=node --format=cjs --external:electron --outfile=preload.bundle.js --log-level=warning",
     "build:bar": "npm --prefix ui run build",
-    "build": "npm run build:preload && npm run build:intro && npm run build:metal && npm run build:bar && npm run build:omb && electron-builder --mac",
-    "build:dir": "npm run build:preload && npm run build:intro && npm run build:metal && npm run build:bar && npm run build:info && npm run build:omb && electron-builder --mac --dir",
+    "build": "npm run build:preload && npm run build:intro && npm run build:metal && npm run build:bar && npm run build:omb && npm run build:native && electron-builder --mac",
+    "build:dir": "npm run build:preload && npm run build:intro && npm run build:metal && npm run build:bar && npm run build:info && npm run build:omb && npm run build:native && electron-builder --mac --dir",
+    "build:native": "node scripts/prepare-native-modules.mjs",
     "build:metal": "esbuild renderer/metal/index.tsx --bundle --platform=browser --format=iife --jsx=automatic --minify --define:process.env.NODE_ENV='\"production\"' --outfile=renderer/metal/metal.bundle.js --log-level=warning",
     "build:info": "node scripts/build-info.js",
     "postinstall": "electron-builder install-app-deps",
@@ -186,16 +187,8 @@
         ]
       },
       {
-        "from": "vendor/e-wallet",
-        "to": "vendor/e-wallet",
-        "filter": [
-          "**/*",
-          "!**/node_modules/**",
-          "!**/.git/**",
-          "!**/.DS_Store",
-          "!**/__pycache__/**",
-          "!**/*.pyc"
-        ]
+        "from": "vendor/openmausbot/dist-native/duckdb/node_modules",
+        "to": "duckdb/node_modules"
       },
       {
         "from": "vendor/openmausbot",
@@ -223,8 +216,7 @@
           "!browser_tests/**",
           "!tests/**"
         ]
-      },
-      "resources/wallet/**"
+      }
     ],
     "asarUnpack": [
       "vendor/freellmapi/**",
