@@ -18259,6 +18259,7 @@
     let rakazoFrameLoaded = false;
     let rakazoNavigatingUrl = "";
     let rakazoNativeUrl = "";
+    let rakazoUserOpened = false;
     function clearRakazoNative() {
       rakazoNativeUrl = "";
       rakazoFrameLoaded = false;
@@ -18353,9 +18354,31 @@
       if (!id || document.getElementById(id) !== selectedEl) return null;
       return botChatWidgetFor(id);
     }
+    async function ensureRakazoReadyForBots() {
+      if (!window.electronAPI || typeof window.electronAPI.invoke !== "function") return true;
+      if (rakazoStatus.state !== "ready") {
+        let status = null;
+        try {
+          status = await window.electronAPI.invoke("get-rakazo-status");
+        } catch (_) {
+        }
+        if (status && typeof status === "object" && status.state) rakazoApply(status);
+        else return true;
+      }
+      if (rakazoStatus.state === "ready" && rakazoStatus.url) return true;
+      if (rakazoStatus.state === "failed") return false;
+      return waitForRakazoReady(6e4);
+    }
     async function sendToBotChat(widget, text) {
       const message = String(text || "").trim();
       if (!widget || !message) return false;
+      if (rakazoStatus.state !== "ready") {
+        const ready = await ensureRakazoReadyForBots();
+        if (!ready) {
+          orbToast("The bot service is not running. Open ARGON to start it.");
+          return false;
+        }
+      }
       try {
         await botChatApi("/api/bots/" + encodeURIComponent(widget.botId) + "/messages", {
           method: "POST",
@@ -18402,6 +18425,15 @@
     }
     async function createBotChatFromTyping(text) {
       const message = String(text || "").trim();
+      if (rakazoStatus.state !== "ready") {
+        const wasOff = rakazoStatus.state !== "starting";
+        if (wasOff) orbToast("Starting the bot service\u2026");
+        const ready = await ensureRakazoReadyForBots();
+        if (!ready) {
+          orbToast("The bot service did not start. Open ARGON to start it, then try again.");
+          return;
+        }
+      }
       let reservedName = chooseBotName([]);
       pendingBotNames.add(reservedName.toLowerCase());
       try {
@@ -18464,6 +18496,16 @@
       rakazoRetry.style.display = "none";
       if (state3 === "ready" && rakazoStatus.url) {
         rakazoLoadedUrl = rakazoStatus.url;
+        if (!rakazoUserOpened) {
+          clearRakazoNative();
+          rakazoNavigatingUrl = "";
+          rakazoState.style.display = "";
+          rakazoStateTitle.textContent = "ARGON is ready";
+          rakazoStateSub.textContent = "Open the agent workspace when you need it. AKRA stays light until then.";
+          rakazoRetry.textContent = "Open ARGON";
+          rakazoRetry.style.display = "";
+          return;
+        }
         if (mountRakazoNative(rakazoStatus.url)) {
           rakazoState.style.display = "none";
           rakazoStateTitle.textContent = "ARGON is ready";
@@ -18484,9 +18526,10 @@
         return;
       }
       rakazoNavigatingUrl = "";
-      rakazoStateTitle.textContent = state3 === "failed" ? "ARGON is not running" : "Connecting to ARGON\u2026";
-      rakazoStateSub.textContent = rakazoStatus.error || "Looking for the local stack on this Mac";
-      rakazoRetry.style.display = state3 === "failed" ? "" : "none";
+      rakazoStateTitle.textContent = state3 === "failed" ? "ARGON is not running" : state3 === "idle" ? "ARGON is off" : "Connecting to ARGON\u2026";
+      rakazoStateSub.textContent = state3 === "idle" ? "Open it when you need the agent workspace. AKRA starts light and leaves it off until then." : rakazoStatus.error || "Looking for the local stack on this Mac";
+      rakazoRetry.textContent = "Open ARGON";
+      rakazoRetry.style.display = state3 === "failed" || state3 === "idle" ? "" : "none";
     }
     function rakazoApply(status) {
       if (!status) return;
@@ -18499,15 +18542,58 @@
         });
         window.electronAPI.on("rakazo-status", rakazoApply);
         setInterval(() => {
-          if (rakazoStatus.state === "ready") return;
+          if (rakazoStatus.state !== "starting") return;
           window.electronAPI.invoke("get-rakazo-status").then(rakazoApply).catch(() => {
           });
-        }, 5e3);
+        }, 2500);
       }
     } catch (_) {
     }
     rakazoSync();
+    function rakazoOpen() {
+      if (rakazoStatus.state === "failed") {
+        rakazoUserOpened = true;
+        return false;
+      }
+      rakazoUserOpened = true;
+      if (rakazoStatus.state === "ready" && rakazoStatus.url) {
+        rakazoSync();
+        return true;
+      }
+      if (rakazoStatus.state === "idle") startRakazoStack();
+      return true;
+    }
+    function startRakazoStack() {
+      let pending = null;
+      try {
+        if (window.electronAPI) pending = window.electronAPI.invoke("start-rakazo");
+      } catch (_) {
+      }
+      rakazoStatus = { state: "starting", url: "", error: "" };
+      rakazoSync();
+      return Promise.resolve(pending).then(rakazoApply).catch(() => {
+      });
+    }
+    function waitForRakazoReady(timeoutMs) {
+      if (rakazoStatus.state === "ready" && rakazoStatus.url) return Promise.resolve(true);
+      if (rakazoStatus.state === "failed") return Promise.resolve(false);
+      const pending = new Promise((resolve) => {
+        const began = Date.now();
+        const timer = setInterval(() => {
+          if (rakazoStatus.state === "ready" && rakazoStatus.url) {
+            clearInterval(timer);
+            resolve(true);
+          } else if (rakazoStatus.state === "failed" || Date.now() - began > (timeoutMs || 6e4)) {
+            clearInterval(timer);
+            resolve(false);
+          }
+        }, 400);
+      });
+      if (rakazoStatus.state !== "starting") startRakazoStack();
+      return pending;
+    }
     rakazoRetry.addEventListener("click", () => {
+      if (rakazoOpen()) return;
       clearRakazoNative();
       rakazoStatus = { state: "starting", url: "", error: "" };
       rakazoSync();
@@ -18517,6 +18603,13 @@
       } catch (_) {
       }
     });
+    if (rakazoAgentStage && rakazoAgentStage.parentElement) {
+      rakazoAgentStage.parentElement.addEventListener("click", (e) => {
+        if (e.target && e.target.closest && e.target.closest("#rakazoRetry")) return;
+        if (rakazoUserOpened || rakazoAgentStage.hidden === false) return;
+        rakazoOpen();
+      });
+    }
     const rkRail = document.getElementById("rakazoSide");
     const rkPanes = {
       agent: document.getElementById("rakazoPaneAgent"),
@@ -18764,6 +18857,7 @@
       Object.entries(rkPanes).forEach(([key, node]) => {
         if (node) node.hidden = key !== tab;
       });
+      if (tab === "agent") rakazoOpen();
       Object.values(rkServiceState).forEach((st) => {
         st.active = st.id === tab;
         const invoke = window.electronAPI && window.electronAPI.invoke;

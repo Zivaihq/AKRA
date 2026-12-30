@@ -788,21 +788,24 @@ function Ft(n) {
 }
 const ht = { x: NaN, y: NaN }, gt = /* @__PURE__ */ new Set();
 let lt = 0, Rt = 0, hn = !1;
-function bn(n) {
+function bn() {
   lt = 0;
   // AKRA: draw the robot heads at 20 fps instead of 60 fps. The software
-  // renderer was the top CPU user in the typing bar.
-  if (gt.size && n - Rt >= 50) {
+  // renderer was the top CPU user in the typing bar. A timer schedules the
+  // 20 fps redraw directly instead of waking a 60 fps rAF loop that skips
+  // two frames out of three.
+  const n = performance.now();
+  if (gt.size && !document.hidden && (!Rt || n - Rt >= 44)) {
     const t = Rt ? Math.min(0.1, (n - Rt) / 1e3) : 0;
     Rt = n, gt.forEach((s) => s(t));
   }
-  gt.size && (lt = requestAnimationFrame(bn));
+  gt.size && !document.hidden && (lt = setTimeout(bn, 50));
 }
 function wn() {
-  lt || typeof document > "u" || document.hidden || (Rt = 0, lt = requestAnimationFrame(bn));
+  lt || typeof document > "u" || document.hidden || (Rt = 0, lt = setTimeout(bn, 50));
 }
 function kn() {
-  lt && cancelAnimationFrame(lt), lt = 0;
+  lt && clearTimeout(lt), lt = 0;
 }
 function Vn() {
   if (hn || typeof document > "u") return;

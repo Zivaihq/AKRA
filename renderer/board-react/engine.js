@@ -3107,6 +3107,10 @@ export function initBoardEngine() {
   let rakazoFrameLoaded = false;
   let rakazoNavigatingUrl = '';
   let rakazoNativeUrl = '';
+  // The OpenMausBot interface is a large bundle. Mounting it at launch was the
+  // single biggest CPU spike in AKRA (a full minute of parsing and layout on
+  // first paint), so it stays unmounted until the person opens ARGON.
+  let rakazoUserOpened = false;
 
   // The ARGON app's UI code ships inside AKRA (vendor/openmausbot). The local
   // server serves it on 127.0.0.1:5199; AKRA mounts it natively in Shadow DOM
@@ -3213,9 +3217,32 @@ export function initBoardEngine() {
     return botChatWidgetFor(id);
   }
 
+  // Bot chat only needs the OpenMausBot stack, never the heavy ARGON UI.
+  // Outside the desktop shell (plain browser / tests) there is no stack to
+  // start, so the API is used directly.
+  async function ensureRakazoReadyForBots() {
+    if (!window.electronAPI || typeof window.electronAPI.invoke !== 'function') return true;
+    if (rakazoStatus.state !== 'ready') {
+      let status = null;
+      try { status = await window.electronAPI.invoke('get-rakazo-status'); } catch (_) {}
+      if (status && typeof status === 'object' && status.state) rakazoApply(status);
+      else return true;
+    }
+    if (rakazoStatus.state === 'ready' && rakazoStatus.url) return true;
+    if (rakazoStatus.state === 'failed') return false;
+    return waitForRakazoReady(60000);
+  }
+
   async function sendToBotChat(widget, text) {
     const message = String(text || '').trim();
     if (!widget || !message) return false;
+    if (rakazoStatus.state !== 'ready') {
+      const ready = await ensureRakazoReadyForBots();
+      if (!ready) {
+        orbToast('The bot service is not running. Open ARGON to start it.');
+        return false;
+      }
+    }
     try {
       await botChatApi('/api/bots/' + encodeURIComponent(widget.botId) + '/messages', {
         method: 'POST',
@@ -3259,6 +3286,17 @@ export function initBoardEngine() {
 
   async function createBotChatFromTyping(text) {
     const message = String(text || '').trim();
+    // The bot service starts on demand. If this is the first thing the person
+    // does after launch, wait for it instead of failing the request.
+    if (rakazoStatus.state !== 'ready') {
+      const wasOff = rakazoStatus.state !== 'starting';
+      if (wasOff) orbToast('Starting the bot service…');
+      const ready = await ensureRakazoReadyForBots();
+      if (!ready) {
+        orbToast('The bot service did not start. Open ARGON to start it, then try again.');
+        return;
+      }
+    }
     // Reserve a name synchronously so two fast Enters never pick the same one
     // while their bot lists are still loading.
     let reservedName = chooseBotName([]);
@@ -3325,6 +3363,17 @@ export function initBoardEngine() {
 
     if (state === 'ready' && rakazoStatus.url) {
       rakazoLoadedUrl = rakazoStatus.url;
+      if (!rakazoUserOpened) {
+        // Stack is running, but the heavy agent interface is not loaded yet.
+        clearRakazoNative();
+        rakazoNavigatingUrl = '';
+        rakazoState.style.display = '';
+        rakazoStateTitle.textContent = 'ARGON is ready';
+        rakazoStateSub.textContent = 'Open the agent workspace when you need it. AKRA stays light until then.';
+        rakazoRetry.textContent = 'Open ARGON';
+        rakazoRetry.style.display = '';
+        return;
+      }
       if (mountRakazoNative(rakazoStatus.url)) {
         rakazoState.style.display = 'none';
         rakazoStateTitle.textContent = 'ARGON is ready';
@@ -3347,9 +3396,12 @@ export function initBoardEngine() {
     }
 
     rakazoNavigatingUrl = '';
-    rakazoStateTitle.textContent = state === 'failed' ? 'ARGON is not running' : 'Connecting to ARGON…';
-    rakazoStateSub.textContent = rakazoStatus.error || 'Looking for the local stack on this Mac';
-    rakazoRetry.style.display = state === 'failed' ? '' : 'none';
+    rakazoStateTitle.textContent = state === 'failed' ? 'ARGON is not running' : state === 'idle' ? 'ARGON is off' : 'Connecting to ARGON…';
+    rakazoStateSub.textContent = state === 'idle'
+      ? 'Open it when you need the agent workspace. AKRA starts light and leaves it off until then.'
+      : (rakazoStatus.error || 'Looking for the local stack on this Mac');
+    rakazoRetry.textContent = 'Open ARGON';
+    rakazoRetry.style.display = state === 'failed' || state === 'idle' ? '' : 'none';
   }
 
   function rakazoApply(status) {
@@ -3365,14 +3417,54 @@ export function initBoardEngine() {
       // The main process only announces state changes, so a status event that
       // lands while this page is reloading is lost. Re-check until it is ready.
       setInterval(() => {
-        if (rakazoStatus.state === 'ready') return;
+        if (rakazoStatus.state !== 'starting') return;
         window.electronAPI.invoke('get-rakazo-status').then(rakazoApply).catch(() => {});
-      }, 5000);
+      }, 2500);
     }
   } catch (_) {}
   rakazoSync();
 
+  function rakazoOpen() {
+    if (rakazoStatus.state === 'failed') { rakazoUserOpened = true; return false; }
+    rakazoUserOpened = true;
+    if (rakazoStatus.state === 'ready' && rakazoStatus.url) { rakazoSync(); return true; }
+    // Off or still connecting: remembering the request is enough. The status
+    // handler mounts the interface as soon as the stack reports ready.
+    if (rakazoStatus.state === 'idle') startRakazoStack();
+    return true;
+  }
+
+  // Ask the host to start the OpenMausBot stack. The host no longer starts it
+  // from a status probe, so launch stays light until ARGON or a bot chat needs it.
+  function startRakazoStack() {
+    let pending = null;
+    try {
+      if (window.electronAPI) pending = window.electronAPI.invoke('start-rakazo');
+    } catch (_) {}
+    rakazoStatus = { state: 'starting', url: '', error: '' };
+    rakazoSync();
+    return Promise.resolve(pending).then(rakazoApply).catch(() => {});
+  }
+
+  // Resolves true once the stack is ready, false if it failed or timed out.
+  // Called by ARGON open and by bot chat, the only features that need it.
+  function waitForRakazoReady(timeoutMs) {
+    if (rakazoStatus.state === 'ready' && rakazoStatus.url) return Promise.resolve(true);
+    if (rakazoStatus.state === 'failed') return Promise.resolve(false);
+    const pending = new Promise((resolve) => {
+      const began = Date.now();
+      const timer = setInterval(() => {
+        if (rakazoStatus.state === 'ready' && rakazoStatus.url) { clearInterval(timer); resolve(true); }
+        else if (rakazoStatus.state === 'failed' || Date.now() - began > (timeoutMs || 60000)) { clearInterval(timer); resolve(false); }
+      }, 400);
+    });
+    if (rakazoStatus.state !== 'starting') startRakazoStack();
+    return pending;
+  }
+
   rakazoRetry.addEventListener('click', () => {
+    if (rakazoOpen()) return;
+    // Failed: stop whatever is left and start the stack again.
     clearRakazoNative();
     rakazoStatus = { state: 'starting', url: '', error: '' };
     rakazoSync();
@@ -3380,6 +3472,15 @@ export function initBoardEngine() {
       if (window.electronAPI) window.electronAPI.invoke('restart-rakazo').then(rakazoApply).catch(() => {});
     } catch (_) {}
   });
+
+  // Clicking anywhere on the ready card opens ARGON too, not just the button.
+  if (rakazoAgentStage && rakazoAgentStage.parentElement) {
+    rakazoAgentStage.parentElement.addEventListener('click', (e) => {
+      if (e.target && e.target.closest && e.target.closest('#rakazoRetry')) return;
+      if (rakazoUserOpened || rakazoAgentStage.hidden === false) return;
+      rakazoOpen();
+    });
+  }
   /* ARGON sidebar: the agent app, plus the FreeLLMAPI router dashboard as a
      section of the same card. */
   const rkRail = document.getElementById('rakazoSide');
@@ -3627,6 +3728,8 @@ export function initBoardEngine() {
   function rkShow(tab) {
     if (rkRail) rkRail.querySelectorAll('button[data-rk-tab]').forEach((b) => b.classList.toggle('on', b.dataset.rkTab === tab));
     Object.entries(rkPanes).forEach(([key, node]) => { if (node) node.hidden = key !== tab; });
+    // Choosing the ARGON tab is an explicit request to open the agent UI.
+    if (tab === 'agent') rakazoOpen();
     Object.values(rkServiceState).forEach((st) => {
       st.active = st.id === tab;
       const invoke = window.electronAPI && window.electronAPI.invoke;

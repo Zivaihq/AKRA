@@ -50,16 +50,27 @@ function MetalLayer() {
   const reduced = typeof window.matchMedia === 'function'
     && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  useEffect(() => {
-    let raf = 0;
-    let lastScan = 0;
-    let signature = '';
+  const [hoverId, setHoverId] = useState<number | null>(null);
+  // The ring shimmers for a moment when the pointer enters a main button,
+  // then settles back to no WebGL work. Without this, resting the mouse on a
+  // button kept the ring animating at 60fps forever (about 40% CPU).
+  const [activeId, setActiveId] = useState<number | null>(null);
+  // Buttons that have been hovered once keep their MetalFx instance mounted
+  // (paused) so no WebGL context is created during launch and none leaks when
+  // the pointer leaves.
+  const [warmIds, setWarmIds] = useState<number[]>([]);
+  const boxesRef = useRef<Box[]>([]);
+  boxesRef.current = boxes;
 
-    const tick = (now: number) => {
-      if (now - lastScan > 600) {
-        lastScan = now;
-        tracked.current = collect();
-      }
+  useEffect(() => {
+    let signature = '';
+    let timer = 0;
+
+    // Position the ring layer from layout events, not a per-frame loop. The
+    // old requestAnimationFrame ticker ran 60 times a second forever and was
+    // one of the biggest idle CPU costs in the app.
+    const scan = () => {
+      tracked.current = collect();
       const next: Box[] = [];
       const vw = window.innerWidth;
       const vh = window.innerHeight;
@@ -83,10 +94,57 @@ function MetalLayer() {
         signature = sig;
         setBoxes(next);
       }
-      raf = window.requestAnimationFrame(tick);
     };
-    raf = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(raf);
+    const schedule = () => {
+      if (timer) return;
+      timer = window.setTimeout(() => { timer = 0; scan(); }, 80);
+    };
+    scan();
+    const observer = new MutationObserver(schedule);
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'disabled'] });
+    window.addEventListener('resize', schedule, { passive: true });
+    window.addEventListener('scroll', schedule, { passive: true, capture: true });
+    // Slow safety net for layout changes made through stylesheets/canvas.
+    const poll = window.setInterval(scan, 1500);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('scroll', schedule, true);
+      window.clearInterval(poll);
+      if (timer) window.clearTimeout(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (reduced || hoverId === null) { setActiveId(null); return undefined; }
+    setWarmIds((prev) => (prev.includes(hoverId) ? prev : [...prev, hoverId]));
+    setActiveId(hoverId);
+    const timer = window.setTimeout(() => setActiveId(null), 1100);
+    return () => window.clearTimeout(timer);
+  }, [hoverId, reduced]);
+
+  // Only the button under the pointer runs its WebGL ring. Everything else
+  // stays on its frozen frame, so an idle board requests no GL frames at all.
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      let found: number | null = null;
+      for (const b of boxesRef.current) {
+        if (e.clientX >= b.left && e.clientX <= b.left + b.width && e.clientY >= b.top && e.clientY <= b.top + b.height) {
+          found = b.id;
+          break;
+        }
+      }
+      setHoverId((prev) => (prev === found ? prev : found));
+    };
+    const clear = () => setHoverId(null);
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('pointerleave', clear, { passive: true });
+    window.addEventListener('blur', clear);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerleave', clear);
+      window.removeEventListener('blur', clear);
+    };
   }, []);
 
   return (
@@ -103,17 +161,19 @@ function MetalLayer() {
             pointerEvents: 'none',
           }}
         >
-          <MetalFx
-            preset="chromatic"
-            strength={0.85}
-            theme="light"
-            variant={b.circle ? 'circle' : 'button'}
-            borderRadius={0}
-            paused={reduced}
-            style={{ width: '100%', height: '100%', pointerEvents: 'none', background: 'transparent' }}
-          >
-            <div style={{ width: '100%', height: '100%', background: 'transparent' }} />
-          </MetalFx>
+          {!reduced && warmIds.includes(b.id) ? (
+            <MetalFx
+              preset="chromatic"
+              strength={0.85}
+              theme="light"
+              variant={b.circle ? 'circle' : 'button'}
+              borderRadius={0}
+              paused={activeId !== b.id}
+              style={{ width: '100%', height: '100%', pointerEvents: 'none', background: 'transparent' }}
+            >
+              <div style={{ width: '100%', height: '100%', background: 'transparent' }} />
+            </MetalFx>
+          ) : null}
         </div>
       ))}
     </>

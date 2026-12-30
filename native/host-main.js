@@ -2028,7 +2028,6 @@ const rakazo = {
   children: [],
   run: 0,
   checkedAt: 0,
-  autoStarted: false,
 };
 // The bundled OpenMausBot server only trusts this computer's owner when the
 // desktop parent proves it over Electron's private utility-process port. The
@@ -2169,15 +2168,12 @@ async function refreshRakazoStatus(force = false) {
     rakazo.error = 'The AKRA server is running but its window is not. Press Start AKRA.';
   } else if (rakazo.state === 'ready') {
     rakazo.state = 'failed';
-    rakazo.error = 'The AKRA app stopped. Press Start AKRA to run it again.';
+    rakazo.error = 'The AKRA app stopped. Press Open ARGON to run it again.';
   } else if (rakazo.state !== 'starting') {
+    // Status checks no longer launch the heavy OpenMausBot stack on their own.
+    // Starting AKRA now stays light; the board asks for the stack with
+    // start-rakazo only when the person opens ARGON or makes a bot chat.
     rakazo.state = 'idle';
-    // The board asks for the status when its AKRA panel mounts. Start the
-    // installed stack once from here, so the panel fills in by itself.
-    if (!rakazo.autoStarted && rakazoInstalled()) {
-      rakazo.autoStarted = true;
-      startRakazoStack();
-    }
   }
   return rakazoSnapshot();
 }
@@ -2351,6 +2347,10 @@ function startRakazoStack() {
 }
 
 ipcMain.handle('get-rakazo-status', async () => refreshRakazoStatus(true));
+ipcMain.handle('start-rakazo', async () => {
+  if (rakazo.state === 'ready' || rakazo.state === 'starting') return rakazoSnapshot();
+  return startRakazoStack();
+});
 ipcMain.handle('restart-rakazo', async () => {
   stopRakazo();
   return startRakazoStack();

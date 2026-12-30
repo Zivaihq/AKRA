@@ -312,7 +312,9 @@
   'use strict';
 
   var API = 'http://127.0.0.1:5199';
-  var POLL_MS = 900;
+  var POLL_BUSY_MS = 900;
+  var POLL_IDLE_MS = 3000;
+  var POLL_OFF_MS = 1500;
   var params = (window.__AKRA_WIDGET_PARAMS__ && typeof window.__AKRA_WIDGET_PARAMS__ === 'object')
     ? window.__AKRA_WIDGET_PARAMS__
     : {};
@@ -340,6 +342,9 @@
   var loading = false;
   var refreshQueued = false;
   var loadError = '';
+  // True while the local bot service has not started yet (network failure with
+  // no stored error). The card waits quietly and polls until the service is up.
+  var serviceOffline = false;
   var pollTimer = 0;
 
   function apiJson(path, options) {
@@ -390,6 +395,8 @@
     if (!botId) {
       dotClass = 'error';
       text = 'Not connected to a bot';
+    } else if (serviceOffline && !bot) {
+      text = 'Starting bot service…';
     } else if (loadError && !bot) {
       dotClass = 'error';
       text = errorText(loadError);
@@ -550,6 +557,9 @@
       if (!botId) {
         emptyTitleEl.textContent = 'No bot attached';
         emptySubEl.textContent = 'This card was not created for a bot. Submit a prompt in the AKRA typing bar to make a new bot.';
+      } else if (serviceOffline && !bot) {
+        emptyTitleEl.textContent = 'Bot service is starting';
+        emptySubEl.textContent = 'Your chat appears here as soon as the local service is ready.';
       } else if (loadError && !bot) {
         emptyTitleEl.textContent = 'Bot unavailable';
         emptySubEl.textContent = errorText(loadError);
@@ -613,14 +623,19 @@
         bot = next;
         messages = incoming;
         loadError = '';
+        serviceOffline = false;
         render();
       })
       .catch(function (error) {
-        loadError = errorText(error);
-        if (!bot) {
-          emptyTitleEl.textContent = 'Bot unavailable';
-          emptySubEl.textContent = loadError;
-          emptyEl.style.display = 'flex';
+        // A plain network failure (no HTTP status) means the local bot service
+        // has not started yet. The board starts it on first use; hold the card
+        // in a quiet waiting state instead of showing a network error.
+        if (!error || !error.status) {
+          serviceOffline = true;
+          loadError = '';
+        } else {
+          serviceOffline = false;
+          loadError = errorText(error);
         }
         render();
       })
@@ -687,11 +702,21 @@
 
   render();
   updateComposer();
+  function pollDelay() {
+    if (!bot) return POLL_OFF_MS;
+    if (pending.length || isBusy()) return POLL_BUSY_MS;
+    return POLL_IDLE_MS;
+  }
+
   if (botId) {
     loadBot();
-    pollTimer = setInterval(function () {
+    // Poll only as often as the chat needs: fast while a reply is running,
+    // slow when idle, and slow while the local service is still starting.
+    var pollLoop = function () {
       if (!document.hidden) loadBot();
-    }, POLL_MS);
+      pollTimer = setTimeout(pollLoop, pollDelay());
+    };
+    pollTimer = setTimeout(pollLoop, pollDelay());
   } else {
     loadError = 'No bot is attached to this card.';
     render();

@@ -300,17 +300,32 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
   const queryRef = useRef(query);
   queryRef.current = query;
 
+  // Typing energy decays only while there is energy to decay: on a keypress
+  // one short rAF chain runs until it settles, then the page goes fully idle.
+  const energyRafRef = useRef(0);
+  const pumpTypingEnergy = useCallback(() => {
+    if (energyRafRef.current) return;
+    const step = () => {
+      energyRafRef.current = 0;
+      const next = typingEnergyRef.current > 0.005 ? typingEnergyRef.current * 0.91 : 0;
+      typingEnergyRef.current = next;
+      if (next > 0) energyRafRef.current = requestAnimationFrame(step);
+    };
+    energyRafRef.current = requestAnimationFrame(step);
+  }, []);
+
   // Sync VoiceBeam glow with typing keystrokes
   const triggerTypingPulse = useCallback(() => {
     setIsTyping(true);
     // Surge typing energy to pulse VoiceBeam on every keystroke
     typingEnergyRef.current = Math.min(1, Math.max(0.45, typingEnergyRef.current + 0.38));
+    pumpTypingEnergy();
 
     if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
     typingTimeoutRef.current = setTimeout(() => {
       setIsTyping(false);
     }, 450);
-  }, []);
+  }, [pumpTypingEnergy]);
 
   // Update cursor position from the input element
   const syncCaretPosition = useCallback(() => {
@@ -320,38 +335,45 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
     }
   }, []);
 
-  // RAF loop: smooth decay of typing energy + simulated voice wave fallback
+  // Voice level oscillation fallback, running only while actually listening.
   useEffect(() => {
-    let animId: number;
+    if (!isListening && mic.state !== 'live') {
+      voiceLevelRef.current = 0;
+      return;
+    }
+    let animId = 0;
     let t = 0;
-
     const update = () => {
-      // Smooth decay of keystroke typing energy
-      if (typingEnergyRef.current > 0.005) {
-        typingEnergyRef.current *= 0.91;
-      } else {
-        typingEnergyRef.current = 0;
-      }
-
-      // Voice level oscillation fallback when listening without direct hardware stream
-      if (isListening || mic.state === 'live') {
-        t += 0.08;
-        const wave = 0.52 + 0.35 * Math.sin(t * 2.5) + 0.15 * Math.cos(t * 3.8);
-        voiceLevelRef.current = Math.max(0.15, Math.min(1, wave));
-      } else {
-        voiceLevelRef.current = 0;
-      }
-
+      t += 0.08;
+      const wave = 0.52 + 0.35 * Math.sin(t * 2.5) + 0.15 * Math.cos(t * 3.8);
+      voiceLevelRef.current = Math.max(0.15, Math.min(1, wave));
       animId = requestAnimationFrame(update);
     };
-
     animId = requestAnimationFrame(update);
     return () => {
       cancelAnimationFrame(animId);
-      typingEnergyRef.current = 0;
       voiceLevelRef.current = 0;
     };
   }, [isListening, mic.state]);
+
+  useEffect(() => () => {
+    if (energyRafRef.current) cancelAnimationFrame(energyRafRef.current);
+    typingEnergyRef.current = 0;
+  }, []);
+
+  // The drawer button's metal ring shimmers briefly when the pointer enters it
+  // and then pauses. Leaving MetalFx unpaused kept a 60fps WebGL loop running
+  // forever in the typing bar (about 25% CPU even when nothing was happening).
+  const [drawerRing, setDrawerRing] = useState(false);
+  const drawerRingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pulseDrawerRing = useCallback(() => {
+    setDrawerRing(true);
+    if (drawerRingTimer.current) clearTimeout(drawerRingTimer.current);
+    drawerRingTimer.current = setTimeout(() => setDrawerRing(false), 1100);
+  }, []);
+  useEffect(() => () => {
+    if (drawerRingTimer.current) clearTimeout(drawerRingTimer.current);
+  }, []);
 
   // Getter sampled by VoiceBeam internally every RAF frame
   const getLevel = useCallback(() => {
@@ -1002,6 +1024,7 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
           <RobotHead
             shape="circle"
             state={isListening || mic.state === 'live' ? 'listening' : isTyping ? 'thinking' : 'idle'}
+            paused={!(isListening || mic.state === 'live' || isTyping)}
             color="#ffffff"
             trimColor="#ffffff"
             screenColor="#ffffff"
@@ -1110,8 +1133,8 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
 
         {/* Drawer trigger: the white top-left quadrant of the AKRA mark,
             sitting flush on the bottom-right edge of the pill. */}
-        <div className="absolute bottom-0 right-0 z-10">
-          <MetalFx preset="chromatic" strength={0.85} variant="circle" theme="light">
+        <div className="absolute bottom-0 right-0 z-10" onPointerEnter={pulseDrawerRing} onPointerDown={pulseDrawerRing}>
+          <MetalFx preset="chromatic" strength={0.85} variant="circle" theme="light" paused={!drawerRing}>
             <button
               type="button"
               onClick={(e) => {
