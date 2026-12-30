@@ -9,7 +9,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const source = readFileSync(resolve(process.cwd(), 'renderer/board/native-widget-host.js'), 'utf8');
+const source = readFileSync(resolve(process.cwd(), 'renderer/board-react/native-widget-host.js'), 'utf8');
 const ombUiSource = readFileSync(resolve(process.cwd(), 'services/omb-ui.js'), 'utf8');
 
 describe('native widget ES module loader', () => {

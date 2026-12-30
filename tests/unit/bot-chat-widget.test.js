@@ -7,8 +7,8 @@ import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const root = process.cwd();
-const boardSource = readFileSync(resolve(root, 'renderer/board/app.js'), 'utf8');
-const hostSource = readFileSync(resolve(root, 'renderer/board/native-widget-host.js'), 'utf8');
+const boardSource = readFileSync(resolve(root, 'renderer/board-react/engine.js'), 'utf8');
+const hostSource = readFileSync(resolve(root, 'renderer/board-react/native-widget-host.js'), 'utf8');
 const widgetPath = resolve(root, 'renderer/widgets/bot-chat/index.html');
 const manifestPath = resolve(root, 'renderer/widgets/bot-chat/manifest.json');
 const widgetSource = existsSync(widgetPath) ? readFileSync(widgetPath, 'utf8') : '';

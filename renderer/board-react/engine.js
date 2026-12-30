@@ -1,4 +1,5 @@
-(() => {
+// React bundle board engine: camera, canvas, widget mounting and native host wiring.
+export function initBoardEngine() {
   'use strict';
 
   const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -8427,4 +8428,4 @@ void main(){
   };
   // Legacy global used by several feature modules
   window.orbToast = orbToast;
-})();
+}

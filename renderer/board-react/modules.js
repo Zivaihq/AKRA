@@ -22,7 +22,7 @@
   import { showOnboardingTour } from '../modules/polish.js';
   
   // Board internals live in the classic script's closure; it exposes them on window.AKRA.
-  const core = window.AKRA || {};
+  let core = {};
   window.themeModule = { setTheme, setCanvasBg, getTheme: getThemeState };
   window.showOnboardingTour = showOnboardingTour;
   // Make modules globally accessible
@@ -397,3 +397,10 @@
       window.voiceInputModule?.onPushToTalkKeyUp();
     }
   });
+
+// Called by the React root after the shell is mounted and the board engine has
+// filled window.AKRA. Fires the same startup path the old DOMContentLoaded used.
+export function initBoardModules() {
+  core = window.AKRA || {};
+  window.dispatchEvent(new Event('DOMContentLoaded'));
+}
