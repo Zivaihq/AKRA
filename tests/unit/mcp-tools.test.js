@@ -57,14 +57,14 @@ describe('MCP tool catalogue', () => {
 });
 
 describe('Board RPC bridge', () => {
-  it('exposes onBoardRpc and respondBoardRpc in the preload', () => {
-    const preload = readFileSync(join(root, 'preload.js'), 'utf8');
-    expect(preload).toContain('onBoardRpc:');
-    expect(preload).toContain('respondBoardRpc:');
+  it('exposes onBoardRpc and respondBoardRpc in the native WKWebView shell', () => {
+    const shell = readFileSync(join(root, 'native', 'macos', 'main.swift'), 'utf8');
+    expect(shell).toContain('onBoardRpc:');
+    expect(shell).toContain('respondBoardRpc:');
   });
 
   it('routes every MCP wire name from the renderer board RPC', () => {
-    const app = readFileSync(join(root, 'renderer', 'board', 'app.js'), 'utf8');
+    const app = readFileSync(join(root, 'renderer', 'board-react', 'engine.js'), 'utf8');
     for (const name of [
       'board_list', 'widget_update', 'note_update', 'frame_create',
       'camera_goto', 'gallery_search', 'board_undo_run',

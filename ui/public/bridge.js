@@ -2964,7 +2964,8 @@
     updateStopState();
     updateBarPlaceholder();
     normalizeDrawer();
-    ensureFloatingRobot();
+    // The robot head lives inside the typing bar at its original spot. No
+    // page-level mirror float is created, so no head sits on the board.
     reportHeight();
     const open = drawerIsOpen();
     if (open !== lastOpen) {
