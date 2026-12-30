@@ -743,7 +743,13 @@ function registerIpc(ipcMain, comfyui, openwhispr) {
       try { start(id); } catch (error) { log(id, 'bootstrap error:', error && error.message); }
     }
   };
-  return { allStatus, start, stop, install, startAll };
+  const stopAll = () => {
+    const ids = extras().concat(Object.keys(SERVICE_SPECS));
+    for (const id of ids) {
+      try { stop(id); } catch (_) {}
+    }
+  };
+  return { allStatus, start, stop, install, startAll, stopAll };
 }
 
 module.exports = {

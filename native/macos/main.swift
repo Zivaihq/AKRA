@@ -77,6 +77,7 @@ final class EventStream: NSObject, URLSessionDataDelegate {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate {
+    var signalSources: [DispatchSourceSignal] = []
     var window: NSWindow!
     var webView: WKWebView!
     var statusItem: NSStatusItem?
@@ -128,6 +129,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         NSApp.setActivationPolicy(.regular)
         buildMenu()
         buildTray()
+        reapStaleProcesses()
+        installSignalHandlers()
         startSidecar()
         createMainWindow()
         NSApp.activate(ignoringOtherApps: true)
@@ -148,6 +151,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag { window?.makeKeyAndOrderFront(nil) }
         return true
+    }
+
+    // Quitting from the Dock, Activity Monitor or a shell signal must run
+    // applicationWillTerminate so the sidecar and its Python/Bun services are
+    // stopped. Without this a SIGTERM killed the shell and orphaned them.
+    func installSignalHandlers() {
+        for sig in [SIGTERM, SIGINT, SIGHUP] {
+            signal(sig, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
+            source.setEventHandler { NSApp.terminate(nil) }
+            source.resume()
+            signalSources.append(source)
+        }
+    }
+
+    // One AKRA at a time, and no sidecars left behind by an earlier copy.
+    // Old service hosts and the Python/Bun services they launched used to
+    // survive a crash or a force-quit and kept using memory and CPU forever.
+    func reapStaleProcesses() {
+        let me = ProcessInfo.processInfo.processIdentifier
+        let bundleId = Bundle.main.bundleIdentifier ?? "com.argon.app"
+        for app in NSRunningApplication.runningApplications(withBundleIdentifier: bundleId) where app.processIdentifier != me {
+            app.terminate()
+        }
+        usleep(350_000)
+        let patterns = [
+            "Contents/Resources/app/service-host.js",
+            "Contents/Resources/app/vendor/openmausbot/dist-server/desktop-entry.mjs",
+            "ARGON/comfyui-runtime/venv/bin/python",
+            "ARGON/services/voicebox/",
+            "ARGON/services/hyperframes",
+            "ARGON/services/openwhispr",
+        ]
+        for pattern in patterns {
+            let task = Process()
+            task.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
+            task.arguments = ["-9", "-f", pattern]
+            task.standardOutput = FileHandle.nullDevice
+            task.standardError = FileHandle.nullDevice
+            try? task.run()
+            task.waitUntilExit()
+        }
     }
 
     // MARK: sidecar

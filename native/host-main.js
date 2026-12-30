@@ -4403,14 +4403,10 @@ app.whenReady().then(async () => {
   // FreeLLMAPI is now part of OpenMausBot: its server starts inside the
   // OpenMausBot stack and its dashboard lives in the OpenMausBot AI settings.
 
-  // Embedded ComfyUI, voicebox, hyperframes and OpenWhispr: same pattern.
-  // First launch installs external runtimes in the background; later launches
-  // start at once. OpenWhispr serves its vendored client in-process.
-  try {
-    argonEmbedded.startAll();
-  } catch (error) {
-    console.warn('[argon-embedded] bootstrap error:', (error && error.message) || error);
-  }
+  // Embedded ComfyUI, voicebox, hyperframes and OpenWhispr are started on
+  // demand: the ARGON rail boots a service only when its tab is opened and
+  // stops it again after it has been idle. Starting all four at launch kept
+  // Python and Bun runtimes alive even when nobody used them.
 
   // Permissions are opt-in: the drawer's Permissions button asks for them
   // through the permissions:request IPC, so launch never shows a prompt.
@@ -4466,10 +4462,18 @@ app.on('before-quit', () => {
   }
 });
 
-app.on('will-quit', () => {
+function cleanupChildren() {
   try { stopRakazo(); } catch (_) {}
   try { freeLlmApi.stop(); } catch (_) {}
+  try { argonEmbedded.stopAll(); } catch (_) {}
+  try { comfyuiService.stop(); } catch (_) {}
   try { openwhisprService.stop(); } catch (_) {}
+  try { clipboardHistory.stop(); } catch (_) {}
+  try { processManager.shutdown(); } catch (_) {}
+}
+
+app.on('will-quit', () => {
+  cleanupChildren();
   try { notchProviders.stop(); } catch (_) {}
   clearTimeout(notchHideTimer);
   if (notchSettingsWindow && !notchSettingsWindow.isDestroyed()) {
@@ -4477,14 +4481,12 @@ app.on('will-quit', () => {
     notchSettingsWindow = null;
   }
   if (updateTimer) clearInterval(updateTimer);
-  try { processManager.shutdown(); } catch (_) {}
   globalShortcut.unregisterAll();
   introWindows.forEach((win) => {
     if (!win.isDestroyed()) win.destroy();
   });
   introWindows = [];
-  clipboardHistory.stop();
-  syncEngine.stop();
+  try { syncEngine.stop(); } catch (_) {}
   if (tbServer) tbServer.close();
   if (callbackServer) callbackServer.close();
   if (mcpServer) mcpServer.kill();
@@ -4492,5 +4494,34 @@ app.on('will-quit', () => {
   const guard = setTimeout(() => app.exit(0), 1500);
   if (guard && typeof guard.unref === 'function') guard.unref();
 });
+
+// The Swift shell terminates this process when the window closes. Without
+// these handlers Node exits at once and the detached Python/Bun sidecars stay
+// behind, so clean them up explicitly first.
+let cleaningUp = false;
+const SIDECAR_PATTERNS = [
+  'ARGON/comfyui-runtime/venv/bin/python',
+  'ARGON/services/voicebox/',
+  'ARGON/services/hyperframes',
+  'ARGON/services/openwhispr',
+];
+function killLeftoverSidecars() {
+  for (const pattern of SIDECAR_PATTERNS) {
+    try { execFileSync('/usr/bin/pkill', ['-9', '-f', pattern], { stdio: 'ignore' }); } catch (_) {}
+  }
+}
+function shutdownHost(signal) {
+  if (cleaningUp) return;
+  cleaningUp = true;
+  console.log('[akra-host] shutting down (' + signal + ')');
+  cleanupChildren();
+  // Python services can ignore SIGTERM while shutting down; make sure nothing
+  // outlives the app, then exit once the polite kills have had a moment.
+  setTimeout(killLeftoverSidecars, 900);
+  setTimeout(() => process.exit(0), 1400);
+}
+process.on('SIGTERM', () => shutdownHost('SIGTERM'));
+process.on('SIGINT', () => shutdownHost('SIGINT'));
+process.on('SIGHUP', () => shutdownHost('SIGHUP'));
 
 module.exports = { supabaseService, vaultService, syncEngine };
