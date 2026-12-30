@@ -30031,7 +30031,10 @@ ${notRevertible.length} action${notRevertible.length !== 1 ? "s" : ""} cannot be
       h: size && Number(size.h)
     });
   };
+  var modulesBooted = false;
   window.addEventListener("DOMContentLoaded", () => {
+    if (modulesBooted) return;
+    modulesBooted = true;
     initPolish();
     initFrames();
     initSelection({

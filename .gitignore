@@ -8,6 +8,7 @@ dist/
 ui/dist/
 vendor/openmausbot/dist-native/
 build/Release/
+/build/AKRA
 *.log
 
 # Environment / secrets — never commit these

@@ -59,7 +59,10 @@
     });
   };
   
+  let modulesBooted = false;
   window.addEventListener('DOMContentLoaded', () => {
+    if (modulesBooted) return;
+    modulesBooted = true;
     initPolish();
     initFrames();
     initSelection({ 

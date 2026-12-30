@@ -1,3 +1,6 @@
+/* Node service host main logic copied from the old Electron main process.
+   Runs under plain Node; electron calls go through native/electron-compat.js. */
+const ROOT = process.env.AKRA_APP_DIR || require('path').resolve(__dirname, '..');
 const { app, BrowserWindow, session, ipcMain, dialog, shell, clipboard, Menu, Tray, nativeImage, systemPreferences, safeStorage, globalShortcut, screen, powerMonitor, desktopCapturer, utilityProcess } = require('electron');
 const path = require('path');
 const os = require('os');
@@ -8,12 +11,6 @@ const http = require('http');
 const crypto = require('crypto');
 const express = require('express');
 let autoUpdater = null;
-try {
-  // electron-updater must never crash a dev launch; only act when packaged.
-  ({ autoUpdater } = require('electron-updater'));
-} catch (error) {
-  console.warn('electron-updater unavailable:', error.message);
-}
 
 // Electron pops a modal "A JavaScript error occurred in the main process" box for
 // any uncaught error or rejected promise, which looks like a crash on launch and on
@@ -79,7 +76,7 @@ try {
 
 loadEnvFile();
 
-const freeLlmApi = require('./services/freellmapi');
+const freeLlmApi = require('../services/freellmapi');
 try {
   freeLlmApi.init({
     appPath: app.getAppPath(),
@@ -93,12 +90,12 @@ try {
   console.warn('FreeLLMAPI init failed:', error.message);
 }
 
-const { supabaseService, syncEngine } = require('./services/supabase');
-const { vaultService } = require('./services/vault');
+const { supabaseService, syncEngine } = require('../services/supabase');
+const { vaultService } = require('../services/vault');
 
 // Embedded ComfyUI: vendored upstream source, run like FreeLLMAPI — started
 // hidden at launch on loopback, with its Python runtime self-installed once.
-const comfyuiService = require('./services/comfyui');
+const comfyuiService = require('../services/comfyui');
 try {
   comfyuiService.init({
     appPath: app.getAppPath(),
@@ -112,9 +109,9 @@ try {
 
 // Embedded OpenWhispr: vendored Control Panel client served on loopback, started
 // hidden at launch like FreeLLMAPI and shown in its own ARGON rail tab.
-const openwhisprService = require('./services/openwhispr');
-const ombUi = require('./services/omb-ui');
-const { registerOpenWhisprIpc, handleIpc: owHandleIpc } = require('./services/openwhispr-ipc');
+const openwhisprService = require('../services/openwhispr');
+const ombUi = require('../services/omb-ui');
+const { registerOpenWhisprIpc, handleIpc: owHandleIpc } = require('../services/openwhispr-ipc');
 try {
   openwhisprService.init({
     appPath: app.getAppPath(),
@@ -127,9 +124,9 @@ try {
   console.warn('OpenWhispr init failed:', error.message);
 }
 
-const { processManager } = require('./services/process-manager');
-const notchProviders = require('./services/notch-providers');
-const { startMcpServer, startMcpHttpServer } = require('./mcp-server');
+const { processManager } = require('../services/process-manager');
+const notchProviders = require('../services/notch-providers');
+const { startMcpServer, startMcpHttpServer } = require('../mcp-server');
 
 const isDev = process.env.NODE_ENV === 'development';
 
@@ -160,9 +157,9 @@ const TB_FIXED_PORT = 54321;
 const CALLBACK_PORT = 45871;
 const typingBarDir = app.isPackaged
   ? path.join(process.resourcesPath, 'resources', 'typing-bar')
-  : path.join(__dirname, 'resources', 'typing-bar');
-const rendererDir = path.join(__dirname, 'renderer');
-const assetsDir = path.join(__dirname, 'assets');
+  : path.join(ROOT, 'resources', 'typing-bar');
+const rendererDir = path.join(ROOT, 'renderer');
+const assetsDir = path.join(ROOT, 'assets');
 
 // Windows
 let mainWindow = null;
@@ -242,7 +239,7 @@ ipcMain.on('dialog:prompt-sync', (event, opts = {}) => {
     title: 'AKRA',
     backgroundColor: '#17171b',
     webPreferences: {
-      preload: path.join(__dirname, 'preload.bundle.js'),
+      preload: path.join(ROOT, 'preload.bundle.js'),
       contextIsolation: true,
       sandbox: true,
     },
@@ -441,29 +438,29 @@ ipcMain.handle('supabase:download-asset', async (_event, assetId, destPath) => {
 // ============================================================
 ipcMain.handle('agent-permissions:get', async () => {
   // Import dynamically to avoid circular deps
-  const { agentPermissions } = require('./services/agent-permissions');
+  const { agentPermissions } = require('../services/agent-permissions');
   return agentPermissions.getPermissions();
 });
 
 ipcMain.handle('agent-permissions:set-tool', async (_event, tool, enabled) => {
-  const { agentPermissions } = require('./services/agent-permissions');
+  const { agentPermissions } = require('../services/agent-permissions');
   agentPermissions.setToolEnabled(tool, enabled);
   return { success: true };
 });
 
 ipcMain.handle('agent-permissions:set-approval-mode', async (_event, mode) => {
-  const { agentPermissions } = require('./services/agent-permissions');
+  const { agentPermissions } = require('../services/agent-permissions');
   agentPermissions.setApprovalMode(mode);
   return { success: true };
 });
 
 ipcMain.handle('agent-permissions:request-approval', async (_event, action, tool, details) => {
-  const { agentPermissions } = require('./services/agent-permissions');
+  const { agentPermissions } = require('../services/agent-permissions');
   return agentPermissions.requestApproval(action, tool, details);
 });
 
 ipcMain.handle('agent-permissions:respond-approval', async (_event, requestId, approved) => {
-  const { agentPermissions } = require('./services/agent-permissions');
+  const { agentPermissions } = require('../services/agent-permissions');
   agentPermissions.respondApproval(requestId, approved);
   return { success: true };
 });
@@ -472,7 +469,7 @@ ipcMain.handle('agent-permissions:respond-approval', async (_event, requestId, a
 // PLAN GATING IPC
 // ============================================================
 ipcMain.handle('plan:check', async (_event, feature) => {
-  const { requirePlan, checkLimit, getUpgradeMessage } = require('./services/agent-permissions');
+  const { requirePlan, checkLimit, getUpgradeMessage } = require('../services/agent-permissions');
   // Get user's plan from profile
   const profile = supabaseService.getCurrentUser()?.profile || { plan: 'free' };
   const allowed = requirePlan(profile.plan || 'free', feature);
@@ -482,7 +479,7 @@ ipcMain.handle('plan:check', async (_event, feature) => {
 
 ipcMain.handle('plan:get-limits', async () => {
   const profile = supabaseService.getCurrentUser()?.profile || { plan: 'free' };
-  const { getPlanLimits } = require('./services/agent-permissions');
+  const { getPlanLimits } = require('../services/agent-permissions');
   return getPlanLimits(profile.plan || 'free');
 });
 
@@ -562,7 +559,7 @@ function createMainWindow() {
     titleBarStyle: 'hiddenInset',
     acceptFirstMouse: true,
     webPreferences: {
-      preload: path.join(__dirname, 'preload.bundle.js'),
+      preload: path.join(ROOT, 'preload.bundle.js'),
       contextIsolation: true,
       sandbox: true, // Enable sandbox for renderer
       webSecurity: true,
@@ -689,7 +686,7 @@ function startTypingBarServer() {
     server.use('/renderer', express.static(rendererDir, { index: 'index.html', extensions: ['html'] }));
     server.use('/assets', express.static(assetsDir));
     server.use('/orbit', express.static(path.join(app.getPath('userData'), 'orbit')));
-    server.use('/registry', express.static(path.join(__dirname, 'registry')));
+    server.use('/registry', express.static(path.join(ROOT, 'registry')));
     server.get('/', (req, res) => {
       res.sendFile(path.join(typingBarDir, 'index.html'));
     });
@@ -941,7 +938,7 @@ function openHub() {
     backgroundColor: '#f6f6f7',
     show: false,
     webPreferences: {
-      preload: path.join(__dirname, 'preload.bundle.js'),
+      preload: path.join(ROOT, 'preload.bundle.js'),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
@@ -1122,7 +1119,7 @@ function createNotchWindow() {
     type: process.platform === 'darwin' ? 'panel' : undefined,
     show: false,
     webPreferences: {
-      preload: path.join(__dirname, 'preload.bundle.js'),
+      preload: path.join(ROOT, 'preload.bundle.js'),
       contextIsolation: true,
       sandbox: true,
     },
@@ -1379,7 +1376,7 @@ function openNotchSettings() {
     backgroundColor: '#f6f6f7',
     show: false,
     webPreferences: {
-      preload: path.join(__dirname, 'preload.bundle.js'),
+      preload: path.join(ROOT, 'preload.bundle.js'),
       contextIsolation: true,
       sandbox: true,
     },
@@ -2014,12 +2011,12 @@ ipcMain.handle('access:sync-status', async () => ({
 const OMB_DIR = process.env.AKRA_OMB_DIR || process.env.OMB_DIR
   || [
     process.resourcesPath ? path.join(process.resourcesPath, 'vendor', 'openmausbot') : '',
-    path.join(__dirname, 'vendor', 'openmausbot'),
+    path.join(ROOT, 'vendor', 'openmausbot'),
     path.join(os.homedir(), 'Downloads', 'ZivaiBot'),
     path.join(os.homedir(), 'Downloads', 'OpenMausBot'),
   ].filter(Boolean)
     .find((dir) => { try { return fs.existsSync(path.join(dir, 'package.json')); } catch (_) { return false; } })
-  || path.join(__dirname, 'vendor', 'openmausbot');
+  || path.join(ROOT, 'vendor', 'openmausbot');
 const OMB_API_PORT = Number(process.env.OMB_PORT || process.env.OGB_PORT) || 8799;
 const OMB_UI_PORT = Number(process.env.OMB_UI_PORT) || 5199;
 const OMB_UI_URL = 'http://127.0.0.1:' + OMB_UI_PORT;
@@ -2120,7 +2117,7 @@ function jsonRequest(method, url, body) {
 function akraAppSourceDir() {
   const candidates = [];
   if (process.env.AKRA_APP_DIR) candidates.push(process.env.AKRA_APP_DIR);
-  if (!__dirname.includes('.asar')) candidates.push(__dirname);
+  if (!ROOT.includes('.asar')) candidates.push(ROOT);
   candidates.push(path.join(os.homedir(), 'Downloads', 'WhiteboardApp'), path.join(os.homedir(), 'AKRA'));
   for (const dir of candidates) {
     try {
@@ -2385,8 +2382,8 @@ ipcMain.handle('orbit:open-external', async (_event, target) => {
 // The Orbit panel renders files, links and clipboard entries; these handlers
 // are the main-process half of that panel.
 // ============================================================
-const { createOrbitStore } = require('./services/orbit-store');
-const { createClipboardHistory } = require('./services/clipboard-history');
+const { createOrbitStore } = require('../services/orbit-store');
+const { createClipboardHistory } = require('../services/clipboard-history');
 
 const orbitStore = createOrbitStore({ app, dialog, shell, clipboard });
 const clipboardHistory = createClipboardHistory({
@@ -2414,12 +2411,12 @@ ipcMain.handle('orbit:clipboard:clear', async () => clipboardHistory.clear());
 // Every handler answers { ok, ... } so the Hub UI never has to parse an
 // Electron rejection string to show an error.
 // ============================================================
-const { createMacCleaner } = require('./services/mac-cleaner');
-const { createAiHub } = require('./services/ai-hub');
-const { createFeedStore, createFeedService } = require('./services/unified-feed');
-const { createMailBridge } = require('./services/mail-bridge');
-const { createUnifiedDb } = require('./services/unified-db');
-const { createSocialBridge } = require('./services/social-bridge');
+const { createMacCleaner } = require('../services/mac-cleaner');
+const { createAiHub } = require('../services/ai-hub');
+const { createFeedStore, createFeedService } = require('../services/unified-feed');
+const { createMailBridge } = require('../services/mail-bridge');
+const { createUnifiedDb } = require('../services/unified-db');
+const { createSocialBridge } = require('../services/social-bridge');
 
 const macCleaner = createMacCleaner();
 const aiHub = createAiHub({ vault: vaultService });
@@ -2434,12 +2431,12 @@ const unifiedDb = createUnifiedDb({ filePath: path.join(app.getPath('userData'),
 const socialBridge = createSocialBridge({ vault: vaultService });
 
 // Virtual devices and host computer use (os:* IPC for the simulator widget).
-const initVirtualDevices = require('./services/virtual-devices');
+const initVirtualDevices = require('../services/virtual-devices');
 initVirtualDevices();
 
 // ARGON embedded services (ComfyUI, voicebox, hyperframes, OpenWhispr) — install
 // and start in the background; the ARGON sidebar tabs show each service's own UI.
-const { registerIpc: registerArgonEmbedded } = require('./services/argon-embedded-services');
+const { registerIpc: registerArgonEmbedded } = require('../services/argon-embedded-services');
 const argonEmbedded = registerArgonEmbedded(ipcMain, comfyuiService, openwhisprService);
 
 // Email entries keep their IMAP uid in `raw` so Mark read and Reply can reach
@@ -3427,7 +3424,7 @@ function openCloudPool() {
     backgroundColor: '#f5f5f7',
     show: false,
     webPreferences: {
-      preload: path.join(__dirname, 'preload.bundle.js'),
+      preload: path.join(ROOT, 'preload.bundle.js'),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
@@ -3521,7 +3518,7 @@ ipcMain.handle('pick-attachments', async () => {
 // bundle and reopens AKRA. Installs that came from a GitHub Release keep using
 // electron-updater.
 // ============================================================
-const updaterRules = require('./services/updater');
+const updaterRules = require('../services/updater');
 
 const UPDATE_CHECK_MIN_MS = 60 * 1000;
 const UPDATE_API_TTL_MS = 5 * 60 * 1000;
@@ -4307,7 +4304,7 @@ app.whenReady().then(async () => {
       // A dev launch runs inside Electron.app, so the Dock tile gets Electron's
       // atom icon. Put the AKRA icon on it.
       if (!app.isPackaged && app.dock) {
-        const devIcon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'AppIcon.png'));
+        const devIcon = nativeImage.createFromPath(path.join(ROOT, 'assets', 'AppIcon.png'));
         if (!devIcon.isEmpty()) app.dock.setIcon(devIcon);
       }
     } catch (error) {
