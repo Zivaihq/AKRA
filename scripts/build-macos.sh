@@ -18,6 +18,12 @@ mkdir -p "$APP/Contents/MacOS" "$RES/app/native" "$RES/resources" "$RES/vendor"
 cp "$ROOT/build/AKRA" "$APP/Contents/MacOS/AKRA"
 chmod +x "$APP/Contents/MacOS/AKRA"
 
+echo "[build-macos] building local Vision helper"
+mkdir -p "$ROOT/build" "$RES/bin"
+swiftc -O -swift-version 5 -framework Vision -framework ImageIO -framework CoreGraphics "$ROOT/native/macos/vision-helper.swift" -o "$ROOT/build/akra-vision"
+cp "$ROOT/build/akra-vision" "$RES/bin/akra-vision"
+chmod +x "$RES/bin/akra-vision"
+
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -59,7 +65,7 @@ cp "$ROOT/service-host.js" "$RES/app/"
 cp "$ROOT/package.json" "$RES/app/"
 cp "$ROOT/build-info.json" "$RES/app/" 2>/dev/null || true
 cp "$ROOT/mcp-server.js" "$RES/app/"
-cp "$ROOT/native/host-main.js" "$ROOT/native/electron-compat.js" "$ROOT/native/omb-parent-port.js" "$RES/app/native/"
+cp "$ROOT/native/host-main.js" "$ROOT/native/electron-compat.js" "$ROOT/native/omb-parent-port.js" "$ROOT/native/cloud-pool-fs.js" "$RES/app/native/"
 rsync -a "$ROOT/services" "$ROOT/registry" "$ROOT/renderer" "$ROOT/assets" "$RES/app/"
 mkdir -p "$RES/app/resources"
 rsync -a "$ROOT/resources/typing-bar" "$RES/app/resources/"

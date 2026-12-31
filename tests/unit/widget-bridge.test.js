@@ -12,6 +12,9 @@ describe('Widget IPC bridge', () => {
     expect(isAllowedWidgetChannel('vault:get')).toBe(true);
     expect(isAllowedWidgetChannel('orbit:clipboard:copy')).toBe(true);
     expect(isAllowedWidgetChannel('orbit:open-external')).toBe(true);
+    expect(isAllowedWidgetChannel('cloudpool:list')).toBe(true);
+    expect(isAllowedWidgetChannel('cloudpool:setup-bot')).toBe(true);
+    expect(isAllowedWidgetChannel('cloudpool:vision-scan')).toBe(true);
   });
 
   it('refuses privileged channels', () => {

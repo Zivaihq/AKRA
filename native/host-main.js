@@ -3448,6 +3448,16 @@ function openCloudPool() {
 
 ipcMain.handle('cloudpool:open-window', safeHandler(async () => openCloudPool()));
 
+// Cloud Pool Finder backend (listing, search, trash, favorites, local Vision, setup bot).
+require('./cloud-pool-fs').registerCloudPool(ipcMain, safeHandler, {
+  ownerToken: OMB_OWNER_TOKEN,
+  ombApiPort: OMB_API_PORT,
+  ombUiPort: OMB_UI_PORT,
+  startStack: startRakazoStack,
+  openExternal: (url) => shell.openExternal(url),
+  openPath: (target) => shell.openPath(target),
+});
+
 // ============================================================
 // ROWEL: the Rowel board card
 // Rowel is a Tauri app: its React window is only a view over a Rust core that
