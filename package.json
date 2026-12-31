@@ -22,7 +22,8 @@
     "typecheck": "tsc --noEmit",
     "build:intro": "esbuild renderer/intro/index.tsx --bundle --platform=browser --format=iife --outfile=renderer/intro/intro.bundle.js --alias:react=preact/compat --log-level=warning",
     "build:omb": "cd vendor/openmausbot && pnpm build && pnpm build:server",
-    "build:board": "esbuild renderer/board-react/index.jsx --bundle --platform=browser --format=iife --jsx=automatic --define:process.env.NODE_ENV='\"production\"' --outfile=renderer/board-react/board.bundle.js --log-level=warning"
+    "build:board": "esbuild renderer/board-react/index.jsx --bundle --platform=browser --format=iife --jsx=automatic --define:process.env.NODE_ENV='\"production\"' --outfile=renderer/board-react/board.bundle.js --log-level=warning",
+    "build:popout": "esbuild renderer/popout/popout.js --bundle --platform=browser --format=iife --define:process.env.NODE_ENV='\"production\"' --outfile=renderer/popout/popout.bundle.js --log-level=warning"
   },
   "license": "MIT",
   "devDependencies": {

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>AKRA</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0d0a'/%3E%3Cpath d='M9 24 16 8l7 16h-3.6l-1.2-3H13.8l-1.2 3H9z' fill='%23c8ff3d'/%3E%3C/svg%3E" />
+<script>
+/* Same visibility guard as the board: pollers inside a minimised widget window
+   skip their tick instead of waking the CPU in the background. */
+(() => {
+  const nativeSetInterval = window.setInterval.bind(window);
+  window.setInterval = function (fn, delay, ...args) {
+    if (typeof fn !== 'function') return nativeSetInterval(fn, delay, ...args);
+    return nativeSetInterval(function () {
+      if (document.visibilityState === 'hidden') return;
+      fn.apply(this, arguments);
+    }, delay, ...args);
+  };
+})();
+</script>
+<link rel="stylesheet" href="./popout.css" />
+</head>
+<body>
+<div id="popout-root"></div>
+<div id="popout-status" class="popout-status" hidden>
+  <div class="popout-status-title" id="popout-status-title">Loading…</div>
+  <div class="popout-status-text" id="popout-status-text"></div>
+  <button type="button" id="popout-retry" class="popout-retry" hidden>Retry</button>
+</div>
+<script type="module" src="./popout/popout.bundle.js"></script>
+</body>
+</html>

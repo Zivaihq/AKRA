@@ -468,7 +468,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         if type == "log" { shellLog("[AKRA:renderer] \(channel) \(args)"); return }
         if type == "invoke" || type == "send" {
             let id = body["id"] as? String ?? ""
-            rpcCall(id: id, channel: channel, args: args, respond: type == "invoke")
+            rpcCall(id: id, channel: channel, args: args, respond: type == "invoke", target: message.webView)
         }
     }
 
@@ -479,7 +479,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         return text
     }
 
-    func rpcCall(id: String, channel: String, args: [Any], respond: Bool) {
+    func rpcCall(id: String, channel: String, args: [Any], respond: Bool, target: WKWebView?) {
         guard let url = URL(string: "http://127.0.0.1:\(kRpcPort)/rpc") else { return }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
@@ -488,7 +488,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         let payload: [String: Any] = ["channel": channel, "args": args]
         guard let body = try? JSONSerialization.data(withJSONObject: payload, options: [.fragmentsAllowed]) else { return }
         req.httpBody = body
-        URLSession.shared.dataTask(with: req) { [weak self] data, _, error in
+        let replyView = target ?? self.webView
+        URLSession.shared.dataTask(with: req) { [weak self, weak replyView] data, _, error in
             guard let self else { return }
             var resp: [String: Any]
             if let data, let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
@@ -500,7 +501,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             let lit = jsString(self.jsonLiteral(resp))
             DispatchQueue.main.async {
                 let js = "window.__akraResolve(\(jsString(id)), JSON.parse(\(lit)));"
-                self.webView?.evaluateJavaScript(js, completionHandler: nil)
+                replyView?.evaluateJavaScript(js, completionHandler: nil)
             }
         }.resume()
     }
@@ -557,21 +558,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     }
 
     func openChildWindow(url: URL) {
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 760), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        let isPopout = url.path.hasSuffix("/renderer/popout.html")
+        let size = isPopout ? NSSize(width: 760, height: 700) : NSSize(width: 1100, height: 760)
+        let w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         w.title = url.host == "127.0.0.1" && url.port == 5199 ? "OpenMausBot" : "AKRA"
+        if isPopout { w.minSize = NSSize(width: 360, height: 360) }
         w.center()
+        w.delegate = self
+        w.isReleasedWhenClosed = false
         let config = WKWebViewConfiguration()
         config.websiteDataStore = WKWebsiteDataStore.default()
+        config.defaultWebpagePreferences.allowsContentJavaScript = true
+        config.mediaTypesRequiringUserActionForPlayback = []
+        let ucc = WKUserContentController()
+        ucc.add(self, name: "akra")
+        ucc.addUserScript(WKUserScript(source: shimJS, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        config.userContentController = ucc
         let web = WKWebView(frame: w.contentView!.bounds, configuration: config)
         web.autoresizingMask = [.width, .height]
         web.uiDelegate = self
         web.navigationDelegate = self
         w.contentView?.addSubview(web)
+        let observer = web.observe(\.title, options: [.new]) { [weak w] _, change in
+            guard let title = change.newValue as? String, !title.isEmpty else { return }
+            DispatchQueue.main.async { w?.title = title }
+        }
+        titleObservers[ObjectIdentifier(w)] = observer
         web.load(URLRequest(url: url))
         w.makeKeyAndOrderFront(nil)
         childWindows.append(w)
     }
     var childWindows: [NSWindow] = []
+    var titleObservers: [ObjectIdentifier: NSKeyValueObservation] = [:]
+
+    func windowWillClose(_ notification: Notification) {
+        guard let closed = notification.object as? NSWindow, closed !== window else { return }
+        childWindows.removeAll { $0 === closed }
+        titleObservers.removeValue(forKey: ObjectIdentifier(closed))
+    }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         if let url = navigationAction.request.url, let scheme = url.scheme?.lowercased(), ["http", "https", "about", "blob", "data"].contains(scheme) {

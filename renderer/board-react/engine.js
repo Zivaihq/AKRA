@@ -704,10 +704,21 @@ export function initBoardEngine() {
     const isNote = el.classList.contains('panel-note');
     const canReload = isUserWidget || isBuiltin;
     const canClose = isUserWidget || isBuiltin || isNote;
-    if (source || canReload || canClose) {
+    const canPopout = isUserWidget;
+    if (source || canReload || canClose || canPopout) {
       const actions = document.createElement('span');
       actions.className = 'obj-name-actions';
       if (source) actions.appendChild(source.content.cloneNode(true));
+      if (canPopout) {
+        const popout = document.createElement('button');
+        popout.type = 'button';
+        popout.className = 'n-icon';
+        popout.dataset.wPopout = '';
+        popout.title = 'Open as separate app';
+        popout.setAttribute('aria-label', 'Open ' + objectTitle(objectId) + ' as a separate app');
+        popout.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3h7v7"/><path d="M21 3l-9 9"/><path d="M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/></svg>';
+        actions.appendChild(popout);
+      }
       if (canReload) {
         const reload = document.createElement('button');
         reload.type = 'button';
@@ -5638,6 +5649,24 @@ export function initBoardEngine() {
     return id ? document.getElementById(id) : null;
   }
 
+  // Open one widget as its own top-level app window. Website widgets open the
+  // site itself; every other widget gets a minimal standalone page that mounts
+  // only that widget, sharing the board's local widget registry.
+  function openWidgetWindow(id) {
+    if (!id) return null;
+    const widget = widgets[id];
+    if (!widget) return null;
+    let url = '';
+    if (widget.kind === 'url' && widget.url) {
+      url = widget.url;
+    } else {
+      const target = new URL('popout.html', window.location.href);
+      target.searchParams.set('id', id);
+      url = target.href;
+    }
+    try { return window.open(url, '_blank', 'noopener'); } catch (_) { return null; }
+  }
+
   function reloadObject(id) {
     if (!id) return false;
     if (widgets[id]) return refreshWidget(id);
@@ -5671,10 +5700,18 @@ export function initBoardEngine() {
     const openWin = e.target && e.target.closest && e.target.closest('[data-w-open]');
     if (openWin) {
       const host = openWin.closest('.obj');
-      const widget = host && widgets[host.dataset.id];
+      const id = host && host.dataset.id;
       // A real top-level window is cross-origin isolated, which the UXDuck
       // simulator needs before it will run its WASM autopilot.
-      if (widget && widget.url) window.open(widget.url, '_blank', 'noopener');
+      if (id && widgets[id]) openWidgetWindow(id);
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    const popout = e.target && e.target.closest && e.target.closest('[data-w-popout]');
+    if (popout) {
+      const host = objectForAction(popout);
+      if (host) openWidgetWindow(host.dataset.id);
       e.preventDefault();
       e.stopPropagation();
       return;
