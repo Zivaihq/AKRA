@@ -76,7 +76,10 @@ import {
   type PasteAttachment,
 } from "@/lib/composer-attachments";
 import { goalCoordinatorForComposer, jevRoomRoutingOn, openTaskWorking, roomRouteForComposer, sameNameNotice, sideQuestionBotForComposer } from "@/lib/group-routing";
-import { composerForkOwner, composerPlaceholder, sendLabels, SIMPLE_COMPOSER, SIMPLE_CONTROL, slotColors } from "./composer-simple"; import { ComposerSendButton } from "./ComposerSendButton"; import { ComposerContextMenu } from "./ComposerContextMenu"; import { useDevsEmailAsk } from "./DevsEmailDialog";
+import { composerForkOwner, composerPlaceholder, sendLabels, SIMPLE_COMPOSER, SIMPLE_CONTROL, slotColors } from "./composer-simple"; import { ComposerSendButton } from "./ComposerSendButton"; import { ComposerContextMenu, currentContext } from "./ComposerContextMenu"; import { useDevsEmailAsk } from "./DevsEmailDialog";
+import { contextReading, roomContextReadings } from "@/lib/context-usage";
+import { canCompactConversation } from "@/lib/context-warning";
+import { api } from "@/state/api";
 import { PendingApprovalActions, PendingApprovalPanel, pendingApprovals } from "./PendingApproval";
 import { CallButton } from "./CallView";
 import { GroupCallButton } from "./GroupCallView";
@@ -724,6 +727,229 @@ export function Composer({
   const goal = !group?.dm ? { on: effectiveChannelMode === "goal", onToggle: toggleGoal, solo: !group } : undefined;
   const showAndTellBotId = bot && !group && !isPlaceId(bot.id) ? bot.id : undefined;
 
+  const callBridgeRef = useRef<HTMLDivElement>(null);
+  const akraBoard = typeof window !== "undefined" && Boolean((window as unknown as { __AKRA_BOARD__?: boolean }).__AKRA_BOARD__);
+  const akraComposerIdRef = useRef<string>(`omb-${Math.random().toString(36).slice(2, 10)}`);
+  const akraSendRef = useRef<(raw: string) => boolean>(() => false);
+  const akraStopRef = useRef<() => void>(() => {});
+  const akraCompactRef = useRef<() => Promise<{ ok: boolean; error?: string }>>(async () => ({ ok: false }));
+  const akraStartFreshRef = useRef<() => Promise<{ ok: boolean; error?: string }>>(async () => ({ ok: false }));
+  const akraGetStateRef = useRef<() => Record<string, unknown>>(() => ({}));
+
+  // AKRA hosts the OpenMausBot UI as a native widget: the code runs against a
+  // virtual window proxy, so a property or event on `window` here never reaches
+  // the real board window where the typing bar lives. The widget host instead
+  // exposes one shared bus object by reference (see native-widget-host.js and
+  // renderer/board-react/engine.js) — a real object in the board's window and
+  // the single channel the typing bar's three composer buttons use.
+  const akraBusRef = useRef<{
+    __id?: string;
+    send?: (text: string) => boolean;
+    stop?: () => void;
+    compact?: () => Promise<{ ok: boolean; error?: string }>;
+    startFresh?: () => Promise<{ ok: boolean; error?: string }>;
+    toggleCall?: () => boolean;
+    getState?: () => Record<string, unknown>;
+  } | null>(null);
+  const akraBusFor = () => {
+    try {
+      const bus = (window as unknown as { __AKRA_OMB_BUS__?: object }).__AKRA_OMB_BUS__;
+      if (bus && typeof bus === "object") return bus as NonNullable<typeof akraBusRef.current>;
+    } catch (_) {}
+    return null;
+  };
+  const akraState = (() => {
+    const msgs = bot ? visibleMessages(bot) : [];
+    const ctx = bot ? currentContext(bot, msgs) : null;
+    const fullest = group
+      ? roomContextReadings(group, members ?? []).map((entry) => entry.reading).sort((a, b) => (b.percent ?? 0) - (a.percent ?? 0))[0] ?? null
+      : ctx ? contextReading(ctx.tokens, ctx.window) : null;
+    const targetName = group ? groupDisplayName(group) : (bot?.name ?? "");
+    const targetId = group ? group.id : (bot?.id ?? "");
+    const onThisCall = Boolean(onCall && targetId && onCall === targetId);
+    const canCompact = group ? Boolean(members?.length) : Boolean(bot && canCompactConversation(bot, msgs));
+    const canStartFresh = Boolean(!group && bot && !bot.busy && msgs.length > 0 && !bot.switchingTo && msgs.at(-1)?.compaction?.fresh !== true);
+    return {
+      active: true,
+      targetType: group ? "group" : "bot",
+      targetId,
+      targetName,
+      threadId: threadId || "",
+      busy: Boolean(busy),
+      stoppable: Boolean(stoppable),
+      locked: Boolean(locked),
+      blocking: Boolean(blocking),
+      contextPercent: fullest?.percent ?? null,
+      contextTokens: fullest?.tokens ?? null,
+      contextWindow: fullest?.window ?? null,
+      contextTone: fullest?.tone ?? "quiet",
+      canCompact,
+      canStartFresh,
+      micShown: Boolean(micShown),
+      recording: Boolean(recording),
+      callShown: Boolean(callShown && ((bot && !group && !placed) || (group && !advanced))),
+      onCall: onThisCall,
+    };
+  })();
+
+  akraSendRef.current = (raw: string) => {
+    if (locked || blocking) return false;
+    const body = String(raw || "").trim();
+    if (!body) return false;
+    stopDictation();
+    const sentThread = threadId;
+    const sendId = randomUuid();
+    const mentions = picks.ids(body);
+    const followUp = followUpFor(false);
+    if (group) {
+      (onSendGroup ?? dispatch)({
+        type: "sendGroup",
+        groupId: group.id,
+        text: body,
+        sendId,
+        replyToId: replyTo?.id,
+        threadId: sentThread,
+        mode: effectiveChannelMode,
+        mentions,
+        ...(followUp ? { followUp } : {}),
+      });
+      roomMessageSent(effectiveChannelMode, busy);
+    } else if (bot) {
+      const dataContext = dataContextFor(body, store.state().computerOpen ? store.state().dataView : null, { botId: bot.id, threadId: sentThread });
+      const page = effectiveChannelMode === "goal" ? undefined : openPageFor(sentThread);
+      dispatch({
+        type: "send",
+        botId: bot.id,
+        text: body,
+        sendId,
+        replyToId: replyTo?.id,
+        threadId: sentThread,
+        dataContext,
+        mode: effectiveChannelMode,
+        mentions,
+        ...(page ? { openPage: page } : {}),
+        ...(followUp ? { followUp } : {}),
+        ...appsField(body, appChoices, bots),
+      });
+      directMessageSent(state.instances, bot.modelSelection?.instanceId, busy && followUp !== "steer");
+    } else {
+      return false;
+    }
+    onConsumeReply?.();
+    setChannelMode("chat");
+    return true;
+  };
+  akraStopRef.current = interruptTurn;
+  akraCompactRef.current = async () => {
+    try {
+      if (group) {
+        const readings = roomContextReadings(group, members ?? []).sort((a, b) => (b.reading.percent ?? 0) - (a.reading.percent ?? 0));
+        const member = readings[0]?.bot ?? members?.[0];
+        if (!member) return { ok: false, error: "No room member available to compact." };
+        await api(`/api/groups/${encodeURIComponent(group.id)}/members/${encodeURIComponent(member.id)}/compact`, { method: "POST", body: JSON.stringify({}) });
+        return { ok: true };
+      }
+      if (!bot) return { ok: false, error: "No active chat." };
+      await api(`/api/bots/${encodeURIComponent(bot.id)}/compact`, { method: "POST", body: JSON.stringify({ threadId: bot.threadId }) });
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  };
+  akraStartFreshRef.current = async () => {
+    try {
+      if (group || !bot) return { ok: false, error: "Start fresh is available for bot chats." };
+      await api(`/api/bots/${encodeURIComponent(bot.id)}/start-fresh`, { method: "POST", body: JSON.stringify({ threadId: bot.threadId }) });
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  };
+  akraGetStateRef.current = () => {
+    const btn = callBridgeRef.current?.querySelector<HTMLButtonElement>("button[data-call-button], button");
+    return {
+      ...akraState,
+      callLabel: btn?.getAttribute("aria-label") || btn?.getAttribute("title") || "Call",
+      callUnavailable: Boolean(btn?.getAttribute("aria-expanded") !== undefined && btn?.querySelector(".bg-warning")),
+    };
+  };
+
+  // The effect below re-runs on every dependency change (busy, context, …), so
+  // it never signals the bar to clear. A separate mount-only effect sends the
+  // single null relay when the composer really unmounts.
+  useEffect(() => () => {
+    try {
+      const parent = window.parent as unknown as { postMessage?: (message: unknown, target: string) => void };
+      if (parent && typeof parent.postMessage === "function") {
+        parent.postMessage({ type: "akra-omb-composer-state", state: null }, "*");
+      }
+    } catch (_) {}
+  }, []);
+
+  useEffect(() => {
+    if (!akraBoard || (!bot && !group)) return;
+    const bus = akraBusFor();
+    if (!bus) return;
+    const id = akraComposerIdRef.current;
+    akraBusRef.current = bus;
+    bus.__id = id;
+    bus.send = (text: string) => akraSendRef.current(text);
+    bus.stop = () => akraStopRef.current();
+    bus.compact = () => akraCompactRef.current();
+    bus.startFresh = () => akraStartFreshRef.current();
+    bus.toggleCall = () => {
+      const btn = callBridgeRef.current?.querySelector<HTMLButtonElement>("button[data-call-button], button");
+      if (!btn) return false;
+      btn.click();
+      return true;
+    };
+    bus.getState = () => akraGetStateRef.current();
+    // The typing bar listens on the board's real window. Inside the widget the
+    // event target is private, so relay the live state through the widget's
+    // existing parent.postMessage channel and let the engine forward it.
+    const relay = () => {
+      try {
+        const parent = window.parent as unknown as { postMessage?: (message: unknown, target: string) => void };
+        if (parent && typeof parent.postMessage === "function") {
+          parent.postMessage({ type: "akra-omb-composer-state", state: akraGetStateRef.current() }, "*");
+        }
+      } catch (_) {}
+    };
+    relay();
+    return () => {
+      if (bus.__id === id) {
+        delete bus.__id;
+        delete bus.send;
+        delete bus.stop;
+        delete bus.compact;
+        delete bus.startFresh;
+        delete bus.toggleCall;
+        delete bus.getState;
+      }
+    };
+  }, [
+    akraBoard,
+    bot?.id,
+    group?.id,
+    akraState.targetId,
+    akraState.targetName,
+    akraState.threadId,
+    akraState.busy,
+    akraState.stoppable,
+    akraState.locked,
+    akraState.blocking,
+    akraState.contextPercent,
+    akraState.contextTokens,
+    akraState.contextWindow,
+    akraState.contextTone,
+    akraState.canCompact,
+    akraState.canStartFresh,
+    akraState.micShown,
+    akraState.recording,
+    akraState.callShown,
+    akraState.onCall,
+  ]);
+
   return (
     <div className={cn("pointer-events-none relative px-4", simpleDock ? "pb-4" : "pb-3")}>
       {speechError && <div className="pointer-events-auto mb-2 flex w-full items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[12px] text-warning">
@@ -776,7 +1002,7 @@ export function Composer({
           }}
           onEdit={locked ? undefined : editQueued}
         /><FollowConversationSide bot={bot} group={group} />
-        <div className="relative">
+        <div className="relative" style={akraBoard ? { display: "none" } : undefined}>
           {/* Plain canvas from the composer's middle down, so the transcript wraps the corners of its top half. The
               phone row starts it at the top in both modes: its + stands apart from the pill. */}
           <div
@@ -986,6 +1212,17 @@ export function Composer({
         </div>
         </div>
       </div>
+      {akraBoard && (
+        <div
+          ref={callBridgeRef}
+          aria-hidden="true"
+          data-akra-call-bridge=""
+          style={{ position: "fixed", left: "-9999px", top: "-9999px", width: 1, height: 1, overflow: "hidden", opacity: 0, pointerEvents: "none" }}
+        >
+          {callShown && bot && !group && !placed && <CallButton bot={bot} placement="composer" modeMenu={false} />}
+          {callShown && group && !advanced && <GroupCallButton group={group} members={members ?? []} placement="composer" />}
+        </div>
+      )}
       <div className="pointer-events-auto">{approvalDialogs}</div>{threadCommandDialog}{devsEmail.dialog}{scheduleOpen && group && createPortal(<Suspense fallback={null}><RoomMessageSchedule group={group} members={members ?? []} bots={bots} description={typedScheduleText ?? ""} mentions={picks.ids(typedScheduleText ?? "")} onClose={() => setScheduleOpen(false)} onSaved={() => { editText(""); picks.clear(); setScheduleOpen(false); }} /></Suspense>, document.body)}
     </div>
   );

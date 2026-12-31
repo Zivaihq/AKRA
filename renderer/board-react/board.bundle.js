@@ -18282,6 +18282,13 @@
       }
       rakazoAgentStage.hidden = true;
     }
+    window.__AKRA_BOARD__ = true;
+    const akraOmbBus = {};
+    window.__AKRA_OMB_BUS__ = akraOmbBus;
+    function akraOmbBridge() {
+      const b = window.__AKRA_OMB_BUS__;
+      return b && typeof b.send === "function" ? b : null;
+    }
     function mountRakazoNative(rawUrl) {
       if (!rakazoAgentStage || !window.NF || !window.NF.NativeWidgetHost || !rawUrl) return false;
       const base = String(rawUrl).replace(/\/*$/, "/");
@@ -18336,7 +18343,23 @@
       rakazoLoadedUrl = url;
       rakazoNavigatingUrl = "";
     }
+    function isOmbChatActive() {
+      if (!rakazoAgentStage || rakazoAgentStage.hidden) return false;
+      return !!akraOmbBridge();
+    }
+    function clearBotChatSelection() {
+      if (selectedBotChatWidget() && typeof clearSelection2 === "function") clearSelection2();
+    }
+    if (rakazoAgentStage && rakazoAgentStage.parentElement) {
+      rakazoAgentStage.parentElement.addEventListener("pointerdown", () => {
+        if (!rakazoAgentStage.hidden) clearBotChatSelection();
+      }, true);
+    }
     function rakazoSend(text, files) {
+      const bridge = akraOmbBridge();
+      if (bridge) {
+        return !!bridge.send(String(text || ""));
+      }
       const frame = rakazoFrame && rakazoFrame.contentWindow;
       if (!frame || !rakazoFrameLoaded) return false;
       try {
@@ -20719,6 +20742,11 @@
     function handleBoardWidgetMessage(e) {
       const d = e.data;
       if (!d || typeof d !== "object") return;
+      if (d.type === "akra-omb-composer-state" && !d.forwarded) {
+        const state3 = d.state && typeof d.state === "object" ? d.state : null;
+        postToTypingBar({ type: "akra-omb-composer-state", state: state3, forwarded: true });
+        return;
+      }
       if (d.type === "argon-widget:ready" && e.source) {
         const target = objectEls2.find((node) => {
           const frame = node.querySelector && node.querySelector("[data-w-frame]");
@@ -21942,7 +21970,11 @@
         if (!value && !files.length) return;
         const target = value ? selectedBotChatWidget() : null;
         if (target) sendToBotChat(target, value);
-        else createBotChatFromTyping(value);
+        else if (value && isOmbChatActive()) {
+          const bridge = akraOmbBridge();
+          const sent = bridge ? bridge.send(value) : false;
+          if (!sent) orbToast("OpenMausBot could not send that message right now.");
+        } else createBotChatFromTyping(value);
       } else if (d.type === "tb-attach-request") {
         (async () => {
           let picked = null;
@@ -22027,6 +22059,13 @@
       } else if (d.type === "tb-start-sim") {
         startSimulatorFromBar(String(d.provider || "duorex"));
       } else if (d.type === "tb-stop") {
+        const bridge = akraOmbBridge();
+        if (bridge && typeof bridge.stop === "function") {
+          try {
+            bridge.stop();
+          } catch (_) {
+          }
+        }
         const frame = rakazoFrame && rakazoFrame.contentWindow;
         if (frame && rakazoStatus.state === "ready") {
           try {

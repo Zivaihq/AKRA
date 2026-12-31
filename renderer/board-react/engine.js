@@ -3135,6 +3135,17 @@ export function initBoardEngine() {
     rakazoAgentStage.hidden = true;
   }
 
+  window.__AKRA_BOARD__ = true;
+  // Shared OpenMausBot composer bridge. ARGON runs as a native widget whose
+  // scripts see a virtual window proxy, so the composer registers its live
+  // actions/state on this one real object (by reference) instead of writing a
+  // property the typing bar could never read.
+  const akraOmbBus = {};
+  window.__AKRA_OMB_BUS__ = akraOmbBus;
+  function akraOmbBridge() {
+    const b = window.__AKRA_OMB_BUS__;
+    return b && typeof b.send === 'function' ? b : null;
+  }
   function mountRakazoNative(rawUrl) {
     if (!rakazoAgentStage || !window.NF || !window.NF.NativeWidgetHost || !rawUrl) return false;
     const base = String(rawUrl).replace(/\/*$/, '/');
@@ -3186,7 +3197,26 @@ export function initBoardEngine() {
 
   // Hand a prompt (and any picked files) to the live AKRA app. It runs its
   // own send path, so uploads and mentions behave like typed messages.
+  function isOmbChatActive() {
+    if (!rakazoAgentStage || rakazoAgentStage.hidden) return false;
+    return !!akraOmbBridge();
+  }
+
+  function clearBotChatSelection() {
+    if (selectedBotChatWidget() && typeof clearSelection === 'function') clearSelection();
+  }
+
+  if (rakazoAgentStage && rakazoAgentStage.parentElement) {
+    rakazoAgentStage.parentElement.addEventListener('pointerdown', () => {
+      if (!rakazoAgentStage.hidden) clearBotChatSelection();
+    }, true);
+  }
+
   function rakazoSend(text, files) {
+    const bridge = akraOmbBridge();
+    if (bridge) {
+      return !!bridge.send(String(text || ''));
+    }
     const frame = rakazoFrame && rakazoFrame.contentWindow;
     // Deliver whenever the app is loaded, even if the cached status is stale:
     // a missed "ready" event must never swallow what the user typed.
@@ -5824,6 +5854,15 @@ export function initBoardEngine() {
   function handleBoardWidgetMessage(e) {
     const d = e.data;
     if (!d || typeof d !== 'object') return;
+    // Live OpenMausBot composer state relayed from the ARGON widget. The
+    // engine forwards it to the typing bar on the same window, so the forward
+    // itself is marked and never handled here again (otherwise it would
+    // re-enter this handler and loop at full speed).
+    if (d.type === 'akra-omb-composer-state' && !d.forwarded) {
+      const state = d.state && typeof d.state === 'object' ? d.state : null;
+      postToTypingBar({ type: 'akra-omb-composer-state', state, forwarded: true });
+      return;
+    }
     if (d.type === 'argon-widget:ready' && e.source) {
       const target = objectEls.find((node) => {
         const frame = node.querySelector && node.querySelector('[data-w-frame]');
@@ -7059,11 +7098,17 @@ export function initBoardEngine() {
       const value = String(d.text || '').trim();
       const files = Array.isArray(d.files) ? d.files : [];
       if (!value && !files.length) return;
-      // A clicked bot-chat card owns the next Enter: the message goes into
-      // that bot only. With no bot-chat card clicked, every Enter makes a new
-      // bot and a new chat-only card, independently per submit.
+      // A clicked bot-chat card owns the next Enter. Otherwise, when an
+      // OpenMausBot chat is open in ARGON, Enter sends straight into that chat
+      // through its own live backend. With neither active, Enter makes a new
+      // bot and chat-only card.
       const target = value ? selectedBotChatWidget() : null;
       if (target) sendToBotChat(target, value);
+      else if (value && isOmbChatActive()) {
+        const bridge = akraOmbBridge();
+        const sent = bridge ? bridge.send(value) : false;
+        if (!sent) orbToast('OpenMausBot could not send that message right now.');
+      }
       else createBotChatFromTyping(value);
     } else if (d.type === 'tb-attach-request') {
       (async () => {
@@ -7152,6 +7197,10 @@ export function initBoardEngine() {
     } else if (d.type === 'tb-start-sim') {
       startSimulatorFromBar(String(d.provider || 'duorex'));
     } else if (d.type === 'tb-stop') {
+      const bridge = akraOmbBridge();
+      if (bridge && typeof bridge.stop === 'function') {
+        try { bridge.stop(); } catch (_) {}
+      }
       const frame = rakazoFrame && rakazoFrame.contentWindow;
       if (frame && rakazoStatus.state === 'ready') {
         try { frame.postMessage({ type: 'argon-stop' }, '*'); } catch (_) {}

@@ -11,7 +11,7 @@ import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from
 import { motion, AnimatePresence } from 'motion/react';
 import { MicIcon } from './Icons';
 import { playSound } from '../utils/audio';
-import { X, Paperclip, Image as ImageIcon, FileText, Settings, ShieldCheck, Pencil, LayoutGrid } from 'lucide-react';
+import { X, Paperclip, Image as ImageIcon, FileText, Settings, ShieldCheck, Pencil, LayoutGrid, Mic, AudioLines, PhoneOff, Shrink, RotateCcw, Square } from 'lucide-react';
 import { RobotHead } from 'robot-heads';
 import { useMicrophone } from 'voice-glow';
 import { NotchSettingsPanel, type NotchSettings, type NotchState } from './NotchSettingsPanel';
@@ -35,6 +35,64 @@ type PermissionItem = { key: string; label: string; status: string };
 // One attachment pill. The host picker returns name + path + byte size; the
 // typing bar's bridge owns the submitted list, React only renders it.
 type Attachment = { name: string; type?: string; size?: number | string; path?: string };
+
+type OmbComposerState = {
+  active: boolean;
+  targetType: 'bot' | 'group';
+  targetId: string;
+  targetName: string;
+  threadId: string;
+  busy: boolean;
+  stoppable: boolean;
+  locked: boolean;
+  blocking: boolean;
+  contextPercent: number | null;
+  contextTokens: number | null;
+  contextWindow: number | null;
+  contextTone: string;
+  canCompact: boolean;
+  canStartFresh: boolean;
+  micShown: boolean;
+  recording: boolean;
+  callShown: boolean;
+  onCall: boolean;
+  callLabel?: string;
+  callUnavailable?: boolean;
+};
+
+type OmbComposerBridge = {
+  send: (text: string) => boolean;
+  stop: () => void;
+  compact: () => Promise<{ ok: boolean; error?: string }>;
+  startFresh: () => Promise<{ ok: boolean; error?: string }>;
+  toggleCall: () => boolean;
+  getState: () => OmbComposerState;
+};
+
+function getOmbBridge(): OmbComposerBridge | null {
+  // The engine owns the shared bus object (renderer/board-react/engine.js
+  // window.__AKRA_OMB_BUS__); ARGON's composer registers its actions on it by
+  // reference so the main typing bar can drive the live chat.
+  const bridge = (window as unknown as { __AKRA_OMB_BUS__?: OmbComposerBridge }).__AKRA_OMB_BUS__;
+  return bridge && typeof bridge.send === 'function' ? bridge : null;
+}
+
+function formatTokens(n: number | null | undefined): string {
+  if (!n || !Number.isFinite(n)) return '0';
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${Math.round(n / 1_000)}K`;
+  return String(Math.round(n));
+}
+
+function OmbContextGauge({ percent }: { percent: number | null }) {
+  const angle = percent === null ? 45 : -120 + 2.4 * Math.min(100, Math.max(0, percent));
+  return (
+    <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3.34 19a10 10 0 1 1 17.32 0" />
+      <path d="M12 14V8.34" transform={`rotate(${angle} 12 14)`} />
+    </svg>
+  );
+}
 
 function isImageAttachment(file: Attachment): boolean {
   if (file.type && file.type.startsWith('image/')) return true;
@@ -131,6 +189,98 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
   // Height limit from host (board window). The drawer must not exceed this
   // or it will be clipped at the top of the iframe.
   const [maxDrawerHeight, setMaxDrawerHeight] = useState<number>(0);
+
+  // Live OpenMausBot chat composer bridge (context, mic, call, stop).
+  const [omb, setOmb] = useState<OmbComposerState | null>(() => {
+    try { return getOmbBridge()?.getState() ?? null; } catch { return null; }
+  });
+  const [ombContextOpen, setOmbContextOpen] = useState(false);
+  const [ombContextBusy, setOmbContextBusy] = useState<'compact' | 'fresh' | null>(null);
+  const [ombContextNote, setOmbContextNote] = useState('');
+
+  useEffect(() => {
+    const sync = (detail: unknown) => {
+      if (detail && typeof detail === 'object') {
+        setOmb(detail as OmbComposerState);
+      } else {
+        setOmb(null);
+        setOmbContextOpen(false);
+      }
+    };
+    // The engine relays the composer's live state (it can change while a reply
+    // streams, so it is pushed on every relevant change) and forwards a null
+    // when ARGON has no open chat.
+    const onForwarded = (event: MessageEvent<{ type?: string; state?: unknown }>) => {
+      const data = event.data;
+      if (!data || data.type !== 'akra-omb-composer-state') return;
+      sync(data.state);
+    };
+    window.addEventListener('message', onForwarded);
+    // Fallback push for the moment a bus appears (ARGON opens after the bar).
+    let poll: number | null = null;
+    try {
+      if (getOmbBridge()?.getState()) {
+        sync(getOmbBridge()?.getState());
+      } else {
+        poll = window.setInterval(() => {
+          const s = getOmbBridge()?.getState();
+          if (s) {
+            sync(s);
+            if (poll !== null) window.clearInterval(poll);
+            poll = null;
+          }
+        }, 600);
+      }
+    } catch {}
+    return () => {
+      window.removeEventListener('message', onForwarded);
+      if (poll !== null) window.clearInterval(poll);
+    };
+  }, []);
+
+  const handleOmbCompact = useCallback(async () => {
+    const bridge = getOmbBridge();
+    if (!bridge || ombContextBusy) return;
+    setOmbContextBusy('compact');
+    setOmbContextNote('');
+    const res = await bridge.compact();
+    setOmbContextBusy(null);
+    setOmbContextNote(res.ok ? 'Compacting conversation…' : (res.error || 'Could not compact.'));
+    if (res.ok && soundOn) playSound('select');
+  }, [ombContextBusy, soundOn]);
+
+  const handleOmbStartFresh = useCallback(async () => {
+    const bridge = getOmbBridge();
+    if (!bridge || ombContextBusy) return;
+    setOmbContextBusy('fresh');
+    setOmbContextNote('');
+    const res = await bridge.startFresh();
+    setOmbContextBusy(null);
+    if (res.ok) {
+      setOmbContextOpen(false);
+      if (soundOn) playSound('select');
+    } else {
+      setOmbContextNote(res.error || 'Could not start fresh.');
+    }
+  }, [ombContextBusy, soundOn]);
+
+  const handleOmbCall = useCallback(() => {
+    const bridge = getOmbBridge();
+    if (!bridge) {
+      onNotify?.('Open a chat in ARGON to start a call');
+      return;
+    }
+    const ok = bridge.toggleCall();
+    if (!ok) onNotify?.('Voice call is not available for this chat right now');
+    else if (soundOn) playSound('select');
+  }, [onNotify, soundOn]);
+
+  const handleOmbStop = useCallback(() => {
+    const bridge = getOmbBridge();
+    if (!bridge) return;
+    bridge.stop();
+    if (soundOn) playSound('close');
+  }, [soundOn]);
 
   const updateSetting = useCallback(
     (patch: { sound?: boolean; amberCaret?: boolean; model?: ModelId }) => {
@@ -548,6 +698,11 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (ombContextOpen) {
+          setOmbContextOpen(false);
+          if (soundOn) playSound('close');
+          return;
+        }
         if (isOpen) {
           setIsOpen(false);
           if (soundOn) playSound('close');
@@ -587,7 +742,7 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [query, soundOn, isListening, stopListening, onNotify, isOpen, attachments]);
+  }, [query, soundOn, isListening, stopListening, onNotify, isOpen, ombContextOpen, attachments]);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;
@@ -1002,6 +1157,85 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
         )}
       </AnimatePresence>
 
+      {/* OpenMausBot Context popover (white UI, square corners, no MetalFx). */}
+      {ombContextOpen && omb && (
+        <div
+          role="dialog"
+          aria-label="Conversation context"
+          data-omb-context-panel=""
+          onClick={(e) => e.stopPropagation()}
+          className="mb-2 w-[300px] max-w-[94vw] self-end border border-black/15 bg-white text-[#1d1d1f] shadow-[0_12px_32px_-12px_rgba(0,0,0,0.22)]"
+        >
+          <div className="flex items-center justify-between border-b border-black/10 px-3 py-2">
+            <div className="min-w-0">
+              <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#86868b]">Context</div>
+              <div className="truncate text-[12px] font-semibold text-[#1d1d1f]">{omb.targetName || 'OpenMausBot chat'}</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOmbContextOpen(false)}
+              aria-label="Close context menu"
+              className="flex size-6 items-center justify-center border border-transparent text-[#515154] hover:border-black/10 hover:bg-[#f5f5f7] cursor-pointer"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
+          <div className="px-3 py-2.5">
+            {omb.contextPercent !== null ? (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-medium text-[#1d1d1f]">{omb.contextPercent}% used</span>
+                  <span className="font-mono text-[#515154]">
+                    {formatTokens(omb.contextTokens)} / {formatTokens(omb.contextWindow)}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full bg-[#f2f2f3]">
+                  <div
+                    className={
+                      omb.contextTone === 'danger'
+                        ? 'h-full bg-[#d70015]'
+                        : omb.contextTone === 'warning'
+                          ? 'h-full bg-[#b25000]'
+                          : 'h-full bg-[#007aff]'
+                    }
+                    style={{ width: `${Math.min(100, Math.max(0, omb.contextPercent))}%` }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <p className="text-[11px] leading-snug text-[#86868b]">
+                Token usage will appear once the bot answers in this thread.
+              </p>
+            )}
+            {ombContextNote && (
+              <p className="mt-2 text-[11px] text-[#515154]">{ombContextNote}</p>
+            )}
+          </div>
+          <div className="flex flex-col border-t border-black/10">
+            <button
+              type="button"
+              data-omb-compact=""
+              disabled={!omb.canCompact || ombContextBusy !== null}
+              onClick={handleOmbCompact}
+              className="flex items-center gap-2 px-3 py-2 text-left text-[12px] font-medium text-[#1d1d1f] hover:bg-[#f5f5f7] disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
+            >
+              <Shrink className="size-3.5 text-[#515154]" />
+              <span>{ombContextBusy === 'compact' ? 'Compacting…' : 'Compact conversation'}</span>
+            </button>
+            <button
+              type="button"
+              data-omb-start-fresh=""
+              disabled={!omb.canStartFresh || ombContextBusy !== null}
+              onClick={handleOmbStartFresh}
+              className="flex items-center gap-2 border-t border-black/10 px-3 py-2 text-left text-[12px] font-medium text-[#1d1d1f] hover:bg-[#f5f5f7] disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
+            >
+              <RotateCcw className="size-3.5 text-[#515154]" />
+              <span>{ombContextBusy === 'fresh' ? 'Starting fresh…' : 'Start fresh'}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* STANDALONE FROSTED GLASS TYPING PILL (HEIGHT: 80px) */}
       <div
         className={`w-full px-5 flex justify-between relative transition-all duration-200 spotlight-glass-top cursor-text shadow-2xl ${
@@ -1060,7 +1294,11 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
                   isListening ? 'text-amber-300 animate-pulse' : 'text-white/80'
                 } mac-text-shadow`}
               >
-                {isListening ? 'Transcribing voice... Speak now' : 'Search or Ask'}
+                {isListening
+                  ? 'Transcribing voice... Speak now'
+                  : omb && omb.targetName
+                    ? `Message ${omb.targetName}…`
+                    : 'Search or Ask'}
               </span>
             </div>
           ) : (
@@ -1115,9 +1353,10 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
           />
         </div>
 
-        {/* Right side controls: Clear '✕' + the drawer button. Writing sends
-            itself, so the bar has no send button. */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        {/* Right side controls: Clear '✕' + the three OpenMausBot composer
+            buttons (Context, Mic, Call) styled white/square without MetalFx,
+            plus Stop while a bot is busy, and the drawer button (MetalFx). */}
+        <div className="flex items-center gap-1.5 shrink-0 mr-11">
           {query && (
             <button
               type="button"
@@ -1128,6 +1367,104 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
             >
               <X className="w-4 h-4" />
             </button>
+          )}
+          {/* The three OpenMausBot composer buttons appear with an active
+              OpenMausBot chat: the bar switches to that chat's own composer
+              controls instead of keeping a second input inside ARGON. */}
+          {omb && omb.busy && omb.stoppable && (
+            <button
+              type="button"
+              data-omb-action="stop"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleOmbStop();
+              }}
+              title="Stop reply"
+              aria-label="Stop reply"
+              className="flex size-8 items-center justify-center border border-[#1d1d1f] bg-[#1d1d1f] text-white hover:bg-black cursor-pointer"
+            >
+              <Square className="size-3 fill-current" />
+            </button>
+          )}
+          {omb && (
+          <>
+          {/* 1. Context gauge / menu (from OpenMausBot composer) */}
+          <button
+            type="button"
+            data-omb-action="context"
+            aria-haspopup="dialog"
+            aria-expanded={ombContextOpen}
+            aria-label={
+              omb.contextPercent !== null
+                ? `Context (${omb.contextPercent}% used)`
+                : 'Conversation context'
+            }
+            title={
+              omb.contextPercent !== null
+                ? `Context: ${omb.contextPercent}% used`
+                : 'Conversation context'
+            }
+            onClick={(e) => {
+              e.stopPropagation();
+              setOmbContextNote('');
+              setOmbContextOpen((open) => !open);
+              if (soundOn) playSound('select');
+            }}
+            className={`flex size-8 items-center justify-center border transition-colors cursor-pointer ${
+              ombContextOpen
+                ? 'border-[#007aff] bg-[#eaf3ff] text-[#0055b3]'
+                : omb.contextTone === 'danger'
+                  ? 'border-[#d70015]/40 bg-white text-[#d70015] hover:bg-[#fff5f5]'
+                  : omb.contextTone === 'warning'
+                    ? 'border-[#b25000]/40 bg-white text-[#b25000] hover:bg-[#fff8f0]'
+                    : 'border-black/15 bg-white text-[#1d1d1f] hover:bg-[#f5f5f7]'
+            }`}
+          >
+            <OmbContextGauge percent={omb.contextPercent} />
+          </button>
+          {/* 2. Dictation / Mic (from OpenMausBot composer) */}
+          <button
+            type="button"
+            data-omb-action="mic"
+            aria-pressed={isListening || mic.state === 'live'}
+            aria-label={isListening || mic.state === 'live' ? 'Stop voice dictation' : 'Voice dictation'}
+            title={isListening || mic.state === 'live' ? 'Stop voice dictation' : 'Voice dictation'}
+            onClick={(e) => {
+              e.stopPropagation();
+              void handleMicToggle();
+            }}
+            className={`flex size-8 items-center justify-center border transition-colors cursor-pointer ${
+              isListening || mic.state === 'live'
+                ? 'border-[#d70015] bg-[#d70015] text-white'
+                : 'border-black/15 bg-white text-[#1d1d1f] hover:bg-[#f5f5f7]'
+            }`}
+          >
+            <Mic className="size-3.5" />
+          </button>
+          {/* 3. Voice Call (from OpenMausBot composer) */}
+          <button
+            type="button"
+            data-omb-action="call"
+            disabled={!omb.callShown}
+            aria-pressed={Boolean(omb.onCall)}
+            aria-label={omb.onCall ? 'End call' : (omb.callLabel || 'Start call')}
+            title={omb.onCall ? 'End call' : (omb.callLabel || 'Start call')}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleOmbCall();
+            }}
+            className={`relative flex size-8 items-center justify-center border transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
+              omb.onCall
+                ? 'border-[#d70015] bg-[#d70015] text-white'
+                : 'border-black/15 bg-white text-[#1d1d1f] hover:bg-[#f5f5f7]'
+            }`}
+          >
+            {omb.onCall ? <PhoneOff className="size-3.5" /> : <AudioLines className="size-3.5" />}
+            {omb.callUnavailable && !omb.onCall && (
+              <span aria-hidden="true" className="absolute right-1 top-1 size-1.5 bg-[#b25000]" />
+            )}
+          </button>
+          </>
           )}
         </div>
 
