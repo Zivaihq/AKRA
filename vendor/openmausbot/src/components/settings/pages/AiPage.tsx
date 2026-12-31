@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { t } from "@/lib/i18n";
 import { AdminOnly } from "../../AdminOnly";
 import { AutomaticRecoverySettings } from "../../AutomaticRecoverySettings";
-import { CodingAgentsPool } from "../../CodingAgentsPool";
 import { ContinueAfterLimitSetting } from "../../ContinueAfterLimitSetting";
 import { DecisionModelSettings } from "../../DecisionModelSettings";
+import { AgentPoolSettings } from "../../AgentPoolSettings";
 import { EnginesSettings, OwnSignInSettings } from "../../EnginesSettings";
+import { FreeLlmApiSettings } from "../../FreeLlmApiSettings";
 import { ImageGenerationSettings } from "../../ImageGenerationSettings";
 import { SettingsFoldRow, SettingsGroup, SettingsRows } from "../../SettingsPrimitives";
 import { VideoGenerationSettings } from "../../VideoGenerationSettings";
@@ -31,10 +32,9 @@ export function AiPage() {
     <AdminOnly>
       <div data-settings-block="providers" className="flex scroll-mt-4 flex-col gap-6">
         <EnginesSettings simple more={{ id: "ai-more", open: more, onToggle: () => setMore((open) => !open) }} />
+        <AgentPoolSettings />
       </div>
-      <SettingsGroup label="Coding agents" description="One model list from every coding agent on this computer." block="coding-agents">
-        <CodingAgentsPool />
-      </SettingsGroup>
+      <FreeLlmApiSettings />
       {!ctx.advanced && (
         <SettingsGroup block="ai-keys-fold">
           <SettingsRows>

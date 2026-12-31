@@ -276,6 +276,11 @@ function createAiHub({ vault, fetchImpl = globalThis.fetch, timeoutMs = DEFAULT_
 
   async function chat({ provider = 'freellmapi', messages, model, temperature, maxTokens } = {}) {
     if (!Array.isArray(messages) || !messages.length) throw new Error('chat() needs at least one message');
+    // The embedded FreeLLMAPI router can be stopped when the OpenMausBot stack
+    // stops; bring it back on demand for any request that targets it.
+    if (provider === 'freellmapi') {
+      try { await require('./freellmapi').start(); } catch (_) {}
+    }
     const resolved = await resolveProvider(provider);
     if (resolved.requiresKey && !resolved.apiKey) throw new Error(resolved.label + ' needs an API key (add it in the Vault tab)');
     if (typeof fetchImpl !== 'function') throw new Error('No fetch implementation available');

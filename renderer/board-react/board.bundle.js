@@ -18668,7 +18668,8 @@
       if (result && result.running && result.endpoint) {
         rkLlmState("on", "Running");
         rkLlmShow(true);
-        if (rkLlmFrame.getAttribute("src") !== result.endpoint + "/") rkLlmFrame.src = result.endpoint + "/";
+        const frameUrl = (result.embedEndpoint || result.endpoint) + "/";
+        if (rkLlmFrame.getAttribute("src") !== frameUrl) rkLlmFrame.src = frameUrl;
       } else {
         rkLlmState("off", "Unavailable");
         rkLlmShow(false);

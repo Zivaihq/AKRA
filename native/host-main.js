@@ -2181,6 +2181,9 @@ async function refreshRakazoStatus(force = false) {
 function stopRakazo() {
   rakazo.run += 1;
   ombUi.stop();
+  // FreeLLMAPI is part of the OpenMausBot stack: it stops with the stack and
+  // comes back with it (or when the ARGON FreeLLMAPI tab asks for it again).
+  try { freeLlmApi.stop(); } catch (_) {}
   const children = rakazo.children.slice();
   rakazo.children = [];
   for (const child of children) {
@@ -2342,6 +2345,13 @@ function startRakazoStack() {
     staticUi = true;
   } catch (_) {}
   if (!staticUi) launch('dev');
+  // The embedded FreeLLMAPI router is part of the OpenMausBot stack. Its
+  // dashboard is embedded in the OpenMausBot AI settings; starting it here
+  // keeps it available whenever ARGON is open, even after the stack was
+  // stopped and started again.
+  freeLlmApi.start().then((status) => {
+    if (status && status.error) console.warn('[freellmapi] start failed: ' + status.error);
+  }).catch((error) => console.warn('[freellmapi] start failed:', error && error.message));
   waitForRakazo(run);
   return rakazoSnapshot();
 }
@@ -4400,8 +4410,10 @@ app.whenReady().then(async () => {
     console.warn('MCP HTTP server not started:', error.message);
   }
 
-  // FreeLLMAPI is now part of OpenMausBot: its server starts inside the
-  // OpenMausBot stack and its dashboard lives in the OpenMausBot AI settings.
+  // FreeLLMAPI is part of OpenMausBot now: its dashboard lives in the
+  // OpenMausBot AI settings, the OpenMausBot stack starts its server with the
+  // stack, and the launch start above keeps existing Claude Code setups on
+  // 127.0.0.1:31415 working before ARGON is opened.
 
   // Embedded ComfyUI, voicebox, hyperframes and OpenWhispr are started on
   // demand: the ARGON rail boots a service only when its tab is opened and

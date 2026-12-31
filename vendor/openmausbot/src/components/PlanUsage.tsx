@@ -258,7 +258,7 @@ export const PLAN_USAGE_REFRESH_MS = 5 * 60_000;
 const QUIET_READ_TIMEOUT_MS = 30_000;
 const SERVER_ANSWER_KEPT_MS = 45_000;
 
-function usePlanUsage() {
+export function usePlanUsage() {
   const [report, setReport] = useState<PlanUsageReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -437,7 +437,7 @@ export function PlanUsage() {
                           </div>
                         ))}
                       </div>
-                    ) : (
+                    ) : (provider.weekly.available || provider.fiveHour.available || provider.extra.length === 0) && (
                       <AccountWindows weekly={provider.weekly} fiveHour={provider.fiveHour} now={now} />
                     )}
                     {provider.driver === "codex" && provider.codexCredits === true && (

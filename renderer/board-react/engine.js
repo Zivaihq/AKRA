@@ -3550,7 +3550,11 @@ export function initBoardEngine() {
     if (result && result.running && result.endpoint) {
       rkLlmState('on', 'Running');
       rkLlmShow(true);
-      if (rkLlmFrame.getAttribute('src') !== result.endpoint + '/') rkLlmFrame.src = result.endpoint + '/';
+      // Frame the dashboard through AKRA's loopback embed proxy: the upstream
+      // server refuses framing (X-Frame-Options / frame-ancestors), and the
+      // native WKWebView has no response-header filter to strip them.
+      const frameUrl = (result.embedEndpoint || result.endpoint) + '/';
+      if (rkLlmFrame.getAttribute('src') !== frameUrl) rkLlmFrame.src = frameUrl;
     } else {
       rkLlmState('off', 'Unavailable');
       rkLlmShow(false);
