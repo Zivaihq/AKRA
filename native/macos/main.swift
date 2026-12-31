@@ -139,7 +139,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         shellLog("[AKRA] ready")
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    // Keep the app and its dock icon alive when the board is closed, so
+    // popped-out widget windows and ARGON keep working on their own.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationWillTerminate(_ notification: Notification) {
         terminating = true
@@ -149,7 +151,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag { window?.makeKeyAndOrderFront(nil) }
+        if window == nil || !window.isVisible {
+            window?.makeKeyAndOrderFront(nil)
+        } else if window.isMiniaturized {
+            window.deminiaturize(nil)
+            window.makeKeyAndOrderFront(nil)
+        }
+        NSApp.activate(ignoringOtherApps: true)
         return true
     }
 
@@ -364,6 +372,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         let windowItem = NSMenuItem()
         main.addItem(windowItem)
         let windowMenu = NSMenu(title: "Window")
+        windowMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         windowMenu.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
         windowMenu.addItem(NSMenuItem.separator())
@@ -557,15 +566,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         return nil
     }
 
+    // One window per popped-out widget or app. Opening the same one again
+    // focuses the existing window instead of creating a second copy.
+    func popoutId(from url: URL) -> String? {
+        guard url.path.hasSuffix("/renderer/popout.html") else { return nil }
+        let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        return comps?.queryItems?.first(where: { $0.name == "id" })?.value
+    }
+
+    func childWindowKey(for url: URL) -> String {
+        if let id = popoutId(from: url), !id.isEmpty { return "popout:" + id }
+        return "url:" + url.absoluteString
+    }
+
     func openChildWindow(url: URL) {
-        let isPopout = url.path.hasSuffix("/renderer/popout.html")
-        let size = isPopout ? NSSize(width: 760, height: 700) : NSSize(width: 1100, height: 760)
+        let key = childWindowKey(for: url)
+        if let existing = childWindows.first(where: { childWindowKeys[ObjectIdentifier($0)] == key }) {
+            if existing.isMiniaturized { existing.deminiaturize(nil) }
+            existing.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            shellLog("[AKRA] focus existing child window key=\(key) title=\(existing.title)")
+            return
+        }
+        let popout = popoutId(from: url)
+        let isPopout = popout != nil
+        let isArgon = popout == "rakazo"
+        let size = isArgon ? NSSize(width: 1220, height: 820) : (isPopout ? NSSize(width: 760, height: 700) : NSSize(width: 1100, height: 760))
         let w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        w.title = url.host == "127.0.0.1" && url.port == 5199 ? "OpenMausBot" : "AKRA"
-        if isPopout { w.minSize = NSSize(width: 360, height: 360) }
-        w.center()
+        w.title = isArgon ? "ARGON" : (url.host == "127.0.0.1" && url.port == 5199 ? "OpenMausBot" : "AKRA")
+        if isPopout {
+            w.minSize = isArgon ? NSSize(width: 720, height: 520) : NSSize(width: 360, height: 360)
+        }
         w.delegate = self
         w.isReleasedWhenClosed = false
+        // Popped-out windows remember their size and position like a normal
+        // Mac app; the first open is centred.
+        let restored = isPopout && w.setFrameAutosaveName("AKRA-popout-" + (popout ?? "widget"))
+        if !restored { w.center() }
         let config = WKWebViewConfiguration()
         config.websiteDataStore = WKWebsiteDataStore.default()
         config.defaultWebpagePreferences.allowsContentJavaScript = true
@@ -584,17 +621,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             DispatchQueue.main.async { w?.title = title }
         }
         titleObservers[ObjectIdentifier(w)] = observer
+        childWindows.append(w)
+        childWindowKeys[ObjectIdentifier(w)] = key
+        shellLog("[AKRA] open child window key=\(key) title=\(w.title) size=\(Int(w.frame.width))x\(Int(w.frame.height))")
         web.load(URLRequest(url: url))
         w.makeKeyAndOrderFront(nil)
-        childWindows.append(w)
+        NSApp.activate(ignoringOtherApps: true)
     }
     var childWindows: [NSWindow] = []
+    var childWindowKeys: [ObjectIdentifier: String] = [:]
     var titleObservers: [ObjectIdentifier: NSKeyValueObservation] = [:]
 
     func windowWillClose(_ notification: Notification) {
-        guard let closed = notification.object as? NSWindow, closed !== window else { return }
+        guard let closed = notification.object as? NSWindow else { return }
+        if closed === window {
+            // Closing the board must not quit the app or close its popped-out
+            // widgets; the dock icon brings the board back.
+            shellLog("[AKRA] main window closed; child windows=\(childWindows.count)")
+            return
+        }
         childWindows.removeAll { $0 === closed }
+        childWindowKeys.removeValue(forKey: ObjectIdentifier(closed))
         titleObservers.removeValue(forKey: ObjectIdentifier(closed))
+        shellLog("[AKRA] child window closed; child windows=\(childWindows.count)")
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {

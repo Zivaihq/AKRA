@@ -2606,8 +2606,11 @@
 
   // renderer/popout/popout.js
   var WIDGETS_KEY = "wb:v1:widgets";
+  var ARGON_ID = "rakazo";
+  var ARGON_DEFAULT_URL = "http://127.0.0.1:5199/";
   var params = new URLSearchParams(window.location.search);
   var widgetId = String(params.get("id") || "");
+  var widgetSync = typeof BroadcastChannel === "function" ? new BroadcastChannel("akra-widgets-v1") : null;
   var root = document.getElementById("popout-root");
   var statusEl = document.getElementById("popout-status");
   var statusTitleEl = document.getElementById("popout-status-title");
@@ -2683,11 +2686,49 @@
   }
   function saveWidget(widget2) {
     const all = readRegistry();
-    all[widget2.id || widgetId] = widget2;
+    const id = widget2.id || widgetId;
+    all[id] = widget2;
     try {
       localStorage.setItem(WIDGETS_KEY, JSON.stringify(all));
     } catch (_) {
     }
+    try {
+      if (widgetSync) widgetSync.postMessage({ type: "state", id, state: widget2.sdkState || {} });
+    } catch (_) {
+    }
+  }
+  if (widgetSync) {
+    widgetSync.onmessage = (event) => {
+      const msg = event && event.data;
+      if (!msg || msg.type !== "widgets" || typeof msg.widgets !== "string") return;
+      if (widgetId === ARGON_ID || !widget) return;
+      let incoming = null;
+      try {
+        incoming = JSON.parse(msg.widgets);
+      } catch (_) {
+        return;
+      }
+      const remote = incoming && incoming[widgetId];
+      if (!remote || typeof remote !== "object") return;
+      const fields = ["name", "kind", "url", "html", "pageId", "widgetId", "botId"];
+      const structural = fields.some((key) => String(remote[key] == null ? "" : remote[key]) !== String(widget[key] == null ? "" : widget[key]));
+      if (structural) {
+        widget = remote;
+        mountWidget();
+        return;
+      }
+      const next = remote.sdkState && typeof remote.sdkState === "object" ? remote.sdkState : {};
+      const prevJson = JSON.stringify(widget.sdkState || {});
+      widget.sdkState = next;
+      if (JSON.stringify(next) === prevJson || !frame) return;
+      try {
+        const host = window.NF && window.NF.NativeWidgetHost && window.NF.NativeWidgetHost.get(frame);
+        if (host && typeof host.deliverBoardMessage === "function") {
+          host.deliverBoardMessage({ type: "argon-widget:state", state: next });
+        }
+      } catch (_) {
+      }
+    };
   }
   var widget = readWidget();
   var frame = null;
@@ -2865,7 +2906,77 @@
     }
     handleWidgetMessage(Object.assign({}, d, { __source: source }));
   });
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+  async function argonBaseUrl(api, onWait) {
+    if (!api || typeof api.invoke !== "function") return ARGON_DEFAULT_URL;
+    let status = null;
+    try {
+      status = await api.invoke("get-rakazo-status");
+    } catch (_) {
+    }
+    if (status && status.state === "ready" && status.url) return status.url;
+    try {
+      status = await api.invoke("start-rakazo");
+    } catch (_) {
+    }
+    if (status && status.state === "ready" && status.url) return status.url;
+    for (let i = 0; i < 120; i += 1) {
+      if (onWait) onWait(i);
+      await sleep(1e3);
+      try {
+        status = await api.invoke("get-rakazo-status");
+      } catch (_) {
+      }
+      if (status && status.state === "ready" && status.url) return status.url;
+      if (status && status.state === "failed") break;
+    }
+    throw new Error(status && status.error || "ARGON did not start.");
+  }
+  async function mountArgon() {
+    document.title = "ARGON";
+    paintBackground();
+    clearStatus();
+    unmountFrame();
+    const token = ++mountToken;
+    const mountFrame = ensureFrame();
+    const frameEl = mountFrame;
+    retryAction = () => {
+      mountArgon();
+    };
+    setStatus("Starting ARGON\u2026", "Booting the agent app and its web interface", false);
+    try {
+      const base = String(await argonBaseUrl(window.electronAPI, (i) => {
+        if (i === 3) setStatus("Starting ARGON\u2026", "This can take a few seconds on the first run.", false);
+      })).replace(/\/+$/, "/");
+      if (token !== mountToken) return;
+      setStatus("Opening ARGON\u2026", "", false);
+      const res = await fetch(base, { cache: "no-cache" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const html = await res.text();
+      if (token !== mountToken) return;
+      if (!window.NF || !window.NF.NativeWidgetHost) throw new Error("The widget runtime could not be loaded.");
+      await window.NF.NativeWidgetHost.mountHtml(frameEl, html, {
+        baseUrl: base,
+        widgetId: "argon",
+        widgetName: "ARGON",
+        fill: true,
+        onReady: () => {
+          if (token === mountToken) clearStatus();
+        }
+      });
+      if (token === mountToken) clearStatus();
+    } catch (err) {
+      if (token !== mountToken) return;
+      showError("ARGON did not open", err && err.message ? err.message : String(err || "ARGON failed to load"), true);
+    }
+  }
   async function mountWidget() {
+    if (widgetId === ARGON_ID) {
+      await mountArgon();
+      return;
+    }
     widget = readWidget();
     if (!widget) {
       document.title = "AKRA";

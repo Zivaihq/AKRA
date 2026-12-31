@@ -704,7 +704,7 @@ export function initBoardEngine() {
     const isNote = el.classList.contains('panel-note');
     const canReload = isUserWidget || isBuiltin;
     const canClose = isUserWidget || isBuiltin || isNote;
-    const canPopout = isUserWidget;
+    const canPopout = isUserWidget || isBuiltin;
     if (source || canReload || canClose || canPopout) {
       const actions = document.createElement('span');
       actions.className = 'obj-name-actions';
@@ -715,7 +715,7 @@ export function initBoardEngine() {
         popout.className = 'n-icon';
         popout.dataset.wPopout = '';
         popout.title = 'Open as separate app';
-        popout.setAttribute('aria-label', 'Open ' + objectTitle(objectId) + ' as a separate app');
+        popout.setAttribute('aria-label', 'Open ' + (isBuiltin ? 'ARGON' : objectTitle(objectId)) + ' as a separate app');
         popout.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3h7v7"/><path d="M21 3l-9 9"/><path d="M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/></svg>';
         actions.appendChild(popout);
       }
@@ -4244,8 +4244,72 @@ export function initBoardEngine() {
     card.dataset.status = status;
   }
 
+  // Widgets popped out into their own window share the same registry and
+  // backend. This channel keeps state live in both windows without a reload.
+  const widgetSync = typeof BroadcastChannel === 'function' ? new BroadcastChannel('akra-widgets-v1') : null;
+
+  function pushWidgetStateToFrame(frame, state) {
+    if (!frame || !window.NF || !window.NF.NativeWidgetHost) return;
+    const host = window.NF.NativeWidgetHost.get(frame);
+    if (!host || typeof host.deliverBoardMessage !== 'function') return;
+    try { host.deliverBoardMessage({ type: 'argon-widget:state', state: state || {} }); } catch (_) {}
+  }
+
+  if (widgetSync) {
+    widgetSync.onmessage = (event) => {
+      const msg = event && event.data;
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'state' && typeof msg.id === 'string') {
+        const local = widgets[msg.id];
+        if (!local) return;
+        const next = msg.state && typeof msg.state === 'object' ? msg.state : {};
+        let same = false;
+        try { same = JSON.stringify(local.sdkState || {}) === JSON.stringify(next); } catch (_) {}
+        local.sdkState = next;
+        local.lastSeen = Date.now();
+        try { localStorage.setItem(WIDGETS_KEY, JSON.stringify(widgets)); } catch (_) {}
+        if (same) return;
+        const el = document.getElementById(msg.id);
+        const frame = el && el.querySelector('[data-w-frame]');
+        if (frame) pushWidgetStateToFrame(frame, next);
+        return;
+      }
+      if (msg.type === 'widgets' && typeof msg.widgets === 'string') {
+        let incoming = null;
+        try { incoming = JSON.parse(msg.widgets); } catch (_) { return; }
+        if (!incoming || typeof incoming !== 'object') return;
+        const fields = ['name', 'kind', 'url', 'html', 'pageId', 'widgetId', 'botId'];
+        Object.keys(widgets).forEach((id) => {
+          const local = widgets[id];
+          const remote = incoming[id];
+          if (!local || !remote || typeof remote !== 'object') return;
+          const structural = fields.some((key) => String(remote[key] == null ? '' : remote[key]) !== String(local[key] == null ? '' : local[key]));
+          const nextState = remote.sdkState && typeof remote.sdkState === 'object' ? remote.sdkState : {};
+          const prevStateJson = JSON.stringify(local.sdkState || {});
+          local.sdkState = nextState;
+          if (Number.isFinite(Number(remote.lastSeen))) local.lastSeen = Number(remote.lastSeen) || local.lastSeen;
+          if (!structural) {
+            if (JSON.stringify(nextState) === prevStateJson) return;
+            const el = document.getElementById(id);
+            const frame = el && el.querySelector('[data-w-frame]');
+            if (frame) pushWidgetStateToFrame(frame, nextState);
+            return;
+          }
+          fields.forEach((key) => { if (remote[key] !== undefined) local[key] = remote[key]; });
+          local.accent = remote.accent || local.accent;
+          const el = document.getElementById(id);
+          if (el) {
+            el.dataset.title = local.name || el.dataset.title || '';
+            mountWidgetFrame(id, true);
+          }
+        });
+      }
+    };
+  }
+
   function saveWidgets() {
     try { localStorage.setItem(WIDGETS_KEY, JSON.stringify(widgets)); } catch (_) {}
+    try { if (widgetSync) widgetSync.postMessage({ type: 'widgets', widgets: JSON.stringify(widgets) }); } catch (_) {}
   }
 
   function nativeWidgetMarkup(widget) {
@@ -5658,10 +5722,11 @@ export function initBoardEngine() {
   // only that widget, sharing the board's local widget registry.
   function openWidgetWindow(id) {
     if (!id) return null;
-    const widget = widgets[id];
-    if (!widget) return null;
+    const isArgon = id === 'rakazo';
+    const widget = isArgon ? null : widgets[id];
+    if (!isArgon && !widget) return null;
     let url = '';
-    if (widget.kind === 'url' && widget.url) {
+    if (widget && widget.kind === 'url' && widget.url) {
       url = widget.url;
     } else {
       const target = new URL('popout.html', window.location.href);
