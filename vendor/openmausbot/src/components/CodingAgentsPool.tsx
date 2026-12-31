@@ -8,8 +8,11 @@ import { useStoreActions, useStoreSelector } from "@/state/store-select";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { ConfirmDialog } from "./ConfirmDialog";
 
-interface OptionChoice { value: string; label: string }
-interface AgentOption { id: "effort" | "variant"; label: string; values: OptionChoice[] }
+interface OptionChoice { id: string; label: string }
+interface LegacyOption { id: string; label: string; values: Array<{ value: string; label: string }> }
+interface SelectDescriptor { id: string; label: string; type: "select"; options: OptionChoice[]; currentValue?: string; role?: "reasoning" | "mode" }
+interface BooleanDescriptor { id: string; label: string; type: "boolean"; currentValue?: boolean; role?: "mode" }
+type ModelOption = SelectDescriptor | BooleanDescriptor;
 interface PooledModel {
   sourceId: string;
   instanceId: string;
@@ -17,7 +20,9 @@ interface PooledModel {
   label: string;
   isDefault: boolean;
   blocked: string | null;
-  options: AgentOption[];
+  options: LegacyOption[];
+  /** One descriptor list for every agent: effort, fast mode, thinking, service tier, variant. */
+  optionDescriptors?: ModelOption[];
 }
 interface AgentSource {
   adapterId: string;
@@ -41,6 +46,16 @@ interface PendingSwitch {
   transition: string;
 }
 
+function optionDescriptorsFor(model: PooledModel): ModelOption[] {
+  if (model.optionDescriptors?.length) return model.optionDescriptors;
+  return model.options.map((option) => ({
+    id: option.id,
+    label: option.label,
+    type: "select" as const,
+    options: option.values.map((value) => ({ id: value.value, label: value.label })),
+  }));
+}
+
 function stateLine(source: AgentSource): string {
   if (!source.installed) return "Not installed";
   if (source.signedIn === false) return "Installed, not signed in";
@@ -56,8 +71,8 @@ function switchNote(transition: string, agent: string, model: string, botName: s
 }
 
 /** One pooled model list from every coding agent on this computer. A row only
- * offers what the engine reported it supports, and Use asks the server what the
- * switch does before it changes the bot's current conversation and default. */
+ * offers what the adapter and engine reported, and Use asks the server what
+ * the switch does before it changes the bot's conversation and default. */
 export function CodingAgentsPool() {
   const { dispatch, refreshInstances } = useStoreActions();
   const bots = useStoreSelector((state) => state.bots);
@@ -72,7 +87,7 @@ export function CodingAgentsPool() {
   const [refreshing, setRefreshing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [pendingSwitch, setPendingSwitch] = useState<PendingSwitch | null>(null);
-  const [choices, setChoices] = useState<Record<string, { effort?: string; variant?: string }>>({});
+  const [choices, setChoices] = useState<Record<string, Record<string, string | boolean>>>({});
 
   const bot = useMemo(() => visibleBots.find((one) => one.id === botId) ?? visibleBots[0], [visibleBots, botId]);
   const limitByEngine = useMemo(() => new Map(limits.map((limit) => [limit.engine, limit])), [limits]);
@@ -97,6 +112,15 @@ export function CodingAgentsPool() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const setChoice = (key: string, id: string, value: string | boolean | undefined) => {
+    setChoices((prev) => {
+      const next = { ...(prev[key] ?? {}) };
+      if (value === undefined || value === "") delete next[id];
+      else next[id] = value;
+      return { ...prev, [key]: next };
+    });
+  };
+
   const applySwitch = (next: PendingSwitch, botIdToUse: string, threadId: string, resetApprovalToAsk = false) => {
     dispatch({
       type: "setModel",
@@ -114,7 +138,12 @@ export function CodingAgentsPool() {
     if (!bot || busy || bot.busy) return;
     const key = `${model.instanceId}:${model.id}`;
     const choice = choices[key] ?? {};
-    const target = { instanceId: model.instanceId, model: model.id, ...choice };
+    const options = Object.fromEntries(Object.entries(choice).filter(([, value]) => (typeof value === "string" ? value !== "" : true)));
+    const target = {
+      instanceId: model.instanceId,
+      model: model.id,
+      ...(Object.keys(options).length ? { options } : {}),
+    };
     const threadId = bot.threadId;
     const currentTask = currentTaskBot(bot, threadId);
     setBusy(key);
@@ -124,13 +153,16 @@ export function CodingAgentsPool() {
       const plan = await api("/api/coding-agents/plan", {
         method: "POST",
         body: JSON.stringify({ current: currentTask.modelSelection, target }),
-      }) as { transition: { type: string; reason?: string } };
+      }) as { transition: { type: string; reason?: string }; target?: { instanceId: string; model: string; options?: Record<string, string | boolean> } };
       if (plan.transition.type === "reject") throw new Error(plan.transition.reason ?? "That agent cannot run a turn now. Nothing was switched.");
+      // The bot's own model selection keeps effort and variant; other options are sent in the shared shape.
+      const chosen = plan.target ?? target;
+      const planOptions = chosen.options ?? options;
       const selection: ModelSelection = {
-        instanceId: model.instanceId,
-        model: model.id,
-        ...(choice.effort ? { effort: choice.effort as ModelSelection["effort"] } : {}),
-        ...(choice.variant ? { variant: choice.variant } : {}),
+        instanceId: chosen.instanceId,
+        model: chosen.model,
+        ...(typeof planOptions.effort === "string" && planOptions.effort ? { effort: planOptions.effort as ModelSelection["effort"] } : {}),
+        ...(typeof planOptions.variant === "string" && planOptions.variant ? { variant: planOptions.variant } : {}),
       };
       const currentDriver = instances.find((one) => one.instanceId === currentTask.modelSelection.instanceId)?.driverKind;
       const nextDriver = instances.find((one) => one.instanceId === model.instanceId)?.driverKind;
@@ -203,26 +235,35 @@ export function CodingAgentsPool() {
                   const key = `${model.instanceId}:${model.id}`;
                   const choice = choices[key] ?? {};
                   const blocked = source.blocked ?? model.blocked;
+                  const descriptors = optionDescriptorsFor(model);
                   return (
                     <li key={key} className="flex flex-wrap items-center gap-2 text-[12px]">
                       <span className="min-w-0 flex-1 truncate font-mono text-ink" title={model.id}>
                         {model.label}
                         {model.isDefault && <span className="ml-1.5 font-sans text-[11px] text-ink-tertiary">default</span>}
                       </span>
-                      {model.options.map((option) => (
+                      {descriptors.map((option) => option.type === "boolean" ? (
+                        <label key={option.id} className="flex items-center gap-1 text-[12px] text-ink-secondary" title={option.label}>
+                          <input
+                            type="checkbox"
+                            aria-label={`${model.label} ${option.label}`}
+                            className="h-3.5 w-3.5 accent-current"
+                            checked={choice[option.id] === true}
+                            onChange={(event) => setChoice(key, option.id, event.target.checked ? true : undefined)}
+                          />
+                          {option.label}
+                        </label>
+                      ) : (
                         <select
                           key={option.id}
                           aria-label={`${model.label} ${option.label}`}
                           className="rounded-lg border border-hairline/40 bg-inset px-2 py-1 text-[12px] text-ink"
-                          value={choice[option.id] ?? ""}
-                          onChange={(event) => setChoices((prev) => ({
-                            ...prev,
-                            [key]: { ...prev[key], [option.id]: event.target.value || undefined },
-                          }))}
+                          value={typeof choice[option.id] === "string" ? choice[option.id] as string : ""}
+                          onChange={(event) => setChoice(key, option.id, event.target.value || undefined)}
                         >
                           <option value="">{`${option.label}: default`}</option>
-                          {option.values.map((value) => (
-                            <option key={value.value} value={value.value}>{value.label}</option>
+                          {option.options.map((value) => (
+                            <option key={value.id} value={value.id}>{value.label}</option>
                           ))}
                         </select>
                       ))}

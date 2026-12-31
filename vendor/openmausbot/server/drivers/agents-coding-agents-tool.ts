@@ -9,7 +9,7 @@ const ROUTE = "/api/internal/coding-agents";
 
 export async function callCodingAgentsTool(context: Pick<ToolCallContext, "client">, args: Record<string, unknown> = {}): Promise<ToolCallResult> {
   const body: Record<string, unknown> = { action: String(args.action ?? "list") };
-  for (const key of ["target", "current", "prompt", "messages"] as const) {
+  for (const key of ["target", "selection", "current", "prompt", "text", "messages", "cwd", "threadId", "timeoutMs", "wait"] as const) {
     if (args[key] !== undefined) body[key] = args[key];
   }
   const answer = await context.client.apiResponse(ROUTE, { method: "POST", body: JSON.stringify(body) });
@@ -25,15 +25,20 @@ const pick = {
 
 export const CODING_AGENTS_TOOL_DEFINITION = {
   name: CODING_AGENTS_TOOL,
-  description: "Pooled coding agents on this computer: list models and state, or plan a switch. Changes nothing.",
+  description: "Coding agents installed on this computer: list agents, models and their per-model options; plan a switch (which agent, which model, and what happens to the conversation); or run a prompt on a chosen agent and model in a working folder. Listing and planning change nothing. Running starts a real agent turn and may run tools in that folder.",
   inputSchema: {
     type: "object",
     additionalProperties: false,
     properties: {
-      action: { type: "string", enum: ["list", "plan"] },
+      action: { type: "string", enum: ["list", "plan", "run", "state"] },
       current: { type: "object" },
       target: pick,
-      prompt: { type: "string" },
+      prompt: { type: "string", description: "The prompt for a run, or the next prompt for a plan handoff." },
+      text: { type: "string", description: "Same as prompt for a run." },
+      cwd: { type: "string", description: "Working folder for a run. Defaults to the server working folder." },
+      threadId: { type: "string", description: "Continue an existing coding-agent thread." },
+      wait: { type: "boolean", description: "Wait for the turn to finish (default true)." },
+      timeoutMs: { type: "number", description: "Maximum wait for a run in milliseconds." },
     },
     required: ["action"],
   },

@@ -1,21 +1,25 @@
 // One shape for every coding agent the person already installed and signed in.
-// An adapter describes one agent; the runtime facts (installed, signed in,
-// models, effort levels, variants) always come from the live engine snapshot,
-// never from this file. A missing thing is reported as missing, never as ready.
+// An adapter describes one agent; runtime facts (installed, signed in, models,
+// effort levels, variants) always come from the live engine snapshot, never
+// from this file. A missing thing is reported as missing, never as ready.
+import type { ProviderOptionDescriptor, ProviderServiceTier } from "./provider.ts";
+
+export type { ProviderOptionDescriptor } from "./contracts.ts";
+export type { ProviderRow, ProviderServiceTier } from "./provider.ts";
 
 /** One model row as GET /api/instances describes it, reduced to what the pool reads. */
 export interface PoolModelOption {
   id: string;
   label?: string;
   provider?: string;
-  /** Effort levels this model accepts when they differ from the engine default. */
   effortLevels?: readonly string[];
-  /** Reasoning / mode variants the catalog reported for this model. */
   variants?: ReadonlyArray<{ id: string; label?: string }>;
-  /** The account's organization turned this model off. */
   orgBlocked?: boolean;
-  /** The installed CLI is too old for this model. */
   needsCliUpdate?: string;
+  fastMode?: boolean;
+  thinking?: boolean;
+  serviceTiers?: ReadonlyArray<string | ProviderServiceTier>;
+  optionDescriptors?: readonly ProviderOptionDescriptor[];
 }
 
 /** One engine row as GET /api/instances describes it, reduced to what the pool reads. */
@@ -24,23 +28,38 @@ export interface PoolInstance {
   driverKind: string;
   displayName?: string;
   models?: { default?: string; options?: PoolModelOption[] };
-  capabilities?: { effortLevels?: readonly string[]; modelVariants?: boolean };
-  snapshot?: { state?: string; authenticated?: boolean; version?: string };
+  capabilities?: {
+    effortLevels?: readonly string[];
+    modelVariants?: boolean;
+    fastMode?: boolean;
+    thinking?: boolean;
+    serviceTiers?: ReadonlyArray<string | ProviderServiceTier>;
+    sessionModelSwitch?: "in-session" | "unsupported";
+    [key: string]: unknown;
+  };
+  snapshot?: {
+    state?: string;
+    authenticated?: boolean;
+    version?: string;
+    reason?: string;
+    missing?: boolean;
+    installing?: boolean;
+    account?: { email?: string; organization?: string; plan?: string; method?: string };
+  };
   enabled?: boolean;
   hidden?: boolean;
   access?: string;
-  /** An organization policy restricts this engine; the person cannot pick it. */
   policy?: { organizationName?: string; reason?: string };
+  [key: string]: unknown;
 }
 
-/** One choice a model offers, drawn only from what the engine reports it supports. */
 export interface OptionChoice {
   value: string;
   label: string;
 }
 
 export interface AgentOption {
-  id: "effort" | "variant";
+  id: string;
   label: string;
   values: OptionChoice[];
 }
@@ -48,14 +67,14 @@ export interface AgentOption {
 export interface PooledModel {
   sourceId: string;
   instanceId: string;
-  /** The engine's own model id, passed through unchanged. */
   id: string;
   label: string;
-  /** The source's default model, when it named one. */
   isDefault: boolean;
-  /** Why this model cannot be chosen now, or null when it can. */
   blocked: string | null;
+  /** Legacy projected options, kept so the current settings UI keeps reading. */
   options: AgentOption[];
+  /** The adapter's per-model option descriptors (source of truth). */
+  optionDescriptors: ProviderOptionDescriptor[];
 }
 
 export interface AgentSource {
@@ -63,35 +82,30 @@ export interface AgentSource {
   instanceId: string;
   driverKind: string;
   displayName: string;
-  /** available: the CLI is installed. The sign-in state is `signedIn`. */
   installed: boolean;
   signedIn: boolean | null;
   version?: string;
   install: string;
   auth: string;
   models: PooledModel[];
-  /** Why this source cannot run a turn now, or null when it can. */
   blocked: string | null;
   accentColor?: string;
+  supportsMultipleInstances: boolean;
+  hasDefaultInstance: boolean;
 }
 
+/** Older shape still exported for code that reads the pool directly. */
 export interface PoolAdapter {
-  /** The catalogue id; also the switch identity's driver part. */
   id: string;
   displayName: string;
-  /** Driver kinds this adapter serves; the first is the canonical one. */
   driverKinds: readonly string[];
-  /** Plain words for a person without this agent installed. */
   install: string;
-  /** Plain words for a person who installed it but is not signed in. */
   auth: string;
   accentColor?: string;
-  /** What the engine reported for one model. Adapters with extra source-specific
-   * options extend the shared readers here. */
   optionsFor?(instance: PoolInstance, modelId: string): AgentOption[];
 }
 
-/** `instanceId` is the source instance, so two accounts of one agent stay apart. */
+/** Older selection shape. New code uses ModelSelection from contracts.ts. */
 export interface PooledSelection {
   instanceId: string;
   model: string;
