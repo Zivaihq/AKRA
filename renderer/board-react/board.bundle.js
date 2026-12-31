@@ -399,8 +399,8 @@
       exports.createRef = function() {
         return { current: null };
       };
-      exports.forwardRef = function(render2) {
-        return { $$typeof: REACT_FORWARD_REF_TYPE, render: render2 };
+      exports.forwardRef = function(render3) {
+        return { $$typeof: REACT_FORWARD_REF_TYPE, render: render3 };
       };
       exports.isValidElement = isValidElement;
       exports.lazy = function(ctor) {
@@ -15502,7 +15502,7 @@
     const zoomPct = document.getElementById("zoomPct");
     const tlTip = document.getElementById("tlTip");
     const view = { w: 0, h: 0, dpr: 1, left: 0, top: 0 };
-    let initialized = false;
+    let initialized2 = false;
     const CAMERA_KEY = "wb:v1:camera";
     let hasSavedCamera = false;
     try {
@@ -15601,8 +15601,8 @@
       const r = canvas.getBoundingClientRect();
       view.left = r.left;
       view.top = r.top;
-      if (!initialized) {
-        initialized = true;
+      if (!initialized2) {
+        initialized2 = true;
         if (!hasSavedCamera) {
           camera.x = view.w / 2;
           camera.y = view.h / 2;
@@ -15617,13 +15617,13 @@
       renderQueued = true;
       requestAnimationFrame(() => {
         renderQueued = false;
-        render2();
+        render3();
       });
     }
     function hideTip() {
       tlTip.style.display = "none";
     }
-    function render2() {
+    function render3() {
       const dpr = view.dpr;
       const s = camera.scale;
       ctx2.setTransform(1, 0, 0, 1, 0, 0);
@@ -15690,15 +15690,15 @@
     const suggGrid = document.getElementById("suggGrid");
     if (suggGrid) {
       SUGGESTIONS.forEach((item) => {
-        const el = document.createElement("button");
-        el.type = "button";
-        el.className = "sugg";
-        el.dataset.accent = item.accent;
-        el.dataset.prompt = item.prompt;
-        el.setAttribute("aria-label", item.title + " \u2014 " + item.desc);
-        el.innerHTML = '<span class="sugg-inner"><span class="sugg-top"><span class="sugg-ico"><svg class="icon" viewBox="0 0 24 24">' + SUGGESTION_ICONS[item.icon] + '</svg></span><span class="sugg-tag">' + item.tag + '</span></span><span class="sugg-title">' + item.title + '</span><span class="sugg-desc">' + item.desc + "</span></span>";
-        el.addEventListener("click", () => triggerSuggestion(el));
-        suggGrid.appendChild(el);
+        const el2 = document.createElement("button");
+        el2.type = "button";
+        el2.className = "sugg";
+        el2.dataset.accent = item.accent;
+        el2.dataset.prompt = item.prompt;
+        el2.setAttribute("aria-label", item.title + " \u2014 " + item.desc);
+        el2.innerHTML = '<span class="sugg-inner"><span class="sugg-top"><span class="sugg-ico"><svg class="icon" viewBox="0 0 24 24">' + SUGGESTION_ICONS[item.icon] + '</svg></span><span class="sugg-tag">' + item.tag + '</span></span><span class="sugg-title">' + item.title + '</span><span class="sugg-desc">' + item.desc + "</span></span>";
+        el2.addEventListener("click", () => triggerSuggestion(el2));
+        suggGrid.appendChild(el2);
       });
     }
     const byId = {};
@@ -15756,17 +15756,17 @@
     const measureEl = document.getElementById("measure");
     let selectedEl = null;
     function applyObject2(target) {
-      const el = typeof target === "string" ? document.getElementById(target) : target;
-      if (!el) return;
-      const id = el.dataset.id;
+      const el2 = typeof target === "string" ? document.getElementById(target) : target;
+      if (!el2) return;
+      const id = el2.dataset.id;
       const s = state2[id];
       if (!s) return;
-      el.style.left = s.x + "px";
-      el.style.top = s.y + "px";
-      el.style.width = s.w + "px";
-      el.style.height = s.h + "px";
-      el.style.zIndex = String(s.z);
-      positionNameBadge(el);
+      el2.style.left = s.x + "px";
+      el2.style.top = s.y + "px";
+      el2.style.width = s.w + "px";
+      el2.style.height = s.h + "px";
+      el2.style.zIndex = String(s.z);
+      positionNameBadge(el2);
     }
     function restoreHistorical(p) {
       if (!p || !p.id) return false;
@@ -15925,11 +15925,11 @@
       }
     }
     window.AKRA_APPLY_HISTORY = applyHistoryAction;
-    function positionNameBadge(el) {
-      const id = el.dataset.id;
+    function positionNameBadge(el2) {
+      const id = el2.dataset.id;
       const s = state2[id];
       if (!s) return;
-      const badge = nameBadgeFor(el);
+      const badge = nameBadgeFor(el2);
       const label = badge.querySelector(".obj-name-text");
       if (label) label.textContent = objectTitle(id);
       badge.style.left = s.x + "px";
@@ -15939,8 +15939,8 @@
     const nameBadges = /* @__PURE__ */ new Map();
     const widgets2 = {};
     const worldEl = document.getElementById("world");
-    function nameBadgeFor(el) {
-      const id = el.dataset.id;
+    function nameBadgeFor(el2) {
+      const id = el2.dataset.id;
       let badge = nameBadges.get(id);
       if (badge) return badge;
       badge = document.createElement("div");
@@ -15949,11 +15949,11 @@
       const label = document.createElement("span");
       label.className = "obj-name-text";
       badge.appendChild(label);
-      const source = el.querySelector("template[data-w-actions]");
-      const objectId = el.dataset.id;
+      const source = el2.querySelector("template[data-w-actions]");
+      const objectId = el2.dataset.id;
       const isUserWidget = !!widgets2[objectId];
       const isBuiltin = objectId === "rakazo";
-      const isNote = el.classList.contains("panel-note");
+      const isNote = el2.classList.contains("panel-note");
       const canReload = isUserWidget || isBuiltin;
       const canClose = isUserWidget || isBuiltin || isNote;
       const canPopout = isUserWidget || isBuiltin;
@@ -15997,8 +15997,8 @@
         }
         badge.appendChild(actions);
       }
-      badge.addEventListener("pointerenter", () => el.classList.add("name-hover"));
-      badge.addEventListener("pointerleave", () => el.classList.remove("name-hover"));
+      badge.addEventListener("pointerenter", () => el2.classList.add("name-hover"));
+      badge.addEventListener("pointerleave", () => el2.classList.remove("name-hover"));
       let dragPointer = null;
       let dragX = 0;
       let dragY = 0;
@@ -16007,8 +16007,8 @@
       badge.addEventListener("pointerdown", (e) => {
         e.stopPropagation();
         if (e.button !== 0) return;
-        selectObject2(el);
-        bringToFront(el);
+        selectObject2(el2);
+        bringToFront(el2);
         if (layoutLocked) return;
         const s = state2[id];
         if (!s) return;
@@ -16034,10 +16034,10 @@
         if (!s) return;
         s.x = snapGrid(dragOrigin.x + dx / camera.scale);
         s.y = snapGrid(dragOrigin.y + dy / camera.scale);
-        el.style.left = s.x + "px";
-        el.style.top = s.y + "px";
-        positionNameBadge(el);
-        showMeasure(el);
+        el2.style.left = s.x + "px";
+        el2.style.top = s.y + "px";
+        positionNameBadge(el2);
+        showMeasure(el2);
         drawMiniMap();
         e.preventDefault();
         e.stopPropagation();
@@ -16060,18 +16060,18 @@
       badge.addEventListener("pointercancel", endBadgeDrag);
       badge.addEventListener("click", (e) => {
         e.stopPropagation();
-        selectObject2(el);
-        bringToFront(el);
+        selectObject2(el2);
+        bringToFront(el2);
       });
       worldEl.appendChild(badge);
       nameBadges.set(id, badge);
       return badge;
     }
-    function positionMeasure(el) {
+    function positionMeasure(el2) {
       syncNameBadges();
     }
-    function showMeasure(el) {
-      if (!el) return;
+    function showMeasure(el2) {
+      if (!el2) return;
       syncNameBadges();
     }
     function hideMeasure() {
@@ -16079,12 +16079,12 @@
     }
     function syncNameBadges() {
       const live = /* @__PURE__ */ new Set();
-      objectEls2.forEach((el) => {
-        const id = el.dataset.id;
+      objectEls2.forEach((el2) => {
+        const id = el2.dataset.id;
         const s = state2[id];
-        if (!el.isConnected || !s) return;
+        if (!el2.isConnected || !s) return;
         live.add(id);
-        positionNameBadge(el);
+        positionNameBadge(el2);
       });
       nameBadges.forEach((badge, id) => {
         if (live.has(id)) return;
@@ -16092,20 +16092,20 @@
         nameBadges.delete(id);
       });
     }
-    function selectObject2(el, additive = false) {
-      if (!el) return;
-      selectedEl = el;
+    function selectObject2(el2, additive = false) {
+      if (!el2) return;
+      selectedEl = el2;
       objectEls2.forEach((o) => {
         const badge = nameBadges.get(o.dataset.id);
-        if (badge) badge.classList.toggle("current", o === el);
+        if (badge) badge.classList.toggle("current", o === el2);
       });
-      if (window.selectionModule && el.dataset && el.dataset.id) {
-        if (additive) window.selectionModule.toggleSelection(el.dataset.id);
-        else window.selectionModule.selectObject(el.dataset.id);
+      if (window.selectionModule && el2.dataset && el2.dataset.id) {
+        if (additive) window.selectionModule.toggleSelection(el2.dataset.id);
+        else window.selectionModule.selectObject(el2.dataset.id);
       } else {
-        objectEls2.forEach((o) => o.classList.toggle("selected", o === el));
+        objectEls2.forEach((o) => o.classList.toggle("selected", o === el2));
       }
-      showMeasure(el);
+      showMeasure(el2);
       drawMiniMap();
     }
     function clearSelection2() {
@@ -16119,27 +16119,27 @@
       hideMeasure();
       drawMiniMap();
     }
-    function bringToFront(el) {
-      const s = state2[el.dataset.id];
+    function bringToFront(el2) {
+      const s = state2[el2.dataset.id];
       if (!s) return;
       const previousZ = s.z;
       zTop += 1;
       s.z = zTop;
-      el.style.zIndex = String(zTop);
+      el2.style.zIndex = String(zTop);
       if (window.actionsModule && previousZ !== zTop) {
         window.actionsModule.dispatch({
           type: window.actionsModule.ActionType.Z_ORDER,
-          payload: { id: el.dataset.id, previous: { z: previousZ }, current: { z: zTop } },
+          payload: { id: el2.dataset.id, previous: { z: previousZ }, current: { z: zTop } },
           source: "user",
           description: "Bring to front"
         });
       }
       saveBoard();
     }
-    function triggerCard(el) {
-      const prompt2 = el.getAttribute("data-prompt");
+    function triggerCard(el2) {
+      const prompt2 = el2.getAttribute("data-prompt");
       try {
-        if (prompt2) triggerSuggestion(el);
+        if (prompt2) triggerSuggestion(el2);
       } catch (_) {
       }
       try {
@@ -16150,8 +16150,8 @@
       }
       console.log("Suggestion:", prompt2);
     }
-    function triggerSuggestion(el) {
-      const prompt2 = el.getAttribute("data-prompt");
+    function triggerSuggestion(el2) {
+      const prompt2 = el2.getAttribute("data-prompt");
       if (!prompt2) return;
       try {
         {
@@ -16160,7 +16160,7 @@
       } catch (_) {
       }
     }
-    objectEls2.forEach((el) => applyObject2(el));
+    objectEls2.forEach((el2) => applyObject2(el2));
     const LAYOUT_LOCK_KEY = "wb:v1:layoutLocked";
     const layoutBtn = document.getElementById("layoutBtn");
     const layoutLabel = document.getElementById("layoutLabel");
@@ -16194,10 +16194,10 @@
     window.addEventListener("akra:drawing-toggle", (e) => {
       renderDrawBtn(!!(e.detail && e.detail.enabled));
     });
-    function bindObject(el) {
-      if (el.dataset.bound === "1") return;
-      el.dataset.bound = "1";
-      const id = el.dataset.id;
+    function bindObject(el2) {
+      if (el2.dataset.bound === "1") return;
+      el2.dataset.bound = "1";
+      const id = el2.dataset.id;
       let mode = null;
       let pointerId = null;
       let startX = 0;
@@ -16205,25 +16205,25 @@
       let origin2 = null;
       let originals = null;
       let moved = false;
-      el.addEventListener("click", () => {
-        if (layoutLocked && el.dataset.kind === "card") triggerCard(el);
+      el2.addEventListener("click", () => {
+        if (layoutLocked && el2.dataset.kind === "card") triggerCard(el2);
       });
-      el.addEventListener("pointerdown", (e) => {
+      el2.addEventListener("pointerdown", (e) => {
         if (e.button !== 0) return;
         if (layoutLocked) {
-          if (isBotChatObject(el)) selectObject2(el, e.shiftKey);
+          if (isBotChatObject(el2)) selectObject2(el2, e.shiftKey);
           return;
         }
         if (e.target.closest("#callToggle") || e.target.closest("#callMute") || e.target.closest(".tl-col")) {
-          selectObject2(el, e.shiftKey);
-          bringToFront(el);
+          selectObject2(el2, e.shiftKey);
+          bringToFront(el2);
           return;
         }
         const isRz = !!e.target.closest("[data-rz]");
-        const isDragArea = el.dataset.kind !== "panel" || !!e.target.closest("[data-drag]") || isRz;
+        const isDragArea = el2.dataset.kind !== "panel" || !!e.target.closest("[data-drag]") || isRz;
         if (!isDragArea) {
-          selectObject2(el, e.shiftKey);
-          bringToFront(el);
+          selectObject2(el2, e.shiftKey);
+          bringToFront(el2);
           return;
         }
         if (e.target.closest("[data-no-drag]") && !isRz) return;
@@ -16241,18 +16241,18 @@
         }
         if (!originals.size) originals.set(id, { x: origin2.x, y: origin2.y });
         moved = false;
-        selectObject2(el, e.shiftKey);
-        bringToFront(el);
+        selectObject2(el2, e.shiftKey);
+        bringToFront(el2);
         try {
-          el.setPointerCapture(e.pointerId);
+          el2.setPointerCapture(e.pointerId);
         } catch (_) {
         }
-        el.classList.add("dragging");
-        if (mode === "resize") el.classList.add("resizing");
+        el2.classList.add("dragging");
+        if (mode === "resize") el2.classList.add("resizing");
         e.preventDefault();
         e.stopPropagation();
       });
-      el.addEventListener("pointermove", (e) => {
+      el2.addEventListener("pointermove", (e) => {
         if (!mode || e.pointerId !== pointerId) return;
         const dx = (e.clientX - startX) / camera.scale;
         const dy = (e.clientY - startY) / camera.scale;
@@ -16281,9 +16281,9 @@
         } else {
           s.w = Math.max(MIN_W, snapGrid(origin2.w + dx));
           s.h = Math.max(MIN_H, snapGrid(origin2.h + dy));
-          applyObject2(el);
+          applyObject2(el2);
         }
-        showMeasure(el);
+        showMeasure(el2);
         drawMiniMap();
         e.preventDefault();
         e.stopPropagation();
@@ -16293,9 +16293,9 @@
         const wasMode = mode;
         mode = null;
         pointerId = null;
-        el.classList.remove("dragging", "resizing");
+        el2.classList.remove("dragging", "resizing");
         try {
-          el.releasePointerCapture(e.pointerId);
+          el2.releasePointerCapture(e.pointerId);
         } catch (_) {
         }
         if (window.selectionModule) window.selectionModule.clearSmartGuides();
@@ -16315,7 +16315,7 @@
                 },
                 source: "user",
                 runId,
-                description: "Move " + (el.dataset.title || "widget")
+                description: "Move " + (el2.dataset.title || "widget")
               });
             });
           } else if (wasMode === "resize") {
@@ -16323,26 +16323,26 @@
               type: window.actionsModule.ActionType.RESIZE,
               payload: {
                 id,
-                kind: el.dataset.kind || "object",
+                kind: el2.dataset.kind || "object",
                 previous: { w: origin2.w, h: origin2.h },
                 current: { w: state2[id].w, h: state2[id].h }
               },
               source: "user",
-              description: "Resize " + (el.dataset.title || "widget")
+              description: "Resize " + (el2.dataset.title || "widget")
             });
           }
         }
         saveBoard();
         if (wasMode === "drag" && !moved) {
-          if (el.dataset.kind === "card") triggerCard(el);
-          else if (el.dataset.kind === "sugg") triggerSuggestion(el);
+          if (el2.dataset.kind === "card") triggerCard(el2);
+          else if (el2.dataset.kind === "sugg") triggerSuggestion(el2);
         }
         e.preventDefault();
         e.stopPropagation();
       }
-      el.addEventListener("pointerup", endPointer);
-      el.addEventListener("pointercancel", endPointer);
-      el.addEventListener("contextmenu", (e) => e.preventDefault());
+      el2.addEventListener("pointerup", endPointer);
+      el2.addEventListener("pointercancel", endPointer);
+      el2.addEventListener("contextmenu", (e) => e.preventDefault());
     }
     objectEls2.forEach(bindObject);
     const HIDDEN_KEY = "wb:v1:hidden";
@@ -16361,16 +16361,16 @@
     }
     function removeObject(id, opts) {
       const options = opts || {};
-      const el = document.getElementById(id);
-      if (!el || !state2[id]) return false;
+      const el2 = document.getElementById(id);
+      if (!el2 || !state2[id]) return false;
       hiddenObjects[id] = { x: state2[id].x, y: state2[id].y, w: state2[id].w, h: state2[id].h };
       const snapshot = { ...hiddenObjects[id] };
       saveHidden();
-      detachedEls.set(id, el);
-      el.remove();
-      const idx = objectEls2.indexOf(el);
+      detachedEls.set(id, el2);
+      el2.remove();
+      const idx = objectEls2.indexOf(el2);
       if (idx >= 0) objectEls2.splice(idx, 1);
-      if (selectedEl === el) clearSelection2();
+      if (selectedEl === el2) clearSelection2();
       delete state2[id];
       saveBoard();
       drawMiniMap();
@@ -16387,18 +16387,18 @@
       return true;
     }
     function restoreObject(id) {
-      const el = detachedEls.get(id) || document.getElementById(id);
-      if (!el) return false;
-      if (!el.parentNode) world2.appendChild(el);
-      if (!objectEls2.includes(el)) objectEls2.push(el);
+      const el2 = detachedEls.get(id) || document.getElementById(id);
+      if (!el2) return false;
+      if (!el2.parentNode) world2.appendChild(el2);
+      if (!objectEls2.includes(el2)) objectEls2.push(el2);
       const geom = hiddenObjects[id];
       const def = byId[id] || DEFAULTS.find((d) => d.id === id);
       if (!def) return false;
       byId[id] = byId[id] || def;
       zTop += 1;
       state2[id] = geom ? { x: geom.x, y: geom.y, w: geom.w, h: geom.h, z: zTop } : { x: def.x, y: def.y, w: def.w, h: def.h, z: zTop };
-      applyObject2(el);
-      bindObject(el);
+      applyObject2(el2);
+      bindObject(el2);
       delete hiddenObjects[id];
       saveHidden();
       saveBoard();
@@ -16414,11 +16414,11 @@
       return restored;
     }
     Object.keys(hiddenObjects).forEach((id) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      detachedEls.set(id, el);
-      el.remove();
-      const idx = objectEls2.indexOf(el);
+      const el2 = document.getElementById(id);
+      if (!el2) return;
+      detachedEls.set(id, el2);
+      el2.remove();
+      const idx = objectEls2.indexOf(el2);
       if (idx >= 0) objectEls2.splice(idx, 1);
       delete state2[id];
     });
@@ -17302,17 +17302,17 @@
       wrap.appendChild(kicker);
       const title = item.title || item.name || "";
       if (title) {
-        const el = document.createElement("div");
-        el.className = "orb-card-title";
-        el.textContent = title;
-        wrap.appendChild(el);
+        const el2 = document.createElement("div");
+        el2.className = "orb-card-title";
+        el2.textContent = title;
+        wrap.appendChild(el2);
       }
       const body = item.body || (item.kind === "link" ? item.url : "");
       if (body && body !== title) {
-        const el = document.createElement("div");
-        el.className = "orb-card-text";
-        el.textContent = body;
-        wrap.appendChild(el);
+        const el2 = document.createElement("div");
+        el2.className = "orb-card-text";
+        el2.textContent = body;
+        wrap.appendChild(el2);
       }
       return wrap;
     }
@@ -18356,8 +18356,8 @@
       if (!String(widget.botId || "").trim()) return null;
       return widget;
     }
-    function isBotChatObject(el) {
-      return !!(el && el.dataset && botChatWidgetFor(el.dataset.id));
+    function isBotChatObject(el2) {
+      return !!(el2 && el2.dataset && botChatWidgetFor(el2.dataset.id));
     }
     function selectedBotChatWidget() {
       if (!selectedEl || !selectedEl.isConnected) return null;
@@ -18779,7 +18779,7 @@
           }
         }, 1200);
       };
-      const render3 = (result) => {
+      const render4 = (result) => {
         st.last = result;
         if (!result) return;
         const base = result.url ? String(result.url).replace(/\/+$/, "") : "";
@@ -18824,7 +18824,7 @@
           poll();
         }
       };
-      st.render = render3;
+      st.render = render4;
       st.kick = async (restart) => {
         st.active = true;
         clearTimeout(st.timer);
@@ -18842,13 +18842,13 @@
             }
           }
           const result = await invoke("embedded:start", id);
-          render3(result);
+          render4(result);
           if (result && !result.running && !result.installed && !result.installing && !result.starting && !result.error) {
             const started = await invoke("embedded:install", id);
-            render3(started);
+            render4(started);
           }
         } catch (error) {
-          render3({ running: false, healthy: false, starting: false, installing: false, error: String(error && error.message || error) });
+          render4({ running: false, healthy: false, starting: false, installing: false, error: String(error && error.message || error) });
         }
       };
       if (st.reload) {
@@ -18941,11 +18941,11 @@
       return String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     }
     function objectTitle(id) {
-      const el = document.getElementById(id);
-      if (!el) return id;
-      const named = el.dataset && el.dataset.title;
+      const el2 = document.getElementById(id);
+      if (!el2) return id;
+      const named = el2.dataset && el2.dataset.title;
       if (named) return String(named).replace(/\s+/g, " ").trim();
-      const node = el.querySelector(".panel-title, .card-title, .title");
+      const node = el2.querySelector(".panel-title, .card-title, .title");
       const text = node ? node.textContent : id;
       return String(text || id).replace(/\s+/g, " ").trim();
     }
@@ -18970,15 +18970,15 @@
     function buildNoteElement(id) {
       const note = notes[id];
       if (!note) return null;
-      const el = document.createElement("div");
-      el.className = "obj obj-note panel panel-note";
-      el.id = id;
-      el.dataset.id = id;
-      el.dataset.kind = "panel";
-      el.innerHTML = '<div class="panel-head" data-drag><div class="panel-ico amber">\u{1F4DD}</div><div class="panel-titles"><div class="panel-title"></div><div class="panel-sub">Note</div></div></div><div class="note-body" data-drag></div>';
-      el.querySelector(".panel-title").textContent = note.title || "Note";
-      el.querySelector(".note-body").innerHTML = noteBodyHtml(note.text, note.color);
-      return el;
+      const el2 = document.createElement("div");
+      el2.className = "obj obj-note panel panel-note";
+      el2.id = id;
+      el2.dataset.id = id;
+      el2.dataset.kind = "panel";
+      el2.innerHTML = '<div class="panel-head" data-drag><div class="panel-ico amber">\u{1F4DD}</div><div class="panel-titles"><div class="panel-title"></div><div class="panel-sub">Note</div></div></div><div class="note-body" data-drag></div>';
+      el2.querySelector(".panel-title").textContent = note.title || "Note";
+      el2.querySelector(".note-body").innerHTML = noteBodyHtml(note.text, note.color);
+      return el2;
     }
     function createNote(text, color, opts) {
       const body = String(text || "").trim();
@@ -19268,9 +19268,9 @@
       return Math.round(hr / 24) + "d ago";
     }
     function refreshLodCard(id) {
-      const el = document.getElementById(id);
+      const el2 = document.getElementById(id);
       const widget = widgets2[id];
-      const card = el && el.querySelector("[data-w-lod]");
+      const card = el2 && el2.querySelector("[data-w-lod]");
       if (!widget || !card) return;
       const failed = !!widgetRuntimeErrors[id];
       const seen = Number(widget.lastSeen) || 0;
@@ -19314,8 +19314,8 @@
           } catch (_) {
           }
           if (same) return;
-          const el = document.getElementById(msg.id);
-          const frame = el && el.querySelector("[data-w-frame]");
+          const el2 = document.getElementById(msg.id);
+          const frame = el2 && el2.querySelector("[data-w-frame]");
           if (frame) pushWidgetStateToFrame(frame, next);
           return;
         }
@@ -19339,8 +19339,8 @@
             if (Number.isFinite(Number(remote.lastSeen))) local.lastSeen = Number(remote.lastSeen) || local.lastSeen;
             if (!structural) {
               if (JSON.stringify(nextState) === prevStateJson) return;
-              const el2 = document.getElementById(id);
-              const frame = el2 && el2.querySelector("[data-w-frame]");
+              const el3 = document.getElementById(id);
+              const frame = el3 && el3.querySelector("[data-w-frame]");
               if (frame) pushWidgetStateToFrame(frame, nextState);
               return;
             }
@@ -19348,9 +19348,9 @@
               if (remote[key] !== void 0) local[key] = remote[key];
             });
             local.accent = remote.accent || local.accent;
-            const el = document.getElementById(id);
-            if (el) {
-              el.dataset.title = local.name || el.dataset.title || "";
+            const el2 = document.getElementById(id);
+            if (el2) {
+              el2.dataset.title = local.name || el2.dataset.title || "";
               mountWidgetFrame(id, true);
             }
           });
@@ -19392,52 +19392,52 @@
       const widget = widgets2[id];
       if (!widget) return null;
       const native = widget.kind === "computer" || widget.kind === "os";
-      const el = document.createElement("div");
-      el.className = "obj panel panel-app widget-app" + (native ? " native-widget" : "");
-      el.id = id;
-      el.dataset.id = id;
-      el.dataset.kind = "panel";
-      el.dataset.title = widget.name || widgetKindLabel(widget.kind);
-      el.dataset.widgetKind = widget.kind;
-      el.dataset.widgetTitle = widget.name || widgetKindLabel(widget.kind);
+      const el2 = document.createElement("div");
+      el2.className = "obj panel panel-app widget-app" + (native ? " native-widget" : "");
+      el2.id = id;
+      el2.dataset.id = id;
+      el2.dataset.kind = "panel";
+      el2.dataset.title = widget.name || widgetKindLabel(widget.kind);
+      el2.dataset.widgetKind = widget.kind;
+      el2.dataset.widgetTitle = widget.name || widgetKindLabel(widget.kind);
       if (native) {
-        el.innerHTML = nativeWidgetMarkup(widget);
-        const nativeBody = el.querySelector(".app-body");
+        el2.innerHTML = nativeWidgetMarkup(widget);
+        const nativeBody = el2.querySelector(".app-body");
         if (nativeBody) nativeBody.insertAdjacentHTML("afterbegin", lodCardMarkup(widget));
-        return el;
+        return el2;
       }
       const nativeHost = widget.kind === "widget" && !!(window.NF && window.NF.NativeWidgetHost);
       const sandbox = widget.kind === "url" || widget.kind === "widget" ? "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-pointer-lock allow-presentation allow-storage-access-by-user-activation" : "allow-scripts allow-forms allow-popups allow-modals allow-downloads";
       const allowFeatures = "cross-origin-isolated; fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-read; clipboard-write; gamepad; microphone; camera; serial; usb; hid; midi; xr-spatial-tracking; screen-wake-lock; geolocation; accelerometer; gyroscope; magnetometer";
-      el.innerHTML = '<div class="app-body"><div class="app-loading on" data-w-loading><div class="skeleton skeleton-avatar"></div><div class="skeleton skeleton-text"></div><div class="skeleton skeleton-text"></div><div class="skeleton skeleton-text"></div></div><div class="widget-empty" data-w-empty style="display:none"><div class="empty-icon">\u{1F4E6}</div><div class="empty-title" data-empty-title>No content yet</div><div class="empty-desc" data-empty-desc>This widget is waiting for content.</div></div><div class="app-error" data-w-error><div class="error-icon">\u26A0\uFE0F</div><div class="error-title" data-error-title>Unable to load</div><div class="error-message" data-error-message></div><button type="button" class="app-retry" data-w-retry>Retry</button></div><div data-w-frame class="native-w-frame" role="group" aria-label="' + escapeHtml4(widget.name || "Widget") + '"></div></div><div class="app-grab" aria-hidden="true"><i class="gt" data-drag></i><i class="gb" data-drag></i><i class="gl" data-drag></i><i class="gr" data-drag></i></div><div class="app-chrome">' + (widget.kind === "html" ? "" : '<span class="pill ' + widgetKindPill(widget.kind) + '" data-w-kind>' + widgetKindLabel(widget.kind) + "</span>") + (widget.kind === "url" ? '<button type="button" class="app-btn" data-w-open title="Open in a window" aria-label="Open in a window"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3h7v7"/><path d="M21 3l-9 9"/><path d="M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/></svg></button>' : "") + '</div><div class="rz" data-rz></div>';
-      const body = el.querySelector(".app-body");
+      el2.innerHTML = '<div class="app-body"><div class="app-loading on" data-w-loading><div class="skeleton skeleton-avatar"></div><div class="skeleton skeleton-text"></div><div class="skeleton skeleton-text"></div><div class="skeleton skeleton-text"></div></div><div class="widget-empty" data-w-empty style="display:none"><div class="empty-icon">\u{1F4E6}</div><div class="empty-title" data-empty-title>No content yet</div><div class="empty-desc" data-empty-desc>This widget is waiting for content.</div></div><div class="app-error" data-w-error><div class="error-icon">\u26A0\uFE0F</div><div class="error-title" data-error-title>Unable to load</div><div class="error-message" data-error-message></div><button type="button" class="app-retry" data-w-retry>Retry</button></div><div data-w-frame class="native-w-frame" role="group" aria-label="' + escapeHtml4(widget.name || "Widget") + '"></div></div><div class="app-grab" aria-hidden="true"><i class="gt" data-drag></i><i class="gb" data-drag></i><i class="gl" data-drag></i><i class="gr" data-drag></i></div><div class="app-chrome">' + (widget.kind === "html" ? "" : '<span class="pill ' + widgetKindPill(widget.kind) + '" data-w-kind>' + widgetKindLabel(widget.kind) + "</span>") + (widget.kind === "url" ? '<button type="button" class="app-btn" data-w-open title="Open in a window" aria-label="Open in a window"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3h7v7"/><path d="M21 3l-9 9"/><path d="M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/></svg></button>' : "") + '</div><div class="rz" data-rz></div>';
+      const body = el2.querySelector(".app-body");
       if (body) body.insertAdjacentHTML("afterbegin", lodCardMarkup(widget));
-      return el;
+      return el2;
     }
     function mountWidgetFrame(id, force) {
       const widget = widgets2[id];
-      const el = document.getElementById(id);
-      if (!widget || !el) return;
+      const el2 = document.getElementById(id);
+      if (!widget || !el2) return;
       if (!lodActive) widget.lastSeen = Date.now();
       if (widget.kind === "computer" || widget.kind === "os" || widget.kind === "zivaibot") {
         mountNativeWidget(id);
         return;
       }
-      const frame = el.querySelector("[data-w-frame]");
+      const frame = el2.querySelector("[data-w-frame]");
       const ownerOnlyCard = widget.kind === "widget" && String(widget.widgetId || "").toLowerCase() === "access-control";
       if (ownerOnlyCard && !ownerWidgetAllowed(widget.widgetId)) {
         if (window.NF && window.NF.NativeWidgetHost) window.NF.NativeWidgetHost.unmount(frame);
-        el.style.display = "none";
-        el.setAttribute("data-owner-hidden", "1");
+        el2.style.display = "none";
+        el2.setAttribute("data-owner-hidden", "1");
         return;
       }
-      if (ownerOnlyCard && el.getAttribute("data-owner-hidden") === "1") {
-        el.style.display = "";
-        el.removeAttribute("data-owner-hidden");
+      if (ownerOnlyCard && el2.getAttribute("data-owner-hidden") === "1") {
+        el2.style.display = "";
+        el2.removeAttribute("data-owner-hidden");
       }
-      const loading = el.querySelector("[data-w-loading]");
-      const empty = el.querySelector("[data-w-empty]");
-      const errorEl = el.querySelector("[data-w-error]");
+      const loading = el2.querySelector("[data-w-loading]");
+      const empty = el2.querySelector("[data-w-empty]");
+      const errorEl = el2.querySelector("[data-w-error]");
       if (!frame) return;
       const clearLoading = () => {
         if (loading) loading.classList.add("off");
@@ -19556,11 +19556,11 @@
       show("Unknown widget type.");
     }
     function showWidgetError(id, message) {
-      const el = document.getElementById(id);
-      if (!el) return;
-      const errorEl = el.querySelector("[data-w-error]");
-      const loading = el.querySelector("[data-w-loading]");
-      const empty = el.querySelector("[data-w-empty]");
+      const el2 = document.getElementById(id);
+      if (!el2) return;
+      const errorEl = el2.querySelector("[data-w-error]");
+      const loading = el2.querySelector("[data-w-loading]");
+      const empty = el2.querySelector("[data-w-empty]");
       if (loading) loading.classList.add("off");
       if (empty) empty.style.display = "none";
       if (!errorEl) return;
@@ -19569,9 +19569,9 @@
       errorEl.classList.add("on");
     }
     function retryWidget(id) {
-      const el = document.getElementById(id);
-      if (el) {
-        const errorEl = el.querySelector("[data-w-error]");
+      const el2 = document.getElementById(id);
+      if (el2) {
+        const errorEl = el2.querySelector("[data-w-error]");
         if (errorEl) errorEl.classList.remove("on");
       }
       stopNativeLoop(id);
@@ -19580,27 +19580,27 @@
     const lodSuspended = /* @__PURE__ */ new Set();
     let lodActive = false;
     function applyLodState() {
-      world2.querySelectorAll("#world > .obj, #world .obj").forEach((el) => {
-        el.dataset.lod = "true";
+      world2.querySelectorAll("#world > .obj, #world .obj").forEach((el2) => {
+        el2.dataset.lod = "true";
       });
       Object.keys(widgets2).forEach((id) => {
         if (lodSuspended.has(id)) return;
         lodSuspended.add(id);
         stopNativeLoop(id);
-        const el = document.getElementById(id);
-        if (el) el.dataset.lod = "true";
+        const el2 = document.getElementById(id);
+        if (el2) el2.dataset.lod = "true";
         if (widgets2[id]) widgets2[id].lod = true;
         refreshLodCard(id);
       });
     }
     function clearLodState() {
-      world2.querySelectorAll("#world > .obj, #world .obj").forEach((el) => {
-        el.dataset.lod = "false";
+      world2.querySelectorAll("#world > .obj, #world .obj").forEach((el2) => {
+        el2.dataset.lod = "false";
       });
       if (!lodSuspended.size) return;
       lodSuspended.forEach((id) => {
-        const el = document.getElementById(id);
-        if (el) el.dataset.lod = "false";
+        const el2 = document.getElementById(id);
+        if (el2) el2.dataset.lod = "false";
         if (widgets2[id]) widgets2[id].lod = false;
         if (document.getElementById(id)) mountWidgetFrame(id);
       });
@@ -20241,14 +20241,14 @@
       delete widgetDrafts[id];
       stopNativeLoop(id);
       if (notes[id]) deleteNote(id, { skipAction: true });
-      const el = document.getElementById(id);
-      if (el) {
-        const nativeFrame = el.querySelector && el.querySelector("[data-w-frame].native-w-frame");
+      const el2 = document.getElementById(id);
+      if (el2) {
+        const nativeFrame = el2.querySelector && el2.querySelector("[data-w-frame].native-w-frame");
         if (nativeFrame && window.NF && window.NF.NativeWidgetHost) window.NF.NativeWidgetHost.unmount(nativeFrame);
-        el.remove();
-        const idx = objectEls2.indexOf(el);
+        el2.remove();
+        const idx = objectEls2.indexOf(el2);
         if (idx >= 0) objectEls2.splice(idx, 1);
-        if (selectedEl === el) clearSelection2();
+        if (selectedEl === el2) clearSelection2();
       }
       detachedEls.delete(id);
       delete widgets2[id];
@@ -20978,10 +20978,10 @@
       cancelZoomEase();
       requestRender();
       saveCamera();
-      const el = document.getElementById(id);
-      if (el) {
-        selectObject2(el);
-        bringToFront(el);
+      const el2 = document.getElementById(id);
+      if (el2) {
+        selectObject2(el2);
+        bringToFront(el2);
       }
       return true;
     }
@@ -21081,8 +21081,8 @@
         const row = Math.floor(index / cols);
         state2[id].x = snapGrid(x0 + col * (widest + gap));
         state2[id].y = snapGrid(y0 + row * (Math.max.apply(null, list.map((i) => state2[i].h)) + gap));
-        const el = document.getElementById(id);
-        if (el) applyObject2(el);
+        const el2 = document.getElementById(id);
+        if (el2) applyObject2(el2);
       });
       saveBoard();
       drawMiniMap();
@@ -21172,10 +21172,10 @@
           widgets2[id].name = title.slice(0, 120);
           saveWidgets();
         }
-        const el = document.getElementById(id);
-        if (el) el.dataset.title = title;
+        const el2 = document.getElementById(id);
+        if (el2) el2.dataset.title = title;
         if (!notes[id]) {
-          const node = el && el.querySelector(".panel-title, .card-title, .title");
+          const node = el2 && el2.querySelector(".panel-title, .card-title, .title");
           if (node) node.textContent = title;
         }
         syncNameBadges();
@@ -21718,8 +21718,8 @@
           state2[id].y = snapGrid(y);
           x += colW[col] + gap;
           rowH = Math.max(rowH, state2[id].h);
-          const el = document.getElementById(id);
-          if (el) applyObject2(el);
+          const el2 = document.getElementById(id);
+          if (el2) applyObject2(el2);
         });
         y += rowH + gap;
       }
@@ -21730,8 +21730,8 @@
     }
     function handleOrbitControl(action) {
       const click = (id) => {
-        const el = document.getElementById(id);
-        if (el) el.click();
+        const el2 = document.getElementById(id);
+        if (el2) el2.click();
       };
       if (action === "arrange") {
         autoArrangeWidgets();
@@ -21975,8 +21975,8 @@
             lines.push("- " + objectTitle(w.id) + (w.kind ? " (" + w.kind + ")" : "") + (w.url ? " \u2014 " + w.url : ""));
           });
           const other = [];
-          document.querySelectorAll(".obj").forEach((el) => {
-            const id = el.dataset && el.dataset.id;
+          document.querySelectorAll(".obj").forEach((el2) => {
+            const id = el2.dataset && el2.dataset.id;
             if (!id || notes[id] || widgets2[id]) return;
             other.push("- " + objectTitle(id));
           });
@@ -22479,17 +22479,17 @@ void main(){
       function pageMove(bell) {
         const scale = String(1 - 0.04 * bell);
         const shift = (bell * 20).toFixed(2) + "px";
-        [worldEl2, boardEl, washEl].forEach((el) => {
-          if (!el) return;
-          el.style.scale = scale;
-          el.style.translate = shift + " 0px";
+        [worldEl2, boardEl, washEl].forEach((el2) => {
+          if (!el2) return;
+          el2.style.scale = scale;
+          el2.style.translate = shift + " 0px";
         });
       }
       function pageReset() {
-        [worldEl2, boardEl, washEl].forEach((el) => {
-          if (!el) return;
-          el.style.scale = "";
-          el.style.translate = "";
+        [worldEl2, boardEl, washEl].forEach((el2) => {
+          if (!el2) return;
+          el2.style.scale = "";
+          el2.style.translate = "";
         });
       }
       const started = performance.now();
@@ -22575,8 +22575,8 @@ void main(){
     }
     function postToWidget(widget, message) {
       if (!widget) return false;
-      const el = widgetElementById(widget.id);
-      const frame = el && el.querySelector ? el.querySelector("[data-w-frame]") : null;
+      const el2 = widgetElementById(widget.id);
+      const frame = el2 && el2.querySelector ? el2.querySelector("[data-w-frame]") : null;
       const win = frame && frame.contentWindow;
       if (!win) return false;
       try {
@@ -22691,11 +22691,11 @@ void main(){
       }
       if (method === "widgets.update") {
         const widget = widgets2[p.id];
-        const el = widgetElementById(p.id);
-        if (!widget || !el) return { ok: false, error: "No widget with that id." };
+        const el2 = widgetElementById(p.id);
+        if (!widget || !el2) return { ok: false, error: "No widget with that id." };
         if (typeof p.name === "string" && p.name.trim()) {
           widget.name = p.name.trim();
-          el.dataset.title = widget.name;
+          el2.dataset.title = widget.name;
         }
         if (p.commit && widget.kind === "html") {
           const assembled = Object.prototype.hasOwnProperty.call(widgetDrafts, p.id) ? widgetDrafts[p.id] : widget.html || "";
@@ -22705,7 +22705,7 @@ void main(){
           const previousHtml2 = widget.html;
           widget.html = assembled;
           saveWidgets();
-          positionNameBadge(el);
+          positionNameBadge(el2);
           delete widgetRuntimeErrors[p.id];
           const skipped = widgetElision(assembled);
           if (skipped) {
@@ -22735,7 +22735,7 @@ void main(){
           const started = Object.prototype.hasOwnProperty.call(widgetDrafts, p.id);
           widgetDrafts[p.id] = (started ? widgetDrafts[p.id] : widget.html || "") + p.append;
           saveWidgets();
-          if (typeof p.name === "string" && p.name.trim()) positionNameBadge(el);
+          if (typeof p.name === "string" && p.name.trim()) positionNameBadge(el2);
           return {
             ok: true,
             data: {
@@ -22753,7 +22753,7 @@ void main(){
         if (typeof p.pageId === "string" && widget.kind === "page") widget.pageId = p.pageId;
         delete widgetDrafts[p.id];
         saveWidgets();
-        positionNameBadge(el);
+        positionNameBadge(el2);
         delete widgetRuntimeErrors[p.id];
         if (widget.kind === "html" && typeof p.html === "string") {
           const skipped = widgetElision(p.html);
@@ -22784,22 +22784,22 @@ void main(){
       }
       if (method === "widgets.move") {
         const s = state2[p.id];
-        const el = widgetElementById(p.id);
-        if (!s || !el) return { ok: false, error: "No widget with that id." };
+        const el2 = widgetElementById(p.id);
+        if (!s || !el2) return { ok: false, error: "No widget with that id." };
         s.x = snapGrid(Number(p.x) || 0);
         s.y = snapGrid(Number(p.y) || 0);
-        applyObject2(el);
+        applyObject2(el2);
         saveBoard();
         drawMiniMap();
         return { ok: true, data: { ok: true, x: s.x, y: s.y } };
       }
       if (method === "widgets.resize") {
         const s = state2[p.id];
-        const el = widgetElementById(p.id);
-        if (!s || !el) return { ok: false, error: "No widget with that id." };
+        const el2 = widgetElementById(p.id);
+        if (!s || !el2) return { ok: false, error: "No widget with that id." };
         s.w = Math.max(MIN_W, snapGrid(Number(p.w) || s.w));
         s.h = Math.max(MIN_H, snapGrid(Number(p.h) || s.h));
-        applyObject2(el);
+        applyObject2(el2);
         saveBoard();
         drawMiniMap();
         return { ok: true, data: { ok: true, w: s.w, h: s.h } };
@@ -22821,11 +22821,11 @@ void main(){
       }
       if (method === "widgets.state.set") {
         const widget = widgets2[p.id];
-        const el = widgetElementById(p.id);
-        if (!widget || !el) return { ok: false, error: "No widget with that id." };
+        const el2 = widgetElementById(p.id);
+        if (!widget || !el2) return { ok: false, error: "No widget with that id." };
         widget.sdkState = p.state && typeof p.state === "object" ? p.state : {};
         saveWidgets();
-        const frame = el.querySelector && el.querySelector("[data-w-frame]");
+        const frame = el2.querySelector && el2.querySelector("[data-w-frame]");
         if (frame && frame.contentWindow) {
           try {
             frame.contentWindow.postMessage({ type: "argon-widget:state", state: widget.sdkState }, "*");
@@ -23307,9 +23307,9 @@ void main(){
       tourDesc.textContent = step.desc;
       tourNext.textContent = index === tourSteps.length - 1 ? "Get Started" : "Next";
       if (step.target) {
-        const el = document.querySelector(step.target);
-        if (el) {
-          const r = el.getBoundingClientRect();
+        const el2 = document.querySelector(step.target);
+        if (el2) {
+          const r = el2.getBoundingClientRect();
           tourHighlight.style.display = "block";
           tourHighlight.style.left = r.left - 8 + "px";
           tourHighlight.style.top = r.top - 8 + "px";
@@ -23356,11 +23356,34 @@ void main(){
         endTour();
       }
     });
-    try {
-      if (!localStorage.getItem(TOUR_KEY)) {
-        setTimeout(startTour, 1200);
+    function importOrbitBookmarks(rawItems) {
+      if (!Array.isArray(rawItems) || !rawItems.length) return { added: 0, total: orbItems.length };
+      const existing = new Set(orbItems.filter((item) => item && item.kind === "link" && item.url).map((item) => item.url));
+      const addedItems = [];
+      const now = Date.now();
+      for (const entry of rawItems) {
+        if (!entry || !entry.url) continue;
+        const url = String(entry.url).trim();
+        if (!/^https?:\/\//i.test(url) || existing.has(url)) continue;
+        existing.add(url);
+        addedItems.push({
+          id: orbUid(),
+          kind: "link",
+          title: String(entry.title || "").trim() || orbHost(url) || url,
+          url,
+          body: "",
+          note: "",
+          tags: ["Imported"],
+          starred: false,
+          addedAt: now
+        });
       }
-    } catch (_) {
+      if (addedItems.length) {
+        orbItems.unshift(...addedItems);
+        orbSave();
+        orbRender();
+      }
+      return { added: addedItems.length, total: orbItems.length };
     }
     requestAnimationFrame(() => requestAnimationFrame(runLaunchSweep));
     window.AKRA = {
@@ -23387,6 +23410,7 @@ void main(){
       },
       lodSuspended,
       toast: orbToast,
+      importOrbitBookmarks,
       getTbFrame: () => ({ contentWindow: window }),
       toggleLayoutLock: () => {
         if (typeof layoutBtn !== "undefined" && layoutBtn) layoutBtn.click();
@@ -23399,9 +23423,9 @@ void main(){
   function initPolish() {
     console.log("[AKRA Polish] Initializing Phase 1 features...");
     window.AKRA_REPORT_ERROR = (widgetId, errorMsg) => {
-      const el = document.getElementById(widgetId);
-      if (!el) return;
-      let errDiv = el.querySelector(".akra-error-banner");
+      const el2 = document.getElementById(widgetId);
+      if (!el2) return;
+      let errDiv = el2.querySelector(".akra-error-banner");
       if (!errDiv) {
         errDiv = document.createElement("div");
         errDiv.className = "akra-error-banner";
@@ -23415,13 +23439,13 @@ void main(){
         </div>
         <button type="button" class="akra-retry-btn" onclick="window.AKRA_RETRY_WIDGET('${widgetId}')">Retry</button>
       `;
-        el.appendChild(errDiv);
+        el2.appendChild(errDiv);
       }
     };
     window.AKRA_RETRY_WIDGET = (widgetId) => {
-      const el = document.getElementById(widgetId);
-      if (el) {
-        const banner = el.querySelector(".akra-error-banner");
+      const el2 = document.getElementById(widgetId);
+      if (el2) {
+        const banner = el2.querySelector(".akra-error-banner");
         if (banner) banner.remove();
         if (typeof window.refreshWidget === "function") {
           window.refreshWidget(widgetId);
@@ -23969,6 +23993,7 @@ void main(){
         { id: "toggle-theme", label: "Toggle Theme", icon: "sun-moon", group: "View", keywords: "dark light mode", action: () => this.executeToggleTheme() },
         { id: "start-presentation", label: "Start Presentation", icon: "presentation", group: "View", keywords: "present slideshow", action: () => this.executePresentation() },
         { id: "lock-view", label: "Lock/Unlock View", icon: "lock", group: "View", keywords: "lock pan zoom", action: () => this.executeLockView() },
+        { id: "open-onboarding", label: "Set Up AKRA\u2026", icon: "sparkles", group: "View", keywords: "onboarding setup accounts passwords memory theme cloud orbit bookmarks", action: () => this.executeOpenOnboarding() },
         { id: "replay-tour", label: "Replay Tour", icon: "rotate-ccw", group: "View", keywords: "onboarding tutorial", action: () => this.executeReplayTour() },
         // Edit commands
         { id: "undo", label: "Undo", icon: "undo", group: "Edit", keywords: "undo back", action: () => this.executeUndo() },
@@ -24161,14 +24186,14 @@ void main(){
           this.resultsEl.appendChild(groupHeader);
         }
         for (const item of group.items) {
-          const el = document.createElement("div");
-          el.className = `palette-item ${item.type}`;
-          el.dataset.index = flatIndex;
-          el.dataset.paletteItem = "true";
-          el.setAttribute("role", "option");
-          el.setAttribute("aria-selected", flatIndex === this.selectedIndex);
+          const el2 = document.createElement("div");
+          el2.className = `palette-item ${item.type}`;
+          el2.dataset.index = flatIndex;
+          el2.dataset.paletteItem = "true";
+          el2.setAttribute("role", "option");
+          el2.setAttribute("aria-selected", flatIndex === this.selectedIndex);
           const iconHtml = this.getIcon(item.icon);
-          el.innerHTML = `
+          el2.innerHTML = `
           <span class="palette-item-icon">${iconHtml}</span>
           <div class="palette-item-content">
             <span class="palette-item-label">${this.escapeHtml(item.label)}</span>
@@ -24176,7 +24201,7 @@ void main(){
           </div>
           ${item.shortcut ? `<span class="palette-item-shortcut">${this.escapeHtml(item.shortcut)}</span>` : ""}
         `;
-          this.resultsEl.appendChild(el);
+          this.resultsEl.appendChild(el2);
           flatIndex++;
         }
       }
@@ -24211,8 +24236,8 @@ void main(){
     selectIndex(index) {
       if (index < 0 || index >= this.results.length) return;
       this.selectedIndex = index;
-      this.resultsEl.querySelectorAll("[data-palette-item]").forEach((el, i) => {
-        el.setAttribute("aria-selected", i === index);
+      this.resultsEl.querySelectorAll("[data-palette-item]").forEach((el2, i) => {
+        el2.setAttribute("aria-selected", i === index);
       });
       this.scrollSelectedIntoView();
       this.updatePreview();
@@ -24308,6 +24333,9 @@ void main(){
     }
     executeLockView() {
       this.emitAction({ type: "lock-view" });
+    }
+    executeOpenOnboarding() {
+      this.emitAction({ type: "open-onboarding" });
     }
     executeReplayTour() {
       this.emitAction({ type: "replay-tour" });
@@ -24531,8 +24559,8 @@ void main(){
     delete frames[id];
     saveFrames();
     dispatchFrameDelete(id, data);
-    const el = document.getElementById(id);
-    if (el) el.remove();
+    const el2 = document.getElementById(id);
+    if (el2) el2.remove();
     return true;
   }
   function toggleFrameCollapse(id) {
@@ -24574,34 +24602,34 @@ void main(){
     renderFrame(frame);
   }
   function renderFrame(frame) {
-    let el = document.getElementById(frame.id);
-    const isNew = !el;
+    let el2 = document.getElementById(frame.id);
+    const isNew = !el2;
     if (isNew) {
-      el = document.createElement("div");
-      el.id = frame.id;
-      el.className = "frame";
-      el.dataset.id = frame.id;
-      world.appendChild(el);
-      bindFrame(el);
+      el2 = document.createElement("div");
+      el2.id = frame.id;
+      el2.className = "frame";
+      el2.dataset.id = frame.id;
+      world.appendChild(el2);
+      bindFrame(el2);
     }
     const color = getColorByIndex(frame.colorIndex);
-    el.style.left = frame.x + "px";
-    el.style.top = frame.y + "px";
-    el.style.width = frame.w + "px";
-    el.style.height = frame.h + "px";
-    el.style.borderColor = color.border;
-    el.style.background = frame.collapsed ? color.bg : "transparent";
-    el.classList.toggle("collapsed", frame.collapsed);
-    let titleEl = el.querySelector(".frame-title");
+    el2.style.left = frame.x + "px";
+    el2.style.top = frame.y + "px";
+    el2.style.width = frame.w + "px";
+    el2.style.height = frame.h + "px";
+    el2.style.borderColor = color.border;
+    el2.style.background = frame.collapsed ? color.bg : "transparent";
+    el2.classList.toggle("collapsed", frame.collapsed);
+    let titleEl = el2.querySelector(".frame-title");
     if (!titleEl) {
       titleEl = document.createElement("div");
       titleEl.className = "frame-title";
-      el.appendChild(titleEl);
+      el2.appendChild(titleEl);
     }
     titleEl.textContent = frame.title;
     titleEl.style.background = color.border;
     titleEl.style.color = color.text;
-    let collapseBtn = el.querySelector(".frame-collapse");
+    let collapseBtn = el2.querySelector(".frame-collapse");
     if (!collapseBtn) {
       collapseBtn = document.createElement("button");
       collapseBtn.className = "frame-collapse";
@@ -24610,10 +24638,10 @@ void main(){
         e.stopPropagation();
         toggleFrameCollapse(frame.id);
       });
-      el.appendChild(collapseBtn);
+      el2.appendChild(collapseBtn);
     }
     collapseBtn.style.display = frame.collapsed ? "none" : "flex";
-    let expandBtn = el.querySelector(".frame-expand");
+    let expandBtn = el2.querySelector(".frame-expand");
     if (frame.collapsed) {
       if (!expandBtn) {
         expandBtn = document.createElement("button");
@@ -24623,12 +24651,12 @@ void main(){
           e.stopPropagation();
           toggleFrameCollapse(frame.id);
         });
-        el.appendChild(expandBtn);
+        el2.appendChild(expandBtn);
       }
     } else if (expandBtn) {
       expandBtn.remove();
     }
-    let deleteBtn = el.querySelector(".frame-delete");
+    let deleteBtn = el2.querySelector(".frame-delete");
     if (!deleteBtn) {
       deleteBtn = document.createElement("button");
       deleteBtn.className = "frame-delete";
@@ -24637,16 +24665,16 @@ void main(){
         e.stopPropagation();
         deleteFrame(frame.id);
       });
-      el.appendChild(deleteBtn);
+      el2.appendChild(deleteBtn);
     }
-    let resizeHandle = el.querySelector(".frame-resize");
+    let resizeHandle = el2.querySelector(".frame-resize");
     if (!resizeHandle) {
       resizeHandle = document.createElement("div");
       resizeHandle.className = "frame-resize";
-      el.appendChild(resizeHandle);
+      el2.appendChild(resizeHandle);
     }
     if (isNew) {
-      objectEls.push(el);
+      objectEls.push(el2);
     }
   }
   function updateFrameWidgets(frame) {
@@ -24665,9 +24693,9 @@ void main(){
     }
   }
   var frameDragState = null;
-  function bindFrame(el) {
-    const frameId = el.dataset.id;
-    const titleEl = el.querySelector(".frame-title");
+  function bindFrame(el2) {
+    const frameId = el2.dataset.id;
+    const titleEl = el2.querySelector(".frame-title");
     if (titleEl) {
       titleEl.addEventListener("pointerdown", (e) => {
         if (e.button !== 0) return;
@@ -24675,7 +24703,7 @@ void main(){
         startFrameDrag(frameId, e.clientX, e.clientY);
       });
     }
-    const resizeHandle = el.querySelector(".frame-resize");
+    const resizeHandle = el2.querySelector(".frame-resize");
     if (resizeHandle) {
       resizeHandle.addEventListener("pointerdown", (e) => {
         if (e.button !== 0) return;
@@ -24683,7 +24711,7 @@ void main(){
         startFrameResize(frameId, e.clientX, e.clientY);
       });
     }
-    el.addEventListener("click", (e) => {
+    el2.addEventListener("click", (e) => {
       if (e.target.closest("button")) return;
       selectFrame(frameId);
     });
@@ -24762,10 +24790,10 @@ void main(){
     frameDragState.clientY = e.clientY;
   }
   function selectFrame(frameId) {
-    document.querySelectorAll(".frame.selected").forEach((el2) => el2.classList.remove("selected"));
-    document.querySelectorAll(".obj.selected").forEach((el2) => el2.classList.remove("selected"));
-    const el = document.getElementById(frameId);
-    if (el) el.classList.add("selected");
+    document.querySelectorAll(".frame.selected").forEach((el3) => el3.classList.remove("selected"));
+    document.querySelectorAll(".obj.selected").forEach((el3) => el3.classList.remove("selected"));
+    const el2 = document.getElementById(frameId);
+    if (el2) el2.classList.add("selected");
     showFrameToolbar(frameId);
   }
   function showFrameToolbar(frameId) {
@@ -24773,8 +24801,8 @@ void main(){
     if (existing) existing.remove();
     const frame = frames[frameId];
     if (!frame) return;
-    const el = document.getElementById(frameId);
-    if (!el) return;
+    const el2 = document.getElementById(frameId);
+    if (!el2) return;
     const toolbar = document.createElement("div");
     toolbar.className = "frame-toolbar";
     toolbar.innerHTML = `
@@ -24806,7 +24834,7 @@ void main(){
       </svg>
     </button>
   `;
-    const rect = el.getBoundingClientRect();
+    const rect = el2.getBoundingClientRect();
     toolbar.style.left = rect.left + rect.width / 2 + "px";
     toolbar.style.top = rect.top - 50 + "px";
     document.body.appendChild(toolbar);
@@ -24860,8 +24888,8 @@ void main(){
     picker.innerHTML = FRAME_COLORS.map((c, i) => `
     <button class="color-option ${i === frame.colorIndex ? "selected" : ""}" data-index="${i}" style="background: ${c.border};" title="${c.name}"></button>
   `).join("");
-    const el = document.getElementById(frameId);
-    const rect = el.getBoundingClientRect();
+    const el2 = document.getElementById(frameId);
+    const rect = el2.getBoundingClientRect();
     picker.style.left = rect.left + rect.width / 2 + "px";
     picker.style.top = rect.bottom + 10 + "px";
     document.body.appendChild(picker);
@@ -24917,8 +24945,8 @@ void main(){
     });
     delete frames[id];
     saveFrames();
-    const el = document.getElementById(id);
-    if (el) el.remove();
+    const el2 = document.getElementById(id);
+    if (el2) el2.remove();
     return true;
   }
   function applyFrameGeometry(id, next) {
@@ -25015,13 +25043,13 @@ void main(){
   function syncEls() {
     if (!ctx) return;
     const els = ctx.objectEls || Array.from(document.querySelectorAll("#world > .obj"));
-    els.forEach((el) => {
-      const id = el.dataset && el.dataset.id;
+    els.forEach((el2) => {
+      const id = el2.dataset && el2.dataset.id;
       if (!id) return;
-      el.classList.toggle("selected", selection.has(id));
+      el2.classList.toggle("selected", selection.has(id));
     });
-    document.querySelectorAll("#world > .frame").forEach((el) => {
-      el.classList.toggle("selected", selection.has(el.dataset.id));
+    document.querySelectorAll("#world > .frame").forEach((el2) => {
+      el2.classList.toggle("selected", selection.has(el2.dataset.id));
     });
   }
   function updateSelectionUI_() {
@@ -25047,9 +25075,9 @@ void main(){
     });
     updateSelectionUI_();
   }
-  function clearSelection(render2 = true) {
+  function clearSelection(render3 = true) {
     selection.clear();
-    if (render2) updateSelectionUI_();
+    if (render3) updateSelectionUI_();
   }
   function selectAll() {
     if (!ctx) return;
@@ -25079,18 +25107,18 @@ void main(){
   function renderGroupOutlines() {
     const world2 = ctx && ctx.world || document.getElementById("world");
     if (!world2) return;
-    world2.querySelectorAll(".group-outline").forEach((el) => el.remove());
+    world2.querySelectorAll(".group-outline").forEach((el2) => el2.remove());
     Object.values(groups).forEach((group) => {
       const b = groupBounds(group);
       if (!b) return;
-      const el = document.createElement("div");
-      el.className = "group-outline";
-      el.dataset.group = group.id;
-      el.style.left = b.x - 10 + "px";
-      el.style.top = b.y - 10 + "px";
-      el.style.width = b.w + 20 + "px";
-      el.style.height = b.h + 20 + "px";
-      world2.appendChild(el);
+      const el2 = document.createElement("div");
+      el2.className = "group-outline";
+      el2.dataset.group = group.id;
+      el2.style.left = b.x - 10 + "px";
+      el2.style.top = b.y - 10 + "px";
+      el2.style.width = b.w + 20 + "px";
+      el2.style.height = b.h + 20 + "px";
+      world2.appendChild(el2);
     });
   }
   function groupSelection() {
@@ -25355,28 +25383,28 @@ void main(){
     return { dx, dy };
   }
   function makeGuide(type, coord, orientation, scale) {
-    const el = document.createElement("div");
-    el.className = "smart-guide " + orientation;
+    const el2 = document.createElement("div");
+    el2.className = "smart-guide " + orientation;
     const thickness = Math.max(1 / scale, 0.5);
     if (orientation === "vertical") {
-      el.style.left = coord + "px";
-      el.style.top = "-100000px";
-      el.style.width = thickness + "px";
-      el.style.height = "200000px";
-      el.style.background = "#ec4899";
+      el2.style.left = coord + "px";
+      el2.style.top = "-100000px";
+      el2.style.width = thickness + "px";
+      el2.style.height = "200000px";
+      el2.style.background = "#ec4899";
     } else {
-      el.style.top = coord + "px";
-      el.style.left = "-100000px";
-      el.style.height = thickness + "px";
-      el.style.width = "200000px";
-      el.style.background = "#ec4899";
+      el2.style.top = coord + "px";
+      el2.style.left = "-100000px";
+      el2.style.height = thickness + "px";
+      el2.style.width = "200000px";
+      el2.style.background = "#ec4899";
     }
-    el.dataset.guide = type;
-    return el;
+    el2.dataset.guide = type;
+    return el2;
   }
   function clearSmartGuides() {
     smartGuides = [];
-    document.querySelectorAll(".smart-guide").forEach((el) => el.remove());
+    document.querySelectorAll(".smart-guide").forEach((el2) => el2.remove());
   }
   function startMarquee(clientX, clientY, additive = false) {
     if (marqueeEl) return;
@@ -25412,10 +25440,10 @@ void main(){
     marqueeEl = null;
     if (!marqueeAdd) clearSelection(false);
     const els = Array.from(document.querySelectorAll("#world > .obj, #world > .frame"));
-    els.forEach((el) => {
-      const id = el.dataset.id;
+    els.forEach((el2) => {
+      const id = el2.dataset.id;
       if (!id) return;
-      const r = el.getBoundingClientRect();
+      const r = el2.getBoundingClientRect();
       const intersects = r.left < rect.right && r.right > rect.left && r.top < rect.bottom && r.bottom > rect.top;
       if (intersects) selection.add(objectToGroup[id] && groups[objectToGroup[id]] ? id : id);
     });
@@ -26273,17 +26301,17 @@ void main(){
     ];
     for (const selector of chromeSelectors) {
       const els = document.querySelectorAll(selector);
-      els.forEach((el) => {
-        el.dataset.presentationHidden = "true";
-        el.style.display = "none";
+      els.forEach((el2) => {
+        el2.dataset.presentationHidden = "true";
+        el2.style.display = "none";
       });
     }
   }
   function showChrome() {
     const hidden = document.querySelectorAll('[data-presentation-hidden="true"]');
-    hidden.forEach((el) => {
-      el.style.display = "";
-      delete el.dataset.presentationHidden;
+    hidden.forEach((el2) => {
+      el2.style.display = "";
+      delete el2.dataset.presentationHidden;
     });
   }
   function showToast2(message) {
@@ -27360,9 +27388,9 @@ void main(){
       entry.addEventListener("click", () => {
         const targetId = entry.dataset.targetId;
         if (targetId) {
-          const el = document.getElementById(targetId);
-          if (el && window.camera?.flyTo) {
-            const rect = el.getBoundingClientRect();
+          const el2 = document.getElementById(targetId);
+          if (el2 && window.camera?.flyTo) {
+            const rect = el2.getBoundingClientRect();
             window.camera.flyTo(rect.left + rect.width / 2, rect.top + rect.height / 2, 1);
           }
         }
@@ -28017,7 +28045,7 @@ ${notRevertible.length} action${notRevertible.length !== 1 ? "s" : ""} cannot be
     const status = await api.invoke("ow:whisperServerStatus");
     if (status && status.running) return { ok: true };
     const models = await api.invoke("ow:listWhisperModels");
-    const ready = (models && models.models || []).find((model) => model.downloaded);
+    const ready = (models && models.models || []).find((model2) => model2.downloaded);
     if (!ready) return { ok: false, error: "Download a whisper model in OpenWhispr first" };
     const started = await api.invoke("ow:whisperServerStart", { modelName: ready.name });
     if (started && started.running) return { ok: true };
@@ -29756,11 +29784,11 @@ ${notRevertible.length} action${notRevertible.length !== 1 ? "s" : ""} cannot be
     function ensureWidgetsRunning() {
       if (!refreshWidget) return;
       for (const [id] of Object.entries(getWidgets() || {})) {
-        const el = document.getElementById(id);
-        if (!el) continue;
-        const frame = el.querySelector("[data-w-frame]");
+        const el2 = document.getElementById(id);
+        if (!el2) continue;
+        const frame = el2.querySelector("[data-w-frame]");
         if (!frame) continue;
-        const broken = !!el.querySelector("[data-w-error].on");
+        const broken = !!el2.querySelector("[data-w-error].on");
         const host2 = window.NF && window.NF.NativeWidgetHost && window.NF.NativeWidgetHost.stateOf(frame);
         const missing = !host2;
         const blank = frame.getAttribute("src") === "about:blank";
@@ -29771,9 +29799,9 @@ ${notRevertible.length} action${notRevertible.length !== 1 ? "s" : ""} cannot be
       window.electronAPI.on("notch:focus-widget", (widgetId) => {
         const found = Object.entries(getWidgets() || {}).find(([, widget]) => widget && widget.widgetId === widgetId);
         if (!found) return;
-        const el = document.getElementById(found[0]);
-        if (el && window.agentVisualModule && typeof window.agentVisualModule.showAgentHighlight === "function") {
-          window.agentVisualModule.showAgentHighlight(el);
+        const el2 = document.getElementById(found[0]);
+        if (el2 && window.agentVisualModule && typeof window.agentVisualModule.showAgentHighlight === "function") {
+          window.agentVisualModule.showAgentHighlight(el2);
           setTimeout(() => {
             if (window.agentVisualModule && typeof window.agentVisualModule.hideAgentCursor === "function") {
               window.agentVisualModule.hideAgentCursor();
@@ -30227,6 +30255,982 @@ ${notRevertible.length} action${notRevertible.length !== 1 ? "s" : ""} cannot be
     window.addEventListener("DOMContentLoaded", initTheme);
   }
 
+  // renderer/modules/onboarding.js
+  var STEPS = [
+    {
+      id: "passwords",
+      title: "Import passwords",
+      desc: "Pick the browsers and password managers found on this Mac. One bot imports them into the local AKRA Vault.",
+      botName: "AKRA Passwords",
+      picker: "passwords",
+      allowPath: true,
+      pathMode: "file",
+      pathTitle: "Choose a password export file (CSV/JSON)"
+    },
+    {
+      id: "memory",
+      title: "Import memory & chats",
+      desc: "Choose any supported AI source and optionally pick an export file or folder. Stored locally as Markdown.",
+      botName: "AKRA Memory & Chats",
+      picker: "memory",
+      allowPath: true,
+      pathMode: "folder",
+      pathTitle: "Choose a chat or memory export folder"
+    },
+    {
+      id: "theme",
+      title: "Look & UI theme",
+      desc: "Choose from AKRA\u2019s own themes and canvas backgrounds. Previews immediately and applies via the setup bot.",
+      botName: "AKRA Look & Theme",
+      picker: "theme"
+    },
+    {
+      id: "storage",
+      title: "Cloud storage",
+      desc: "Reuses your Cloud Pool rclone remotes and prepares ~/CloudPool. Free providers, local-first.",
+      botName: "AKRA Cloud Storage",
+      picker: "storage"
+    },
+    {
+      id: "orbit",
+      title: "ARGON: Orbit & bookmarks",
+      desc: "Imports every browser bookmark found on this Mac straight into Orbit and verifies with the Orbit bot.",
+      botName: "AKRA Orbit Bookmarks",
+      picker: "orbit",
+      allowPath: true,
+      pathMode: "file",
+      pathTitle: "Choose a bookmarks HTML or JSON file"
+    }
+  ];
+  var THEME_OPTIONS = [
+    { id: "light", label: "Light" },
+    { id: "system", label: "System" },
+    { id: "dark", label: "Dark" },
+    { id: "glass", label: "Glass" }
+  ];
+  var CANVAS_OPTIONS = [
+    { id: "dots", label: "Dots" },
+    { id: "lines", label: "Lines" },
+    { id: "plain", label: "Plain" },
+    { id: "gradient-1", label: "Gradient 1" },
+    { id: "gradient-2", label: "Gradient 2" },
+    { id: "gradient-3", label: "Gradient 3" },
+    { id: "glass", label: "Glass" }
+  ];
+  var FALLBACK_CLOUD = [
+    ["Blomp", 40],
+    ["TeraBox", 30],
+    ["Drime", 20],
+    ["Google Drive", 15],
+    ["kDrive", 15],
+    ["Filen", 10],
+    ["Icedrive", 10],
+    ["pCloud", 4]
+  ];
+  var overlayEl = null;
+  var pollTimer = 0;
+  var initialized = false;
+  var model = {
+    open: false,
+    tab: "connect",
+    // 'connect' | 'setup'
+    loadingProviders: false,
+    providersError: "",
+    providers: null,
+    // { subscriptions, apiKeys, connectedCount, ombUiUrl }
+    connectDone: false,
+    connectBusy: false,
+    banner: null,
+    // { kind: 'ok'|'error'|'info', text }
+    keyBusy: {},
+    // id -> boolean
+    keyResult: {},
+    // id -> { kind, text }
+    keyDraft: {},
+    // id -> string
+    detected: null,
+    // { passwordSources, memorySources, bookmarkSources, cloud }
+    detecting: false,
+    selected: {
+      passwords: /* @__PURE__ */ new Set(),
+      memory: /* @__PURE__ */ new Set(),
+      orbit: /* @__PURE__ */ new Set()
+    },
+    pickedPath: {
+      passwords: "",
+      memory: "",
+      orbit: ""
+    },
+    theme: "light",
+    canvas: "dots",
+    stepState: {},
+    // id -> { botId, busy, waitingForReply, error, messages, imported, orbitCount, starting, replyOpen, replyText, sending }
+    runAllBusy: false
+  };
+  function hasBridge() {
+    return !!(window.electronAPI && typeof window.electronAPI.invoke === "function");
+  }
+  async function call(channel, args) {
+    if (!hasBridge()) throw new Error("This needs the AKRA desktop app.");
+    const res = args === void 0 ? await window.electronAPI.invoke(channel) : await window.electronAPI.invoke(channel, args);
+    if (res && res.ok === false) {
+      throw new Error(res.error || "Request failed");
+    }
+    return res || {};
+  }
+  function el(tag, attrs = {}, children = []) {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs)) {
+      if (value === void 0 || value === null || value === false) continue;
+      if (key === "class") node.className = value;
+      else if (key === "text") node.textContent = value;
+      else if (key.startsWith("on") && typeof value === "function") node.addEventListener(key.slice(2).toLowerCase(), value);
+      else if (value === true) node.setAttribute(key, "");
+      else node.setAttribute(key, String(value));
+    }
+    for (const child of children) {
+      if (!child) continue;
+      node.appendChild(typeof child === "string" ? document.createTextNode(child) : child);
+    }
+    return node;
+  }
+  function syncLegacyTourKeys() {
+    try {
+      localStorage.setItem("wb:v1:tourCompleted", "1");
+      localStorage.setItem("argon:onboarded:v1", "1");
+    } catch (_) {
+    }
+  }
+  function firstLine(text, max = 140) {
+    const clean = String(text || "").replace(/\s+/g, " ").trim();
+    if (!clean) return "";
+    return clean.length > max ? clean.slice(0, max - 1) + "\u2026" : clean;
+  }
+  function stopPolling() {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = 0;
+    }
+  }
+  function ensurePolling() {
+    const hasActive = STEPS.some((step) => {
+      const st = model.stepState[step.id];
+      return st && st.botId && (st.busy || st.starting);
+    });
+    if (!hasActive) {
+      stopPolling();
+      return;
+    }
+    if (!pollTimer) {
+      pollTimer = setInterval(() => {
+        if (!model.open) {
+          stopPolling();
+          return;
+        }
+        pollActiveSteps();
+      }, 2500);
+    }
+  }
+  async function pollActiveSteps() {
+    let changed = false;
+    for (const step of STEPS) {
+      const st = model.stepState[step.id];
+      if (!st || !st.botId || !st.busy && !st.starting) continue;
+      try {
+        const res = await call("onboarding:step-status", { step: step.id, botId: st.botId });
+        applyStepStatus(step.id, res);
+        changed = true;
+      } catch (_) {
+      }
+    }
+    if (changed) {
+      const active = document.activeElement;
+      const typingInOnboarding = active && overlayEl && overlayEl.contains(active) && (active.tagName === "INPUT" || active.tagName === "TEXTAREA");
+      if (!typingInOnboarding) render2();
+    }
+    ensurePolling();
+  }
+  function applyStepStatus(stepId, res) {
+    const prev = model.stepState[stepId] || {};
+    const next = {
+      ...prev,
+      botId: res.botId || prev.botId || "",
+      busy: Boolean(res.busy),
+      starting: false,
+      waitingForReply: Boolean(res.waitingForReply),
+      error: res.error || "",
+      messages: Array.isArray(res.messages) ? res.messages : prev.messages || [],
+      imported: res.imported !== void 0 ? res.imported : prev.imported,
+      orbitCount: res.orbitCount !== void 0 ? res.orbitCount : prev.orbitCount,
+      unreachable: Boolean(res.unreachable)
+    };
+    model.stepState[stepId] = next;
+    if (stepId === "theme" && res.theme && window.themeModule) {
+      model.theme = res.theme;
+      if (res.canvas) model.canvas = res.canvas;
+      try {
+        window.themeModule.setTheme(res.theme);
+      } catch (_) {
+      }
+      if (res.canvas) try {
+        window.themeModule.setCanvasBg(res.canvas);
+      } catch (_) {
+      }
+    }
+    if (stepId === "orbit" && Array.isArray(res.orbitItems) && res.orbitItems.length) {
+      if (window.AKRA && typeof window.AKRA.importOrbitBookmarks === "function") {
+        try {
+          const merged = window.AKRA.importOrbitBookmarks(res.orbitItems);
+          if (merged && typeof merged.total === "number") next.orbitMerged = merged;
+        } catch (_) {
+        }
+      }
+    }
+  }
+  async function loadProviders() {
+    if (model.loadingProviders) return;
+    model.loadingProviders = true;
+    model.providersError = "";
+    render2();
+    try {
+      const res = await call("onboarding:providers");
+      model.providers = res;
+    } catch (error) {
+      model.providersError = error && error.message ? error.message : String(error);
+    } finally {
+      model.loadingProviders = false;
+      render2();
+    }
+  }
+  async function loadDetection() {
+    if (model.detecting || model.detected) return;
+    model.detecting = true;
+    render2();
+    try {
+      const res = await call("onboarding:detect");
+      model.detected = res;
+      if (model.selected.passwords.size === 0 && Array.isArray(res.passwordSources)) {
+        res.passwordSources.forEach((s) => {
+          if (s.found) model.selected.passwords.add(s.id);
+        });
+      }
+      if (model.selected.memory.size === 0 && Array.isArray(res.memorySources)) {
+        res.memorySources.forEach((s) => {
+          if (s.found) model.selected.memory.add(s.id);
+        });
+      }
+      if (model.selected.orbit.size === 0 && Array.isArray(res.bookmarkSources)) {
+        res.bookmarkSources.forEach((s) => {
+          if (s.found) model.selected.orbit.add(s.id);
+        });
+      }
+    } catch (error) {
+      model.banner = { kind: "error", text: error && error.message ? error.message : "Could not scan this Mac." };
+    } finally {
+      model.detecting = false;
+      render2();
+    }
+  }
+  async function refreshStepStatuses() {
+    for (const step of STEPS) {
+      const st = model.stepState[step.id];
+      if (st && st.botId) {
+        try {
+          const res = await call("onboarding:step-status", { step: step.id, botId: st.botId });
+          applyStepStatus(step.id, res);
+        } catch (_) {
+        }
+      }
+    }
+    render2();
+    ensurePolling();
+  }
+  async function saveKey(provider) {
+    const key = String(model.keyDraft[provider.id] || "").trim();
+    if (!key) {
+      model.keyResult[provider.id] = { kind: "err", text: "Paste an API key first." };
+      render2();
+      return;
+    }
+    model.keyBusy[provider.id] = true;
+    model.keyResult[provider.id] = { kind: "info", text: "Saving & checking\u2026" };
+    render2();
+    try {
+      const res = await call("onboarding:save-key", { id: provider.id, key });
+      model.keyDraft[provider.id] = "";
+      if (res.test && res.test.ok) {
+        model.keyResult[provider.id] = { kind: "ok", text: res.test.skipped ? "Saved in OpenMausBot." : "Connected and verified." };
+      } else {
+        const reason = res.test && res.test.reason || "check failed";
+        model.keyResult[provider.id] = { kind: "warn", text: "Saved, but check returned: " + reason };
+      }
+      await loadProviders();
+    } catch (error) {
+      model.keyResult[provider.id] = { kind: "err", text: error && error.message ? error.message : String(error) };
+    } finally {
+      model.keyBusy[provider.id] = false;
+      render2();
+    }
+  }
+  async function handleConnectDone() {
+    if (model.connectBusy) return;
+    model.connectBusy = true;
+    model.banner = null;
+    render2();
+    try {
+      const res = await call("onboarding:connect-done");
+      model.connectDone = true;
+      model.providers = res;
+      model.tab = "setup";
+      model.banner = { kind: "ok", text: "OpenMausBot is connected. Run all setup bots in one click or press any step below." };
+      render2();
+      await loadDetection();
+      await refreshStepStatuses();
+    } catch (error) {
+      model.banner = { kind: "error", text: error && error.message ? error.message : String(error) };
+    } finally {
+      model.connectBusy = false;
+      render2();
+    }
+  }
+  async function pickPath(step) {
+    try {
+      const res = await call("onboarding:choose-path", { mode: step.pathMode || "file", title: step.pathTitle });
+      if (!res.canceled && res.path) {
+        model.pickedPath[step.id] = res.path;
+        if (step.id === "memory") model.selected.memory.add("files");
+        render2();
+      }
+    } catch (error) {
+      model.banner = { kind: "error", text: error && error.message ? error.message : "Could not open picker." };
+      render2();
+    }
+  }
+  function buildStepOptions(stepId) {
+    if (stepId === "passwords") {
+      return { sources: Array.from(model.selected.passwords), path: model.pickedPath.passwords };
+    }
+    if (stepId === "memory") {
+      return { sources: Array.from(model.selected.memory), path: model.pickedPath.memory };
+    }
+    if (stepId === "theme") {
+      return { theme: model.theme, canvas: model.canvas };
+    }
+    if (stepId === "storage") {
+      const remotes = model.detected && model.detected.cloud && Array.isArray(model.detected.cloud.remotes) ? model.detected.cloud.remotes : [];
+      return { remotes };
+    }
+    if (stepId === "orbit") {
+      return { sources: Array.from(model.selected.orbit), path: model.pickedPath.orbit };
+    }
+    return {};
+  }
+  async function runStep(stepId) {
+    if (!model.connectDone) {
+      model.banner = { kind: "error", text: "Connect at least one subscription or API key in step 1 first." };
+      model.tab = "connect";
+      render2();
+      return;
+    }
+    const prev = model.stepState[stepId] || {};
+    model.stepState[stepId] = { ...prev, starting: true, busy: true, error: "" };
+    model.banner = null;
+    render2();
+    if (stepId === "orbit") {
+      try {
+        const imp = await call("onboarding:orbit-import", {
+          sources: Array.from(model.selected.orbit),
+          path: model.pickedPath.orbit
+        });
+        if (Array.isArray(imp.items) && imp.items.length && window.AKRA && typeof window.AKRA.importOrbitBookmarks === "function") {
+          const merged = window.AKRA.importOrbitBookmarks(imp.items);
+          model.stepState[stepId].orbitCount = imp.items.length;
+          model.stepState[stepId].orbitMerged = merged;
+        }
+      } catch (_) {
+      }
+    }
+    try {
+      const options = buildStepOptions(stepId);
+      const res = await call("onboarding:step-bot", { step: stepId, options });
+      model.stepState[stepId] = {
+        ...model.stepState[stepId],
+        botId: res.botId,
+        botName: res.botName,
+        busy: true,
+        starting: false,
+        error: ""
+      };
+      ensurePolling();
+    } catch (error) {
+      model.stepState[stepId] = {
+        ...model.stepState[stepId],
+        starting: false,
+        busy: false,
+        error: error && error.message ? error.message : String(error)
+      };
+    }
+    render2();
+  }
+  async function runAllSteps() {
+    if (model.runAllBusy) return;
+    if (!model.connectDone) {
+      model.tab = "connect";
+      render2();
+      return;
+    }
+    model.runAllBusy = true;
+    render2();
+    for (const step of STEPS) {
+      await runStep(step.id);
+    }
+    model.runAllBusy = false;
+    render2();
+  }
+  async function sendStepReply(stepId) {
+    const st = model.stepState[stepId];
+    if (!st) return;
+    const text = String(st.replyText || "").trim();
+    if (!text || st.sending) return;
+    st.sending = true;
+    render2();
+    try {
+      await call("onboarding:step-reply", { step: stepId, text });
+      st.replyText = "";
+      st.busy = true;
+      st.waitingForReply = false;
+      ensurePolling();
+    } catch (error) {
+      st.error = error && error.message ? error.message : String(error);
+    } finally {
+      st.sending = false;
+      render2();
+    }
+  }
+  async function openOmbChat() {
+    try {
+      await call("onboarding:open-chat");
+    } catch (_) {
+    }
+  }
+  async function finishOnboarding() {
+    try {
+      await call("onboarding:finish");
+    } catch (_) {
+    }
+    syncLegacyTourKeys();
+    closeOverlay();
+  }
+  async function skipOnboarding() {
+    try {
+      await call("onboarding:skip");
+    } catch (_) {
+    }
+    syncLegacyTourKeys();
+    closeOverlay();
+  }
+  function closeOverlay() {
+    model.open = false;
+    stopPolling();
+    if (overlayEl) {
+      overlayEl.hidden = true;
+      overlayEl.setAttribute("aria-hidden", "true");
+    }
+  }
+  function ensureOverlay() {
+    if (overlayEl && overlayEl.isConnected) return overlayEl;
+    overlayEl = document.getElementById("akraOnboarding");
+    if (!overlayEl) {
+      overlayEl = el("div", {
+        id: "akraOnboarding",
+        class: "akra-onb",
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-label": "Set up AKRA",
+        hidden: true
+      });
+      overlayEl.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          skipOnboarding();
+        }
+      });
+      document.body.appendChild(overlayEl);
+    }
+    return overlayEl;
+  }
+  function renderConnectStep() {
+    const container2 = el("div");
+    container2.appendChild(el("p", {
+      class: "akra-onb-intro",
+      text: "First connect at least one subscription or API key to OpenMausBot. Nothing else runs until this step is done; after that, every setup step runs automatically with its own OpenMausBot bot."
+    }));
+    if (model.providersError) {
+      container2.appendChild(el("div", { class: "akra-onb-banner error" }, [
+        model.providersError + " ",
+        el("button", { type: "button", class: "akra-onb-btn link", text: "Retry", onClick: () => loadProviders() })
+      ]));
+    }
+    if (model.loadingProviders && !model.providers) {
+      container2.appendChild(el("div", { class: "akra-onb-banner", text: "Checking OpenMausBot subscriptions and API keys\u2026" }));
+      return container2;
+    }
+    const subs = model.providers && Array.isArray(model.providers.subscriptions) ? model.providers.subscriptions : [];
+    const keys = model.providers && Array.isArray(model.providers.apiKeys) ? model.providers.apiKeys : [];
+    const subSection = el("div", { class: "akra-onb-section" });
+    subSection.appendChild(el("div", { class: "akra-onb-section-head" }, [
+      el("h3", { class: "akra-onb-section-title", text: "Subscriptions & local coding agents" }),
+      el("div", { style: "display:flex;gap:8px;align-items:center;" }, [
+        el("button", { type: "button", class: "akra-onb-btn link", text: "Open OpenMausBot sign-in", onClick: () => openOmbChat() }),
+        el("button", { type: "button", class: "akra-onb-btn sm", text: "Refresh", disabled: model.loadingProviders, onClick: () => loadProviders() })
+      ])
+    ]));
+    if (!subs.length) {
+      subSection.appendChild(el("div", { class: "akra-onb-banner", text: "No local subscriptions reported yet. Sign in inside OpenMausBot or add an API key below." }));
+    } else {
+      const grid = el("div", { class: "akra-onb-grid" });
+      for (const sub of subs) {
+        const card = el("div", { class: "akra-onb-row-card" + (sub.connected ? " connected" : "") });
+        card.appendChild(el("div", { class: "akra-onb-row-top" }, [
+          el("span", { class: "akra-onb-row-name", text: sub.name }),
+          el("span", {
+            class: "akra-onb-badge " + (sub.connected ? "ok" : sub.installed ? "warn" : ""),
+            text: sub.connected ? "Connected" : sub.installed ? "Sign in" : "Not installed"
+          })
+        ]));
+        card.appendChild(el("div", { class: "akra-onb-row-sub", text: sub.detail || "" }));
+        if (!sub.connected) {
+          card.appendChild(el("div", {}, [
+            el("button", { type: "button", class: "akra-onb-btn link", text: "Connect in OpenMausBot \u2192", onClick: () => openOmbChat() })
+          ]));
+        }
+        grid.appendChild(card);
+      }
+      subSection.appendChild(grid);
+    }
+    container2.appendChild(subSection);
+    const keySection = el("div", { class: "akra-onb-section" });
+    keySection.appendChild(el("div", { class: "akra-onb-section-head" }, [
+      el("h3", { class: "akra-onb-section-title", text: "API keys" })
+    ]));
+    const keyGrid = el("div", { class: "akra-onb-grid keys" });
+    for (const provider of keys) {
+      const result = model.keyResult[provider.id];
+      const busy = Boolean(model.keyBusy[provider.id]);
+      const card = el("div", { class: "akra-onb-row-card" + (provider.configured ? " connected" : "") });
+      card.appendChild(el("div", { class: "akra-onb-row-top" }, [
+        el("span", { class: "akra-onb-row-name", text: provider.label }),
+        el("span", {
+          class: "akra-onb-badge " + (provider.configured ? "ok" : ""),
+          text: provider.configured ? "Saved" + (provider.last4 ? " \xB7 " + provider.last4 : "") : "Not set"
+        })
+      ]));
+      const input = el("input", {
+        type: "password",
+        class: "akra-onb-input",
+        placeholder: provider.placeholder || "API key",
+        value: model.keyDraft[provider.id] || "",
+        autocomplete: "off",
+        spellcheck: "false",
+        "aria-label": provider.label + " API key",
+        onInput: (e) => {
+          model.keyDraft[provider.id] = e.target.value;
+        },
+        onKeydown: (e) => {
+          if (e.key === "Enter") saveKey(provider);
+        }
+      });
+      const saveBtn = el("button", {
+        type: "button",
+        class: "akra-onb-btn sm",
+        text: busy ? "Saving\u2026" : provider.configured ? "Replace" : "Save",
+        disabled: busy,
+        onClick: () => saveKey(provider)
+      });
+      card.appendChild(el("div", { class: "akra-onb-key-form" }, [input, saveBtn]));
+      if (result && result.text) {
+        card.appendChild(el("div", {
+          class: "akra-onb-row-sub",
+          style: result.kind === "ok" ? "color:#17622a;" : result.kind === "err" ? "color:#a40010;" : result.kind === "warn" ? "color:#8a3e00;" : "",
+          text: result.text
+        }));
+      }
+      keyGrid.appendChild(card);
+    }
+    keySection.appendChild(keyGrid);
+    container2.appendChild(keySection);
+    return container2;
+  }
+  function renderPickerFor(step) {
+    if (step.picker === "theme") {
+      const wrap2 = el("div");
+      const modeRow = el("div", { class: "akra-onb-theme-row" }, [
+        el("span", { class: "akra-onb-theme-label", text: "Theme" })
+      ]);
+      for (const opt of THEME_OPTIONS) {
+        modeRow.appendChild(el("button", {
+          type: "button",
+          class: "akra-onb-chip" + (model.theme === opt.id ? " on" : ""),
+          text: opt.label,
+          onClick: () => {
+            model.theme = opt.id;
+            if (window.themeModule && typeof window.themeModule.setTheme === "function") {
+              try {
+                window.themeModule.setTheme(opt.id);
+              } catch (_) {
+              }
+            }
+            render2();
+          }
+        }));
+      }
+      const bgRow = el("div", { class: "akra-onb-theme-row" }, [
+        el("span", { class: "akra-onb-theme-label", text: "Canvas" })
+      ]);
+      for (const opt of CANVAS_OPTIONS) {
+        bgRow.appendChild(el("button", {
+          type: "button",
+          class: "akra-onb-chip" + (model.canvas === opt.id ? " on" : ""),
+          text: opt.label,
+          onClick: () => {
+            model.canvas = opt.id;
+            if (window.themeModule && typeof window.themeModule.setCanvasBg === "function") {
+              try {
+                window.themeModule.setCanvasBg(opt.id);
+              } catch (_) {
+              }
+            }
+            render2();
+          }
+        }));
+      }
+      wrap2.appendChild(modeRow);
+      wrap2.appendChild(bgRow);
+      return wrap2;
+    }
+    if (step.picker === "storage") {
+      const cloud = model.detected && model.detected.cloud;
+      const remotes = cloud && Array.isArray(cloud.remotes) ? cloud.remotes : [];
+      const wrap2 = el("div", { class: "akra-onb-picker" });
+      if (remotes.length) {
+        for (const r of remotes) {
+          wrap2.appendChild(el("span", { class: "akra-onb-chip found on", title: "Existing Cloud Pool rclone remote" }, [
+            el("span", { class: "akra-onb-chip-dot" }),
+            r + ":"
+          ]));
+        }
+      } else {
+        wrap2.appendChild(el("span", {
+          class: "akra-onb-row-sub",
+          text: cloud && cloud.available === false ? "rclone is not installed yet \u2014 the bot will set it up." : "No linked rclone remotes found yet \u2014 the bot will set up ~/CloudPool and help link them."
+        }));
+      }
+      const providers = el("div", { class: "akra-onb-row-sub", style: "margin-top:6px;" }, [
+        "Free providers: " + FALLBACK_CLOUD.map(([name, gb]) => name + " (" + gb + " GB)").join(" \xB7 ")
+      ]);
+      return el("div", {}, [wrap2, providers]);
+    }
+    if (model.detecting && !model.detected) {
+      return el("div", { class: "akra-onb-row-sub", style: "margin-top:8px;", text: "Scanning this Mac\u2026" });
+    }
+    const list = step.picker === "passwords" ? model.detected && model.detected.passwordSources || [] : step.picker === "memory" ? model.detected && model.detected.memorySources || [] : model.detected && model.detected.bookmarkSources || [];
+    const wrap = el("div");
+    const picker = el("div", { class: "akra-onb-picker" });
+    if (!list.length) {
+      picker.appendChild(el("span", { class: "akra-onb-row-sub", text: "No local stores found automatically. Pick an export file below or let the bot check." }));
+    } else {
+      for (const source of list) {
+        const set = model.selected[step.picker];
+        const on = set.has(source.id);
+        picker.appendChild(el("button", {
+          type: "button",
+          class: "akra-onb-chip" + (source.found ? " found" : "") + (on ? " on" : ""),
+          title: source.note || source.detail || "",
+          onClick: () => {
+            if (set.has(source.id)) set.delete(source.id);
+            else set.add(source.id);
+            render2();
+          }
+        }, [
+          el("span", { class: "akra-onb-chip-dot" }),
+          source.name
+        ]));
+      }
+    }
+    wrap.appendChild(picker);
+    if (step.allowPath) {
+      const picked = model.pickedPath[step.id];
+      const row = el("div", { class: "akra-onb-picked" }, [
+        el("button", { type: "button", class: "akra-onb-btn sm", text: picked ? "Change file/folder" : "Pick file/folder", onClick: () => pickPath(step) }),
+        picked ? el("span", { class: "akra-onb-picked-path", text: picked, title: picked }) : null,
+        picked ? el("button", { type: "button", class: "akra-onb-btn link", text: "Clear", onClick: () => {
+          model.pickedPath[step.id] = "";
+          render2();
+        } }) : null
+      ]);
+      wrap.appendChild(row);
+    }
+    return wrap;
+  }
+  function renderStatusStrip(step) {
+    const st = model.stepState[step.id] || {};
+    const lastBot = Array.isArray(st.messages) && st.messages.length ? st.messages[st.messages.length - 1] : null;
+    let stateClass = "";
+    let text = "Ready \u2014 one click creates " + step.botName + " in OpenMausBot.";
+    if (st.starting) {
+      stateClass = "working";
+      text = "Creating " + step.botName + " in OpenMausBot\u2026";
+    } else if (st.error) {
+      stateClass = "error";
+      text = "Needs attention: " + firstLine(st.error);
+    } else if (st.busy) {
+      stateClass = "working";
+      text = lastBot ? firstLine(lastBot.text) : step.botName + " is working\u2026";
+    } else if (st.botId && lastBot) {
+      stateClass = "done";
+      text = firstLine(lastBot.text);
+    } else if (st.botId && st.unreachable) {
+      stateClass = "error";
+      text = "OpenMausBot is not answering right now.";
+    } else if (st.botId) {
+      stateClass = "done";
+      text = step.botName + " is ready.";
+    }
+    const extras = [];
+    if (step.id === "orbit" && st.orbitCount) {
+      extras.push(el("span", { class: "akra-onb-badge ok", text: st.orbitCount + " bookmarks" }));
+    } else if (step.id === "passwords" && st.imported && st.imported.total) {
+      extras.push(el("span", { class: "akra-onb-badge ok", text: st.imported.count + "/" + st.imported.total + " saved" }));
+    } else if (step.id === "memory" && st.imported && st.imported.count) {
+      extras.push(el("span", { class: "akra-onb-badge ok", text: st.imported.count + " items" }));
+    }
+    const strip = el("div", { class: "akra-onb-strip" + (stateClass ? " " + stateClass : ""), "data-step-strip": step.id }, [
+      el("span", { class: "akra-onb-dot" }),
+      el("span", { class: "akra-onb-strip-text", text }),
+      ...extras,
+      st.botId ? el("button", { type: "button", class: "akra-onb-btn link", text: "Reply", onClick: () => {
+        st.replyOpen = !st.replyOpen;
+        render2();
+      } }) : null,
+      st.botId ? el("button", { type: "button", class: "akra-onb-btn link", text: "Open chat", onClick: () => openOmbChat() }) : null
+    ]);
+    if (!st.replyOpen) return strip;
+    const input = el("input", {
+      type: "text",
+      class: "akra-onb-input",
+      placeholder: "Reply to " + step.botName + "\u2026",
+      value: st.replyText || "",
+      onInput: (e) => {
+        st.replyText = e.target.value;
+      },
+      onKeydown: (e) => {
+        if (e.key === "Enter") sendStepReply(step.id);
+      }
+    });
+    const sendBtn = el("button", {
+      type: "button",
+      class: "akra-onb-btn sm",
+      text: st.sending ? "Sending\u2026" : "Send",
+      disabled: Boolean(st.sending),
+      onClick: () => sendStepReply(step.id)
+    });
+    return el("div", {}, [strip, el("div", { class: "akra-onb-reply" }, [input, sendBtn])]);
+  }
+  function renderSetupStep() {
+    if (!model.connectDone) {
+      return el("div", { class: "akra-onb-lock" }, [
+        el("p", { text: "Connect at least one subscription or API key in step 1 first." }),
+        el("button", { type: "button", class: "akra-onb-btn primary", text: "Go to step 1", onClick: () => {
+          model.tab = "connect";
+          render2();
+        } })
+      ]);
+    }
+    const doneCount = STEPS.filter((s) => model.stepState[s.id] && model.stepState[s.id].botId && !model.stepState[s.id].busy && !model.stepState[s.id].error).length;
+    const workingCount = STEPS.filter((s) => model.stepState[s.id] && model.stepState[s.id].busy).length;
+    const wrap = el("div");
+    wrap.appendChild(el("div", { class: "akra-onb-summary" }, [
+      el("span", {
+        text: workingCount ? workingCount + " setup bot" + (workingCount === 1 ? " is" : "s are") + " working in OpenMausBot \xB7 " + doneCount + " of " + STEPS.length + " finished" : doneCount + " of " + STEPS.length + " setup bots finished. Everything runs locally on this Mac."
+      }),
+      el("button", {
+        type: "button",
+        class: "akra-onb-btn sm primary",
+        "data-metal-primary": "",
+        text: model.runAllBusy ? "Starting\u2026" : "Set up all",
+        disabled: model.runAllBusy,
+        onClick: () => runAllSteps()
+      })
+    ]));
+    const list = el("div", { class: "akra-onb-steps-list" });
+    for (const step of STEPS) {
+      const st = model.stepState[step.id] || {};
+      const badge = st.busy ? el("span", { class: "akra-onb-badge blue", text: "Working" }) : st.error ? el("span", { class: "akra-onb-badge err", text: "Error" }) : st.botId ? el("span", { class: "akra-onb-badge ok", text: "Done" }) : null;
+      const card = el("div", { class: "akra-onb-card", "data-onb-step": step.id });
+      const main = el("div", { class: "akra-onb-card-main" }, [
+        el("div", { class: "akra-onb-card-left" }, [
+          el("div", { class: "akra-onb-card-title-row" }, [
+            el("h3", { class: "akra-onb-card-title", text: step.title }),
+            badge
+          ]),
+          el("p", { class: "akra-onb-card-desc", text: step.desc }),
+          renderPickerFor(step)
+        ]),
+        el("div", { class: "akra-onb-card-actions" }, [
+          el("button", {
+            type: "button",
+            class: "akra-onb-btn sm" + (st.botId ? "" : " accent"),
+            "data-onb-run": step.id,
+            disabled: Boolean(st.starting),
+            text: st.starting ? "Starting\u2026" : st.busy ? "Re-run" : st.botId ? "Run again" : "Set up",
+            onClick: () => runStep(step.id)
+          })
+        ])
+      ]);
+      card.appendChild(main);
+      card.appendChild(renderStatusStrip(step));
+      list.appendChild(card);
+    }
+    wrap.appendChild(list);
+    return wrap;
+  }
+  function render2() {
+    if (!model.open) return;
+    const root = ensureOverlay();
+    root.hidden = false;
+    root.setAttribute("aria-hidden", "false");
+    root.textContent = "";
+    const connectedCount = model.providers ? Number(model.providers.connectedCount) || 0 : 0;
+    const head = el("div", { class: "akra-onb-head" }, [
+      el("div", { class: "akra-onb-brand" }, [
+        el("span", { class: "akra-onb-kicker", text: "AKRA \xB7 First-run setup" }),
+        el("h2", { class: "akra-onb-title", text: model.tab === "connect" ? "Connect accounts to OpenMausBot" : "One-click setup bots" })
+      ]),
+      el("div", { class: "akra-onb-head-actions" }, [
+        el("button", { type: "button", class: "akra-onb-btn sm", id: "akraOnbSkip", text: "Skip", onClick: () => skipOnboarding() })
+      ])
+    ]);
+    const tabs = el("div", { class: "akra-onb-steps" }, [
+      el("button", {
+        type: "button",
+        class: "akra-onb-tab" + (model.tab === "connect" ? " active" : "") + (model.connectDone ? " done" : ""),
+        onClick: () => {
+          model.tab = "connect";
+          render2();
+        }
+      }, [
+        el("span", { class: "akra-onb-tab-num", text: model.connectDone ? "\u2713" : "1" }),
+        "Connect subscriptions & API keys"
+      ]),
+      el("button", {
+        type: "button",
+        class: "akra-onb-tab" + (model.tab === "setup" ? " active" : ""),
+        disabled: !model.connectDone,
+        onClick: () => {
+          if (!model.connectDone) return;
+          model.tab = "setup";
+          render2();
+          loadDetection();
+        }
+      }, [
+        el("span", { class: "akra-onb-tab-num", text: "2" }),
+        "Passwords, memory, look, storage & Orbit"
+      ])
+    ]);
+    const body = el("div", { class: "akra-onb-body" });
+    if (model.banner && model.banner.text) {
+      body.appendChild(el("div", {
+        class: "akra-onb-banner" + (model.banner.kind === "error" ? " error" : model.banner.kind === "ok" ? " ok" : ""),
+        text: model.banner.text
+      }));
+    }
+    body.appendChild(model.tab === "connect" ? renderConnectStep() : renderSetupStep());
+    const footNote = model.tab === "connect" ? connectedCount > 0 ? connectedCount + " connected in OpenMausBot." : "Connect at least 1 subscription or API key to continue." : "Offline & local. Open this anytime from Help \u2192 Set Up AKRA.";
+    const footActions = el("div", { class: "akra-onb-foot-actions" });
+    if (model.tab === "connect") {
+      footActions.appendChild(el("button", {
+        type: "button",
+        class: "akra-onb-btn primary",
+        id: "akraOnbContinue",
+        "data-metal-primary": "",
+        disabled: model.connectBusy,
+        text: model.connectBusy ? "Checking\u2026" : "Continue",
+        onClick: () => handleConnectDone()
+      }));
+    } else {
+      footActions.appendChild(el("button", {
+        type: "button",
+        class: "akra-onb-btn",
+        text: "Back",
+        onClick: () => {
+          model.tab = "connect";
+          render2();
+        }
+      }));
+      footActions.appendChild(el("button", {
+        type: "button",
+        class: "akra-onb-btn primary",
+        id: "akraOnbDone",
+        "data-metal-primary": "",
+        text: "Done",
+        onClick: () => finishOnboarding()
+      }));
+    }
+    const foot = el("div", { class: "akra-onb-foot" }, [
+      el("span", { class: "akra-onb-foot-note", text: footNote }),
+      footActions
+    ]);
+    root.appendChild(el("div", { class: "akra-onb-shell" }, [head, tabs, body, foot]));
+  }
+  async function showOnboarding({ force = false } = {}) {
+    if (!hasBridge()) return;
+    try {
+      const state2 = await call("onboarding:state");
+      if (!force && !state2.firstRun) return;
+      model.connectDone = Boolean(state2.connectDone);
+      if (state2.theme) model.theme = state2.theme;
+      else if (window.themeModule && typeof window.themeModule.getTheme === "function") {
+        const current = window.themeModule.getTheme();
+        if (current && current.mode) model.theme = current.mode;
+        if (current && current.canvasBg) model.canvas = current.canvasBg;
+      }
+      if (state2.themeCanvas) model.canvas = state2.themeCanvas;
+      if (state2.steps && typeof state2.steps === "object") {
+        for (const step of STEPS) {
+          const saved = state2.steps[step.id];
+          if (saved && saved.botId) {
+            model.stepState[step.id] = {
+              ...model.stepState[step.id] || {},
+              botId: saved.botId,
+              imported: saved.importedCount ? { count: saved.importedCount, total: saved.importedCount } : void 0,
+              orbitCount: step.id === "orbit" ? Number(saved.importedCount || state2.orbitCount || 0) : void 0
+            };
+          }
+        }
+      }
+      model.tab = model.connectDone && !force ? "setup" : "connect";
+      model.banner = null;
+      model.open = true;
+      render2();
+      await loadProviders();
+      if (model.tab === "setup") {
+        await loadDetection();
+        await refreshStepStatuses();
+      }
+    } catch (_) {
+    }
+  }
+  function initOnboarding() {
+    if (initialized) return;
+    initialized = true;
+    window.showOnboarding = showOnboarding;
+    window.AKRA_OPEN_ONBOARDING = () => showOnboarding({ force: true });
+    if (!hasBridge()) return;
+    setTimeout(() => {
+      showOnboarding({ force: false });
+    }, 350);
+  }
+
   // renderer/board-react/modules.js
   var core = {};
   window.themeModule = { setTheme, setCanvasBg, getTheme };
@@ -30265,6 +31269,11 @@ ${notRevertible.length} action${notRevertible.length !== 1 ? "s" : ""} cannot be
     if (modulesBooted) return;
     modulesBooted = true;
     initPolish();
+    initOnboarding();
+    if (window.electronAPI && typeof window.electronAPI.on === "function") {
+      window.electronAPI.on("menu:onboarding", () => showOnboarding({ force: true }));
+      window.electronAPI.on("menu:replay-tour", () => showOnboardingTour());
+    }
     initFrames();
     initSelection({
       widgets: core.widgets,
@@ -30479,6 +31488,9 @@ ${notRevertible.length} action${notRevertible.length !== 1 ? "s" : ""} cannot be
         break;
       case "lock-view":
         core.toggleLayoutLock?.();
+        break;
+      case "open-onboarding":
+        window.showOnboarding?.({ force: true });
         break;
       case "replay-tour":
         window.showOnboardingTour?.();
@@ -32342,24 +33354,24 @@ ${notRevertible.length} action${notRevertible.length !== 1 ? "s" : ""} cannot be
         }
       });
       state2.documentProxy = documentProxy;
-      function installContainerMethods(el, kind) {
+      function installContainerMethods(el2, kind) {
         const define = (name, value) => {
           try {
-            Object.defineProperty(el, name, { configurable: true, writable: true, value });
+            Object.defineProperty(el2, name, { configurable: true, writable: true, value });
           } catch (_) {
           }
         };
-        define("appendChild", (node) => appendToContainer(state2, el, node, kind));
+        define("appendChild", (node) => appendToContainer(state2, el2, node, kind));
         define("append", (...nodes) => {
-          nodes.forEach((n) => appendToContainer(state2, el, n, kind));
+          nodes.forEach((n) => appendToContainer(state2, el2, n, kind));
         });
         define("prepend", (...nodes) => {
-          nodes.forEach((n) => appendToContainer(state2, el, n, kind, true));
+          nodes.forEach((n) => appendToContainer(state2, el2, n, kind, true));
         });
-        define("insertBefore", (node, ref) => appendToContainer(state2, el, node, kind, false, ref));
+        define("insertBefore", (node, ref) => appendToContainer(state2, el2, node, kind, false, ref));
         define("insertAdjacentHTML", (pos, html) => {
-          const result = Element.prototype.insertAdjacentHTML.call(el, pos, html);
-          stripInlineInTree(el, state2);
+          const result = Element.prototype.insertAdjacentHTML.call(el2, pos, html);
+          stripInlineInTree(el2, state2);
           return result;
         });
       }
@@ -32415,63 +33427,63 @@ ${notRevertible.length} action${notRevertible.length !== 1 ? "s" : ""} cannot be
         }
       });
     }
-    function stripInlineAttrs(el, state2) {
-      if (!el || el.nodeType !== 1) return;
-      const attrs = Array.from(el.attributes || []);
-      let handlers = state2.inlineMap.get(el);
+    function stripInlineAttrs(el2, state2) {
+      if (!el2 || el2.nodeType !== 1) return;
+      const attrs = Array.from(el2.attributes || []);
+      let handlers = state2.inlineMap.get(el2);
       for (const attr of attrs) {
         if (!INLINE_EVENT_RE.test(attr.name)) continue;
         if (!handlers) {
           handlers = /* @__PURE__ */ Object.create(null);
-          state2.inlineMap.set(el, handlers);
+          state2.inlineMap.set(el2, handlers);
         }
         handlers[attr.name.slice(2).toLowerCase()] = attr.value;
-        el.removeAttribute(attr.name);
+        el2.removeAttribute(attr.name);
       }
-      if (handlers) bindInlineElement(el, state2);
+      if (handlers) bindInlineElement(el2, state2);
     }
     function stripInlineInTree(root, state2) {
       if (!root) return;
       if (root.nodeType === 1) stripInlineAttrs(root, state2);
       if (!root.querySelectorAll) return;
-      root.querySelectorAll("*").forEach((el) => stripInlineAttrs(el, state2));
+      root.querySelectorAll("*").forEach((el2) => stripInlineAttrs(el2, state2));
     }
-    function bindInlineElement(el, state2) {
-      const handlers = state2.inlineMap.get(el);
+    function bindInlineElement(el2, state2) {
+      const handlers = state2.inlineMap.get(el2);
       if (!handlers) return;
-      let bound = state2.inlineBound.get(el);
+      let bound = state2.inlineBound.get(el2);
       if (!bound) {
         bound = /* @__PURE__ */ Object.create(null);
-        state2.inlineBound.set(el, bound);
+        state2.inlineBound.set(el2, bound);
       }
       Object.keys(handlers).forEach((type) => {
         const code = handlers[type];
         if (bound[type] === code) return;
         bound[type] = code;
-        if (!el.__nfInline) el.__nfInline = /* @__PURE__ */ Object.create(null);
-        const prev = el.__nfInline[type];
-        if (prev) el.removeEventListener(type, prev);
+        if (!el2.__nfInline) el2.__nfInline = /* @__PURE__ */ Object.create(null);
+        const prev = el2.__nfInline[type];
+        if (prev) el2.removeEventListener(type, prev);
         const handler = function(event) {
           try {
             const fn = new Function("__scope", "event", "with(__scope){ return (function(event){\n" + code + "\n}).call(this, event); }");
-            fn.call(el, state2.scopeProxy, event);
+            fn.call(el2, state2.scopeProxy, event);
           } catch (err) {
             state2.reportError && state2.reportError(err);
           }
         };
-        el.__nfInline[type] = handler;
-        el.addEventListener(type, handler);
+        el2.__nfInline[type] = handler;
+        el2.addEventListener(type, handler);
       });
     }
     function bindAllInline(root, state2) {
       if (!root) return;
       if (root.nodeType === 1) bindInlineElement(root, state2);
-      if (root.querySelectorAll) root.querySelectorAll("*").forEach((el) => bindInlineElement(el, state2));
+      if (root.querySelectorAll) root.querySelectorAll("*").forEach((el2) => bindInlineElement(el2, state2));
     }
-    function rewriteSrcSet(el, baseUrl) {
+    function rewriteSrcSet(el2, baseUrl) {
       try {
-        if (el.tagName === "IMG" && el.getAttribute("src")) {
-          const src = el.getAttribute("src");
+        if (el2.tagName === "IMG" && el2.getAttribute("src")) {
+          const src = el2.getAttribute("src");
           if (!src || /^(data:|https?:|blob:|\/\/|#)/i.test(src)) return;
           let base = baseUrl;
           if (src.startsWith("/")) {
@@ -32480,7 +33492,7 @@ ${notRevertible.length} action${notRevertible.length !== 1 ? "s" : ""} cannot be
             base = own.origin + "/";
           }
           const next = new URL(src, base).href;
-          if (next !== src) el.setAttribute("src", next);
+          if (next !== src) el2.setAttribute("src", next);
         }
       } catch (_) {
       }
@@ -32504,24 +33516,24 @@ ${notRevertible.length} action${notRevertible.length !== 1 ? "s" : ""} cannot be
       const vw = rect.width || window.innerWidth || 900;
       const vh = rect.height || window.innerHeight || 600;
       const els = [rootEl, ...rootEl.querySelectorAll("*")];
-      for (const el of els) {
-        const tag = el.tagName;
+      for (const el2 of els) {
+        const tag = el2.tagName;
         if (["SCRIPT", "STYLE", "LINK", "META", "IMG", "CANVAS", "VIDEO", "AUDIO", "SVG", "PATH", "IFRAME"].includes(tag)) continue;
-        if (el.closest && el.closest(".metal-fx-root")) continue;
-        const cs = getComputedStyle(el);
+        if (el2.closest && el2.closest(".metal-fx-root")) continue;
+        const cs = getComputedStyle(el2);
         const bg = parse(cs.backgroundColor);
         if (bg && bg.a > 0.35 && lum(bg) < 0.32 && sat(bg) < 0.25) {
-          const r = el.getBoundingClientRect();
+          const r = el2.getBoundingClientRect();
           const isBackdrop = bg.a < 0.85 && (cs.position === "fixed" || cs.position === "absolute") && r.width >= vw * 0.65 && r.height >= vh * 0.65;
           if (!isBackdrop) {
-            el.style.setProperty("background-color", "#ffffff", "important");
+            el2.style.setProperty("background-color", "#ffffff", "important");
             if (cs.backgroundImage && cs.backgroundImage !== "none") {
-              el.style.setProperty("background-image", "none", "important");
+              el2.style.setProperty("background-image", "none", "important");
             }
           }
         }
         let eff = { r: 255, g: 255, b: 255, a: 1 };
-        let anchor = el;
+        let anchor = el2;
         while (anchor && anchor !== rootEl.parentElement) {
           const c = parse(getComputedStyle(anchor).backgroundColor);
           if (c && c.a > 0.5) {
@@ -32532,22 +33544,22 @@ ${notRevertible.length} action${notRevertible.length !== 1 ? "s" : ""} cannot be
         }
         const fg = parse(cs.color);
         if (fg && lum(eff) > 0.6 && lum(fg) > 0.58 && fg.a > 0.3) {
-          el.style.setProperty("color", INK, "important");
+          el2.style.setProperty("color", INK, "important");
         }
         for (const side of ["Top", "Right", "Bottom", "Left"]) {
           const bc = parse(cs["border" + side + "Color"]);
           const bw = parseFloat(cs["border" + side + "Width"]) || 0;
           if (bc && bw > 0 && bc.a > 0.2 && lum(bc) > 0.75) {
-            el.style.setProperty("border-" + side.toLowerCase() + "-color", LINE, "important");
+            el2.style.setProperty("border-" + side.toLowerCase() + "-color", LINE, "important");
           }
         }
       }
     }
     function prepareTree(root, state2) {
       if (!root || !root.querySelectorAll) return;
-      root.querySelectorAll("*").forEach((el) => {
-        stripInlineAttrs(el, state2);
-        rewriteSrcSet(el, state2.baseUrl);
+      root.querySelectorAll("*").forEach((el2) => {
+        stripInlineAttrs(el2, state2);
+        rewriteSrcSet(el2, state2.baseUrl);
       });
     }
     function loadDynamicScript(scriptEl, state2) {
@@ -33191,9 +34203,9 @@ ${notRevertible.length} action${notRevertible.length !== 1 ? "s" : ""} cannot be
                 if (node.nodeType === 1) {
                   stripInlineAttrs(node, state2);
                   rewriteSrcSet(node, state2.baseUrl);
-                  if (node.querySelectorAll) node.querySelectorAll("*").forEach((el) => {
-                    stripInlineAttrs(el, state2);
-                    rewriteSrcSet(el, state2.baseUrl);
+                  if (node.querySelectorAll) node.querySelectorAll("*").forEach((el2) => {
+                    stripInlineAttrs(el2, state2);
+                    rewriteSrcSet(el2, state2.baseUrl);
                   });
                 }
               });
@@ -33380,8 +34392,8 @@ ${notRevertible.length} action${notRevertible.length !== 1 ? "s" : ""} cannot be
     function openSignIn() {
       postToBar({ type: "tb-open-drawer", auth: true });
     }
-    function coverFor(el) {
-      const title = el.dataset.title || el.getAttribute("aria-label") || "this widget";
+    function coverFor(el2) {
+      const title = el2.dataset.title || el2.getAttribute("aria-label") || "this widget";
       const cover = document.createElement("div");
       cover.className = "auth-cover";
       cover.dataset.authCover = "1";
@@ -33408,9 +34420,9 @@ ${notRevertible.length} action${notRevertible.length !== 1 ? "s" : ""} cannot be
         });
         return;
       }
-      document.querySelectorAll("#world > .obj:not(.obj-note)").forEach((el) => {
-        if (el.querySelector(":scope > [data-auth-cover]")) return;
-        el.appendChild(coverFor(el));
+      document.querySelectorAll("#world > .obj:not(.obj-note)").forEach((el2) => {
+        if (el2.querySelector(":scope > [data-auth-cover]")) return;
+        el2.appendChild(coverFor(el2));
       });
     }
     if (document.body && typeof MutationObserver === "function") {

@@ -8597,11 +8597,37 @@ void main(){
     }
   });
 
-  try {
-    if (!localStorage.getItem(TOUR_KEY)) {
-      setTimeout(startTour, 1200);
+  // Legacy 4-step spotlight tour is manual-only now; first-run onboarding owns startup.
+
+  function importOrbitBookmarks(rawItems) {
+    if (!Array.isArray(rawItems) || !rawItems.length) return { added: 0, total: orbItems.length };
+    const existing = new Set(orbItems.filter((item) => item && item.kind === 'link' && item.url).map((item) => item.url));
+    const addedItems = [];
+    const now = Date.now();
+    for (const entry of rawItems) {
+      if (!entry || !entry.url) continue;
+      const url = String(entry.url).trim();
+      if (!/^https?:\/\//i.test(url) || existing.has(url)) continue;
+      existing.add(url);
+      addedItems.push({
+        id: orbUid(),
+        kind: 'link',
+        title: String(entry.title || '').trim() || orbHost(url) || url,
+        url,
+        body: '',
+        note: '',
+        tags: ['Imported'],
+        starred: false,
+        addedAt: now,
+      });
     }
-  } catch (_) {}
+    if (addedItems.length) {
+      orbItems.unshift(...addedItems);
+      orbSave();
+      orbRender();
+    }
+    return { added: addedItems.length, total: orbItems.length };
+  }
 
   // Let the first frame paint, then play the one-shot launch sweep.
   requestAnimationFrame(() => requestAnimationFrame(runLaunchSweep));
@@ -8632,6 +8658,7 @@ void main(){
     get hiddenObjects() { return hiddenObjects; },
     lodSuspended,
     toast: orbToast,
+    importOrbitBookmarks,
     getTbFrame: () => ({ contentWindow: window }),
     toggleLayoutLock: () => { if (typeof layoutBtn !== 'undefined' && layoutBtn) layoutBtn.click(); },
   };

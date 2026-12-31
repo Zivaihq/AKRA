@@ -65,7 +65,7 @@ cp "$ROOT/service-host.js" "$RES/app/"
 cp "$ROOT/package.json" "$RES/app/"
 cp "$ROOT/build-info.json" "$RES/app/" 2>/dev/null || true
 cp "$ROOT/mcp-server.js" "$RES/app/"
-cp "$ROOT/native/host-main.js" "$ROOT/native/electron-compat.js" "$ROOT/native/omb-parent-port.js" "$ROOT/native/cloud-pool-fs.js" "$RES/app/native/"
+cp "$ROOT/native/host-main.js" "$ROOT/native/electron-compat.js" "$ROOT/native/omb-parent-port.js" "$ROOT/native/cloud-pool-fs.js" "$ROOT/native/onboarding.js" "$RES/app/native/"
 rsync -a "$ROOT/services" "$ROOT/registry" "$ROOT/renderer" "$ROOT/assets" "$RES/app/"
 mkdir -p "$RES/app/resources"
 rsync -a "$ROOT/resources/typing-bar" "$RES/app/resources/"

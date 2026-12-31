@@ -904,6 +904,7 @@ function createMenuBar() {
       label: 'Help',
       submenu: [
         { label: 'Keyboard Shortcuts', accelerator: '?', click: () => mainWindow?.webContents.send('menu:shortcuts') },
+        { label: 'Set Up AKRA…', click: () => mainWindow?.webContents.send('menu:onboarding') },
         { label: 'Replay Tour', click: () => mainWindow?.webContents.send('menu:replay-tour') },
         { type: 'separator' },
         { label: 'Check for Updates', click: () => mainWindow?.webContents.send('menu:check-updates') },
@@ -3456,6 +3457,17 @@ require('./cloud-pool-fs').registerCloudPool(ipcMain, safeHandler, {
   startStack: startRakazoStack,
   openExternal: (url) => shell.openExternal(url),
   openPath: (target) => shell.openPath(target),
+});
+
+// First-run onboarding backend (provider connections + one-click OpenMausBot setup bots).
+require('./onboarding').registerOnboarding(ipcMain, safeHandler, {
+  ownerToken: OMB_OWNER_TOKEN,
+  ombApiPort: OMB_API_PORT,
+  ombUiPort: OMB_UI_PORT,
+  userDataDir: app.getPath('userData'),
+  vault: vaultService,
+  startStack: startRakazoStack,
+  openExternal: (url) => shell.openExternal(url),
 });
 
 // ============================================================

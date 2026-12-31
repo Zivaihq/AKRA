@@ -102,6 +102,7 @@ class CommandPalette {
       { id: 'toggle-theme', label: 'Toggle Theme', icon: 'sun-moon', group: 'View', keywords: 'dark light mode', action: () => this.executeToggleTheme() },
       { id: 'start-presentation', label: 'Start Presentation', icon: 'presentation', group: 'View', keywords: 'present slideshow', action: () => this.executePresentation() },
       { id: 'lock-view', label: 'Lock/Unlock View', icon: 'lock', group: 'View', keywords: 'lock pan zoom', action: () => this.executeLockView() },
+      { id: 'open-onboarding', label: 'Set Up AKRA…', icon: 'sparkles', group: 'View', keywords: 'onboarding setup accounts passwords memory theme cloud orbit bookmarks', action: () => this.executeOpenOnboarding() },
       { id: 'replay-tour', label: 'Replay Tour', icon: 'rotate-ccw', group: 'View', keywords: 'onboarding tutorial', action: () => this.executeReplayTour() },
       
       // Edit commands
@@ -528,6 +529,10 @@ class CommandPalette {
   
   executeLockView() {
     this.emitAction({ type: 'lock-view' });
+  }
+  
+  executeOpenOnboarding() {
+    this.emitAction({ type: 'open-onboarding' });
   }
   
   executeReplayTour() {

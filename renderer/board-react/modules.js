@@ -20,6 +20,7 @@
   import { initStartupPerf, optimizeCriticalPath } from '../modules/startup-perf.js';
   import { setTheme, setCanvasBg, getTheme as getThemeState } from '../modules/theme.js';
   import { showOnboardingTour } from '../modules/polish.js';
+import { initOnboarding, showOnboarding } from '../modules/onboarding.js';
   
   // Board internals live in the classic script's closure; it exposes them on window.AKRA.
   let core = {};
@@ -64,6 +65,11 @@
     if (modulesBooted) return;
     modulesBooted = true;
     initPolish();
+    initOnboarding();
+    if (window.electronAPI && typeof window.electronAPI.on === 'function') {
+      window.electronAPI.on('menu:onboarding', () => showOnboarding({ force: true }));
+      window.electronAPI.on('menu:replay-tour', () => showOnboardingTour());
+    }
     initFrames();
     initSelection({ 
       widgets: core.widgets, notes: core.notes, state: core.state, frames: window.framesModule, 
@@ -289,6 +295,9 @@
         break;
       case 'lock-view':
         core.toggleLayoutLock?.();
+        break;
+      case 'open-onboarding':
+        window.showOnboarding?.({ force: true });
         break;
       case 'replay-tour':
         window.showOnboardingTour?.();
