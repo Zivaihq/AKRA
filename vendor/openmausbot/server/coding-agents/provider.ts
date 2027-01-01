@@ -80,10 +80,39 @@ export interface AdapterConfig {
   [key: string]: unknown;
 }
 
+/** One ACP session the agent owns locally: a thread it can resume or hand off. */
+export interface AcpSessionRow {
+  sessionId: string;
+  title?: string;
+  /** Working folder or role the agent stored for this session. */
+  cwd?: string;
+  /** ms-since-epoch */
+  updatedAt?: number;
+  /** Human label (e.g. "OpenCode", "Claude Code"). */
+  provider?: string;
+}
+
+/** ACP agents can list, sign out of, and delete their own sessions here. Each method is optional so non-ACP drivers
+ * declare they have none. Sign-out clears the agent's own credentials if the driver keeps them; delete moves the
+ * session file to the AKRA trash folder so a one-shot mistake can still be undone. */
+export interface AcpSessionManagement {
+  available: boolean;
+  sessions(): Promise<readonly AcpSessionRow[]>;
+  logout(sessionId: string): Promise<void>;
+  remove(sessionId: string): Promise<void>;
+}
+
 export type AgentRuntime = Pick<
   EngineProviderInstance,
   "adapter" | "snapshot" | "refreshModels" | "generateText" | "startAuthentication" | "signOut" | "installRuntime" | "dispose"
->;
+> & {
+  /** ACP-only: list this engine's own sessions on disk. */
+  listAcpSessions?: () => Promise<readonly AcpSessionRow[]>;
+  /** ACP-only: sign out one session (clear its saved credentials). */
+  logoutAcpSession?: (sessionId: string) => Promise<void>;
+  /** ACP-only: delete one session (move its file to the AKRA trash). */
+  deleteAcpSession?: (sessionId: string) => Promise<void>;
+};
 
 export type AuthState = "signed-in" | "signed-out" | "unknown";
 
@@ -533,6 +562,10 @@ export function makeProviderInstance(driver: CodingProviderDriver<AdapterConfig>
     orchestrationAdapter,
     textGeneration,
     auth,
+    // ACP session management is built from the runtime's own hooks (the engine
+    // reads its own session folder). Drivers without the hooks return an empty
+    // manager so the settings panel can still show "no sessions" cleanly.
+    acpSessionManagement: buildAcpSessionManagement(driverKind, input.runtime()),
     updateRow(next) {
       const modelIdsBefore = (row.models?.options ?? []).map((one) => one.id).join(",");
       const stateBefore = row.snapshot?.state;
@@ -561,6 +594,45 @@ export function decodeAdapterConfig(raw: unknown): AdapterConfig {
   const input = raw as Record<string, unknown>;
   const cli = typeof input.cli === "string" && input.cli.trim() ? input.cli.trim() : undefined;
   return { ...input, ...(cli ? { cli } : {}) };
+}
+
+/** Bridge the runtime's optional ACP hooks into the AcpSessionManagement shape the settings panel reads. */
+function buildAcpSessionManagement(driverKind: string, runtime: () => AgentRuntime | null): AcpSessionManagement {
+  // Prefer the runtime's own hooks when it exposes them; otherwise fall back to
+  // the per-driver on-disk store so a plain coding-agent provider can list,
+  // logout and delete its sessions without a runtime factory change.
+  let hooks: ReturnType<typeof import("./acp-sessions.js").acpSessionHooksForDriver> | undefined;
+  if (!runtime || !runtime()?.listAcpSessions) {
+    try {
+      // require() because acp-sessions.ts uses node:fs/promises and is loaded only when needed.
+      // The function is sync and the require is cached by Node, so this stays cheap.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      hooks = require("./acp-sessions.js").acpSessionHooksForDriver(driverKind);
+    } catch {
+      hooks = undefined;
+    }
+  }
+  const fallback = (): AcpSessionManagement => ({
+    available: !!hooks || !!(runtime && runtime()?.listAcpSessions),
+    async sessions() {
+      const live = runtime?.();
+      if (live?.listAcpSessions) return live.listAcpSessions();
+      return hooks?.listAcpSessions() ?? [];
+    },
+    async logout(sessionId: string) {
+      const live = runtime?.();
+      if (live?.logoutAcpSession) { await live.logoutAcpSession(sessionId); return; }
+      if (!hooks) throw new Error("This agent has no ACP sign-out.");
+      await hooks.logout(sessionId);
+    },
+    async remove(sessionId: string) {
+      const live = runtime?.();
+      if (live?.deleteAcpSession) { await live.deleteAcpSession(sessionId); return; }
+      if (!hooks) throw new Error("This agent has no ACP delete.");
+      await hooks.delete(sessionId);
+    },
+  });
+  return fallback();
 }
 
 /** Shared helper for every adapter package. */

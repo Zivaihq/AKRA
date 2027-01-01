@@ -9,6 +9,7 @@ import { PASS, type RouteContext, type RouteHandler } from "../routes/pass.ts";
 import { ADAPTER_DRIVERS, adapterForKind } from "./adapters/index.ts";
 import type { CodingProviderDriver } from "./provider.ts";
 import { ACP_CLIENT_VERSION, parseCommandLine, probeAcpCommand } from "./acp-negotiate.ts";
+import { acpSessionHooksForDriver, listAcpSessionsForDriver } from "./acp-sessions.js";
 import type { CodingAgentRegistry } from "./registry-state.ts";
 import type { ProviderOptionDescriptor } from "./contracts.ts";
 
@@ -291,11 +292,7 @@ export function createProviderRoutes(deps: ProviderRouteDeps): RouteHandler {
     if (method === "GET" && path === `${PREFIX}/acp/registry`) {
       const query = (url.searchParams.get("q") ?? "").trim().toLowerCase();
       const found = ACP_SUGGESTIONS.filter((entry) => !query || entry.name.toLowerCase().includes(query) || entry.command.toLowerCase().includes(query));
-      const sessions = deps.registry.list().flatMap((instance) => (instance.acpSessionManagement?.sessions?.() ?? []).map((session) => ({
-        ...session,
-        instanceId: instance.instanceId,
-        displayName: instance.displayName,
-      })));
+      const sessions = await collectAcpSessions(deps.registry, deps.allInstances);
       return json(res, 200, { clientVersion: ACP_CLIENT_VERSION, entries: found, sessions });
     }
 
@@ -312,12 +309,13 @@ export function createProviderRoutes(deps: ProviderRouteDeps): RouteHandler {
     }
 
     if (path === `${PREFIX}/acp/sessions`) {
-      const rows = deps.registry.list();
       if (method === "GET") {
-        const sessions = rows.flatMap((instance) => (instance.acpSessionManagement?.sessions?.() ?? []).map((session) => ({
-          ...session, instanceId: instance.instanceId, displayName: instance.displayName,
-        })));
-        return json(res, 200, { sessions });
+        try {
+          const sessions = await collectAcpSessions(deps.registry, deps.allInstances);
+          return json(res, 200, { sessions });
+        } catch (error) {
+          return fail(error, 500);
+        }
       }
       if (method === "POST") {
         try {
@@ -325,12 +323,24 @@ export function createProviderRoutes(deps: ProviderRouteDeps): RouteHandler {
           const action = String(input.action ?? "logout");
           const instanceId = String(input.instanceId ?? "");
           const sessionId = String(input.sessionId ?? "");
+          if (!instanceId || !sessionId) return json(res, 400, { error: "instanceId and sessionId are required.", isError: true });
           const instance = deps.registry.get(instanceId);
-          if (!instance?.acpSessionManagement) return json(res, 404, { error: "That agent has no ACP sessions.", isError: true });
-          if (action === "logout") await instance.acpSessionManagement.logout(sessionId);
-          else if (action === "delete") await instance.acpSessionManagement.remove(sessionId);
-          else return json(res, 400, { error: `Unknown ACP action "${action}".`, isError: true });
-          return json(res, 200, { ok: true, sessions: instance.acpSessionManagement.sessions?.() ?? [] });
+          if (instance?.acpSessionManagement) {
+            if (action === "logout") await instance.acpSessionManagement.logout(sessionId);
+            else if (action === "delete") await instance.acpSessionManagement.remove(sessionId);
+            else return json(res, 400, { error: `Unknown ACP action "${action}".`, isError: true });
+          } else {
+            // The runtime has no own hooks: fall back to the on-disk store by driverKind.
+            const driverKind = await driverKindForInstanceId(instanceId, deps.allInstances);
+            if (!driverKind) return json(res, 404, { error: "That agent has no ACP sessions.", isError: true });
+            const hooks = acpSessionHooksForDriver(driverKind);
+            if (!hooks) return json(res, 404, { error: `No ACP session store for ${driverKind}.`, isError: true });
+            if (action === "logout") await hooks.logout(sessionId);
+            else if (action === "delete") await hooks.delete(sessionId);
+            else return json(res, 400, { error: `Unknown ACP action "${action}".`, isError: true });
+          }
+          const sessions = await collectAcpSessions(deps.registry, deps.allInstances);
+          return json(res, 200, { ok: true, sessions });
         } catch (error) {
           return fail(error);
         }
@@ -349,4 +359,34 @@ function suggestInstanceId(rows: readonly ProviderInstanceRow[], driverKind: str
   if (!taken.has(base)) return base;
   for (let n = 2; n < 100; n += 1) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
   return `${base}-${Date.now()}`;
+}
+
+/** Collect every ACP session for every provider. The runtime hook is preferred; the on-disk store is the fallback for
+ * the t3 coding-agent providers whose runtime factory has not been wired yet. */
+async function collectAcpSessions(
+  registry: CodingAgentRegistry,
+  allInstances: () => Promise<readonly ProviderInstanceRow[]>,
+): Promise<Array<{ sessionId: string; title?: string; cwd?: string; updatedAt?: number; provider?: string; instanceId: string; displayName?: string }>> {
+  const rows = await allInstances();
+  const out: Array<{ sessionId: string; title?: string; cwd?: string; updatedAt?: number; provider?: string; instanceId: string; displayName?: string }> = [];
+  for (const row of rows) {
+    if (row.hidden) continue;
+    let sessions: Awaited<ReturnType<typeof listAcpSessionsForDriver>> = [];
+    const live = registry.get(row.instanceId);
+    if (live?.acpSessionManagement) {
+      try { sessions = await live.acpSessionManagement.sessions(); } catch { sessions = []; }
+    } else {
+      try { sessions = await listAcpSessionsForDriver(String(row.driverKind)); } catch { sessions = []; }
+    }
+    for (const session of sessions) {
+      out.push({ ...session, instanceId: row.instanceId, displayName: row.displayName });
+    }
+  }
+  return out;
+}
+
+async function driverKindForInstanceId(instanceId: string, allInstances: () => Promise<readonly ProviderInstanceRow[]>): Promise<string | null> {
+  const rows = await allInstances();
+  const row = rows.find((entry) => entry.instanceId === instanceId);
+  return row ? String(row.driverKind) : null;
 }

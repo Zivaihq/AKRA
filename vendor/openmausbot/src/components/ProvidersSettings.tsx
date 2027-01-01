@@ -496,6 +496,13 @@ export function ProvidersSettings() {
           ))}
         </SettingsRows>
       </SettingsGroup>
+
+      {/* ACP session management: every coding agent's local sessions, with real Logout and Delete actions. */}
+      {(() => {
+        const Component = require("./ProviderAcpSessions").ProviderAcpSessions as typeof import("./ProviderAcpSessions.js").ProviderAcpSessions;
+        const providers = (data?.instances ?? []).filter((one) => !one.hidden);
+        return <Component providers={providers} />;
+      })()}
       <span className="sr-only" data-providers-escaped="">{esc("")}</span>
     </div>
   );
