@@ -747,8 +747,10 @@ export function Composer({
     stop?: () => void;
     compact?: () => Promise<{ ok: boolean; error?: string }>;
     startFresh?: () => Promise<{ ok: boolean; error?: string }>;
+    toggleMic?: () => void;
     getState?: () => Record<string, unknown>;
   } | null>(null);
+  const akraMicToggleRef = useRef<() => void>(() => {});
   const akraBusFor = () => {
     try {
       const bus = (window as unknown as { __AKRA_OMB_BUS__?: object }).__AKRA_OMB_BUS__;
@@ -863,6 +865,7 @@ export function Composer({
   akraGetStateRef.current = () => ({
     ...akraState,
   });
+  akraMicToggleRef.current = toggleMic;
 
   // The effect below re-runs on every dependency change (busy, context, …), so
   // it never signals the bar to clear. A separate mount-only effect sends the
@@ -887,6 +890,7 @@ export function Composer({
     bus.stop = () => akraStopRef.current();
     bus.compact = () => akraCompactRef.current();
     bus.startFresh = () => akraStartFreshRef.current();
+    bus.toggleMic = () => akraMicToggleRef.current();
     bus.getState = () => akraGetStateRef.current();
     // The typing bar listens on the board's real window. Inside the widget the
     // event target is private, so relay the live state through the widget's
@@ -907,6 +911,7 @@ export function Composer({
         delete bus.stop;
         delete bus.compact;
         delete bus.startFresh;
+        delete bus.toggleMic;
         delete bus.getState;
       }
     };

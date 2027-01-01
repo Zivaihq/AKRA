@@ -61,6 +61,7 @@ type OmbComposerBridge = {
   stop: () => void;
   compact: () => Promise<{ ok: boolean; error?: string }>;
   startFresh: () => Promise<{ ok: boolean; error?: string }>;
+  toggleMic?: () => void;
   getState: () => OmbComposerState;
 };
 
@@ -192,6 +193,14 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
   const [ombContextOpen, setOmbContextOpen] = useState(false);
   const [ombContextBusy, setOmbContextBusy] = useState<'compact' | 'fresh' | null>(null);
   const [ombContextNote, setOmbContextNote] = useState('');
+  const [ombNotice, setOmbNotice] = useState('');
+  const ombNoticeTimer = useRef<number | null>(null);
+  const showOmbNotice = useCallback((message: string) => {
+    setOmbNotice(message);
+    onNotify?.(message);
+    if (ombNoticeTimer.current) window.clearTimeout(ombNoticeTimer.current);
+    ombNoticeTimer.current = window.setTimeout(() => setOmbNotice(''), 4000);
+  }, [onNotify]);
 
   useEffect(() => {
     const sync = (detail: unknown) => {
@@ -235,10 +244,12 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
 
   const handleOmbCompact = useCallback(async () => {
     const bridge = getOmbBridge();
-    if (!bridge || ombContextBusy) return;
+    if (ombContextBusy) return;
+    if (!bridge) { setOmbContextNote('OpenMausBot chat is not connected.'); return; }
     setOmbContextBusy('compact');
     setOmbContextNote('');
-    const res = await bridge.compact();
+    let res: { ok: boolean; error?: string };
+    try { res = await bridge.compact(); } catch (e) { res = { ok: false, error: e instanceof Error ? e.message : String(e) }; }
     setOmbContextBusy(null);
     setOmbContextNote(res.ok ? 'Compacting conversation…' : (res.error || 'Could not compact.'));
     if (res.ok && soundOn) playSound('select');
@@ -246,10 +257,12 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
 
   const handleOmbStartFresh = useCallback(async () => {
     const bridge = getOmbBridge();
-    if (!bridge || ombContextBusy) return;
+    if (ombContextBusy) return;
+    if (!bridge) { setOmbContextNote('OpenMausBot chat is not connected.'); return; }
     setOmbContextBusy('fresh');
     setOmbContextNote('');
-    const res = await bridge.startFresh();
+    let res: { ok: boolean; error?: string };
+    try { res = await bridge.startFresh(); } catch (e) { res = { ok: false, error: e instanceof Error ? e.message : String(e) }; }
     setOmbContextBusy(null);
     if (res.ok) {
       setOmbContextOpen(false);
@@ -261,10 +274,19 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
 
   const handleOmbStop = useCallback(() => {
     const bridge = getOmbBridge();
-    if (!bridge) return;
+    if (!bridge) { showOmbNotice('OpenMausBot chat is not connected.'); return; }
     bridge.stop();
     if (soundOn) playSound('close');
-  }, [soundOn]);
+  }, [soundOn, showOmbNotice]);
+
+  const handleOmbMic = useCallback(() => {
+    const bridge = getOmbBridge();
+    if (!bridge) { showOmbNotice('OpenMausBot chat is not connected.'); return; }
+    if (!omb?.micShown && !omb?.recording) { showOmbNotice('OpenMausBot dictation is not available right now.'); return; }
+    if (typeof bridge.toggleMic !== 'function') { showOmbNotice('OpenMausBot dictation is not ready. Reopen ARGON and try again.'); return; }
+    bridge.toggleMic();
+    if (soundOn) playSound('mic');
+  }, [omb?.micShown, omb?.recording, soundOn, showOmbNotice]);
 
   const updateSetting = useCallback(
     (patch: { sound?: boolean; amberCaret?: boolean; model?: ModelId }) => {
@@ -1220,6 +1242,16 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
         </div>
       )}
 
+      {ombNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="mb-1.5 px-3 py-1 text-[11px] font-medium text-[#1d1d1f] bg-white border border-black/10 shadow-sm"
+        >
+          {ombNotice}
+        </div>
+      )}
+
       {/* STANDALONE FROSTED GLASS TYPING PILL (HEIGHT: 80px) — wrapped in VoiceBeam for live mic glow */}
       <VoiceBeam
         stream={mic.stream}
@@ -1379,13 +1411,16 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
             <button
               type="button"
               data-omb-action="stop"
+              disabled={!getOmbBridge()}
               onClick={(e) => {
                 e.stopPropagation();
                 handleOmbStop();
               }}
-              title="Stop reply"
+              title={getOmbBridge() ? 'Stop reply' : 'OpenMausBot chat is not connected'}
               aria-label="Stop reply"
-              className="flex size-8 items-center justify-center border border-[#1d1d1f] bg-[#1d1d1f] text-white hover:bg-black cursor-pointer"
+              className={`flex size-8 items-center justify-center border border-[#1d1d1f] bg-[#1d1d1f] text-white ${
+                getOmbBridge() ? 'hover:bg-black cursor-pointer' : 'opacity-45 cursor-not-allowed'
+              }`}
             >
               <Square className="size-3 fill-current" />
             </button>
@@ -1430,17 +1465,20 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
           <button
             type="button"
             data-omb-action="mic"
-            aria-pressed={isListening || mic.state === 'live'}
-            aria-label={isListening || mic.state === 'live' ? 'Stop voice dictation' : 'Voice dictation'}
-            title={isListening || mic.state === 'live' ? 'Stop voice dictation' : 'Voice dictation'}
+            disabled={!omb.micShown && !omb.recording}
+            aria-pressed={omb.recording}
+            aria-label={omb.recording ? 'Stop voice dictation' : 'Voice dictation'}
+            title={omb.recording ? 'Stop voice dictation' : omb.micShown ? 'Voice dictation' : 'Voice dictation is not available'}
             onClick={(e) => {
               e.stopPropagation();
-              void handleMicToggle();
+              handleOmbMic();
             }}
-            className={`flex size-8 items-center justify-center border transition-colors cursor-pointer ${
-              isListening || mic.state === 'live'
-                ? 'border-[#d70015] bg-[#d70015] text-white'
-                : 'border-black/15 bg-white text-[#1d1d1f] hover:bg-[#f5f5f7]'
+            className={`flex size-8 items-center justify-center border transition-colors ${
+              !omb.micShown && !omb.recording
+                ? 'border-black/10 bg-[#f5f5f7] text-[#86868b] opacity-45 cursor-not-allowed'
+                : omb.recording
+                  ? 'border-[#d70015] bg-[#d70015] text-white cursor-pointer'
+                  : 'border-black/15 bg-white text-[#1d1d1f] hover:bg-[#f5f5f7] cursor-pointer'
             }`}
           >
             <Mic className="size-3.5" />
