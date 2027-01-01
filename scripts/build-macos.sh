@@ -54,7 +54,20 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-cp "$ROOT/assets/icon.icns" "$RES/AppIcon.icns"
+echo "[build-macos] building AppIcon.icns from assets/akra-app-icon-1024.png"
+ICON_SRC="$ROOT/assets/akra-app-icon-1024.png"
+ICON_OUT="$ROOT/native/macos/AppIcon.icns"
+if [ -f "$ICON_SRC" ]; then
+  ICONSET_DIR="$(mktemp -d)/AppIcon.iconset"
+  mkdir -p "$ICONSET_DIR"
+  for s in 16 32 128 256 512; do
+    sips -z "$s" "$s" "$ICON_SRC" --out "$ICONSET_DIR/icon_${s}x${s}.png" >/dev/null
+    sips -z "$((s*2))" "$((s*2))" "$ICON_SRC" --out "$ICONSET_DIR/icon_${s}x${s}@2x.png" >/dev/null
+  done
+  iconutil -c icns "$ICONSET_DIR" -o "$ICON_OUT"
+  rm -rf "$(dirname "$ICONSET_DIR")"
+fi
+cp "$ICON_OUT" "$RES/AppIcon.icns"
 cp "$ROOT/assets/trayTemplate.png" "$RES/assets/trayTemplate.png" 2>/dev/null || true
 mkdir -p "$RES/assets"
 cp "$ROOT/assets/trayTemplate.png" "$RES/assets/" 2>/dev/null || true
@@ -99,3 +112,10 @@ done
 echo "[build-macos] signing (ad-hoc)"
 codesign --force --sign - "$APP"
 echo "[build-macos] done: $APP"
+
+if [ -w /Applications ]; then
+  echo "[build-macos] installing /Applications/AKRA.app"
+  rm -rf "/Applications/AKRA.app"
+  cp -R "$APP" "/Applications/AKRA.app"
+  touch "/Applications/AKRA.app"
+fi
