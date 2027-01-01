@@ -154,6 +154,9 @@ export function createCodingAgentRoutes(deps: CodingAgentRouteDeps): RouteHandle
   return async (ctx) => {
     const { method, path, req, res, url, json, readBody } = ctx;
     if (path !== INTERNAL && !path.startsWith(PREFIX)) return PASS;
+    // Provider-settings paths belong to createProviderRoutes (mounted beside this one);
+    // hand them off so this older handler cannot swallow them with a 404.
+    if (path.startsWith(`${PREFIX}/providers`) || path === `${PREFIX}/acp/registry` || path.startsWith(`${PREFIX}/acp/registry/`) || path === `${PREFIX}/acp/sessions`) return PASS;
 
     try {
       if (path === INTERNAL && method === "POST") {
