@@ -28,7 +28,6 @@ function mountIntro() {
     'z-index:2147483647',
     'background:transparent',
     'opacity:1',
-    'transition:opacity 520ms ease',
     'cursor:pointer',
   ].join(';');
 
@@ -39,13 +38,10 @@ function mountIntro() {
     if (closed) return;
     closed = true;
     clearTimeout(timer);
-    host.style.opacity = '0';
-    setTimeout(() => {
-      render(null, host);
-      host.remove();
-      // Close the full-screen intro window; the app window stays as it is.
-      if (overlay) window.close();
-    }, 560);
+    render(null, host);
+    host.remove();
+    // Close the intro overlay page; the app window stays as it is.
+    if (overlay) window.close();
   };
 
   const enterButton = h(
@@ -57,12 +53,11 @@ function mountIntro() {
         letterSpacing: '0.16em',
         textTransform: 'uppercase',
         color: '#ffffff',
-        background: 'rgba(192,192,192,0.18)',
+        background: 'rgba(255,255,255,0.08)',
         border: '1px solid rgba(255,255,255,0.45)',
         borderRadius: '999px',
         padding: '13px 26px',
         cursor: 'pointer',
-        backdropFilter: 'blur(8px)',
       },
       onClick: (event: Event) => {
         event.stopPropagation();
@@ -79,12 +74,7 @@ function mountIntro() {
         '#ffffff', '#f4f4f5', '#e4e4e7', '#d4d4d8',
         '#c0c0c0', '#ffffff', '#a1a1aa', '#c0c0c0',
       ],
-      frame: [
-        '#ffffff', '#e4e4e7', '#c0c0c0', '#d4d4d8',
-        '#f4f4f5', '#a1a1aa', '#ffffff', '#c0c0c0',
-        '#e4e4e7', '#d4d4d8', '#ffffff', '#b8b8c0',
-        '#c0c0c0', '#fafafa', '#d4d4d8', '#a1a1aa',
-      ],
+      frame: false,
       scale: 0.72,
       speed: 1,
       loop: false,
