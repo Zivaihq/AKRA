@@ -623,13 +623,13 @@ function buildAcpSessionManagement(driverKind: string, runtime: () => AgentRunti
       const live = runtime?.();
       if (live?.logoutAcpSession) { await live.logoutAcpSession(sessionId); return; }
       if (!hooks) throw new Error("This agent has no ACP sign-out.");
-      await hooks.logout(sessionId);
+      await hooks.logoutAcpSession(sessionId);
     },
     async remove(sessionId: string) {
       const live = runtime?.();
       if (live?.deleteAcpSession) { await live.deleteAcpSession(sessionId); return; }
       if (!hooks) throw new Error("This agent has no ACP delete.");
-      await hooks.delete(sessionId);
+      await hooks.deleteAcpSession(sessionId);
     },
   });
   return fallback();
