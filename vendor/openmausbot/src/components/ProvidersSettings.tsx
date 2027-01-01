@@ -29,6 +29,8 @@ interface ProviderInstance {
   driverKind: string;
   adapterId: string;
   displayName: string;
+  /** The engine row's own label, when it names a second account of the same provider. */
+  accountName: string | null;
   accentColor: string | null;
   enabled: boolean;
   hidden: boolean;
@@ -290,7 +292,10 @@ export function ProvidersSettings() {
                     <span className="text-[12px] font-semibold">{(instance.displayName || "?").slice(0, 2).toUpperCase()}</span>
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="truncate text-[14px] leading-5 text-ink">{instance.displayName}</span>
+                    <span className="truncate text-[14px] leading-5 text-ink">
+                      {instance.displayName}
+                      {instance.accountName && <span className="text-ink-secondary"> · {instance.accountName}</span>}
+                    </span>
                     <span className="truncate text-[13px] leading-[18px] text-ink-secondary">
                       <StatusDot tone={stateTone(instance.state)} />
                       {STATE_TEXT[instance.state]}

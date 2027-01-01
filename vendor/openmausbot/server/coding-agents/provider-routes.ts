@@ -138,7 +138,10 @@ export function createProviderRoutes(deps: ProviderRouteDeps): RouteHandler {
             instanceId: row.instanceId,
             driverKind: row.driverKind,
             adapterId: adapter.adapterId,
-            displayName: row.displayName?.trim() || adapter.metadata.displayName,
+            // The provider is the coding-agent layer's own provider (its adapter name);
+            // the engine row's label stays as the account line, so a second account reads apart.
+            displayName: adapter.metadata.displayName,
+            accountName: row.displayName?.trim() && row.displayName.trim() !== adapter.metadata.displayName ? row.displayName.trim() : null,
             accentColor: row.accentColor ?? adapter.metadata.accentColor ?? null,
             enabled: row.enabled !== false,
             hidden: row.hidden === true,
@@ -212,6 +215,8 @@ export function createProviderRoutes(deps: ProviderRouteDeps): RouteHandler {
         return json(res, 200, {
           instanceId: row.instanceId,
           driver: driverView(adapter),
+          displayName: adapter.metadata.displayName,
+          accountName: row.displayName?.trim() && row.displayName.trim() !== adapter.metadata.displayName ? row.displayName.trim() : null,
           enabled: row.enabled !== false,
           hidden: row.hidden === true,
           state: stateOf(row),
