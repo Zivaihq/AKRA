@@ -565,7 +565,7 @@ export function makeProviderInstance(driver: CodingProviderDriver<AdapterConfig>
     // ACP session management is built from the runtime's own hooks (the engine
     // reads its own session folder). Drivers without the hooks return an empty
     // manager so the settings panel can still show "no sessions" cleanly.
-    acpSessionManagement: buildAcpSessionManagement(driverKind, input.runtime()),
+    acpSessionManagement: buildAcpSessionManagement(driverKind, input.runtime),
     updateRow(next) {
       const modelIdsBefore = (row.models?.options ?? []).map((one) => one.id).join(",");
       const stateBefore = row.snapshot?.state;
