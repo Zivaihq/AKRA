@@ -7,6 +7,7 @@ import { api } from "@/state/api";
 import { cn } from "@/lib/cn";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { SETTINGS_INPUT, SettingsEmptyRow, SettingsField, SettingsGroup, SettingsRows, StatusDot } from "./SettingsPrimitives";
+import { BotAvatar } from "./Avatar";
 
 interface ModelOption {
   id: string;
@@ -285,12 +286,27 @@ export function ProvidersSettings() {
           {data && visible.length === 0 && <SettingsEmptyRow>No coding agent is set up yet. Add one with Add provider.</SettingsEmptyRow>}
           {visible.map((instance) => {
             const isOpen = open === instance.instanceId;
+            // Create a minimal bot object for the avatar
+            const botForAvatar = {
+              name: instance.displayName,
+              color: "green" as const,
+              driverKind: instance.driverKind,
+              id: instance.instanceId,
+              mascotBody: null,
+              mascotFaceColor: null,
+              mascotBodyColor: null,
+              mascotMaterial: null,
+              avatarUrl: null,
+              avatarCrop: "circle" as const,
+              avatarZoom: 1,
+              avatarFocusX: 0.5,
+              avatarFocusY: 0.5,
+              agentState: instance.state === "ready" ? { availability: "available", authenticated: true } : instance.state === "signed-out" ? { availability: "unavailable", authenticated: false } : undefined,
+            };
             return (
               <div key={instance.instanceId} data-provider-instance={instance.instanceId} data-provider-state={instance.state} className="border-b border-hairline last:border-b-0">
                 <button type="button" className="flex min-h-16 w-full cursor-pointer items-center gap-3 px-4 py-3 text-left" aria-expanded={isOpen} onClick={() => toggleOpen(instance.instanceId)}>
-                  <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full" style={{ background: `${instance.accentColor ?? "#64748b"}22`, color: instance.accentColor ?? "#64748b" }}>
-                    <span className="text-[12px] font-semibold">{(instance.displayName || "?").slice(0, 2).toUpperCase()}</span>
-                  </span>
+                  <BotAvatar bot={botForAvatar} size={32} label={instance.displayName} readable={true} isActive={instance.state === "ready"} />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="truncate text-[14px] leading-5 text-ink">
                       {instance.displayName}

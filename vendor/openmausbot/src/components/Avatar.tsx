@@ -24,7 +24,7 @@ import { CarvedAvatar, vivid } from "./CarvedAvatar";
 import { ObjectAvatar } from "./ObjectAvatar";
 import { WinkfoldAvatar } from "./WinkfoldAvatar";
 import { steelBodyImage } from "@/lib/steel-body";
-import { BotAvatarLib, getBotAvatarType, getAgentSeed } from "@/lib/botAvatar";
+import { BotAvatarLib, getBotAvatarType, getAgentSeed, getBotAvatarState } from "@/lib/botAvatar";
 
 export const EYE_SCALE = 1.12;
 export const MOUTH_WEIGHT = 11;
@@ -270,18 +270,27 @@ export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotPr
     imageFailed,
   });
 
-  // Use the new bot-avatars library for t3 code agents
+  // Use the new bot-avatars library for all coding agents
   const botAvatarType = getBotAvatarType(profile.driverKind || "");
   const isT3Agent = botAvatarType !== "clover" || profile.driverKind !== "";
   const agentSeed = getAgentSeed(profile.driverKind || "", profile.id || "");
 
-  if (isT3Agent && outcome !== "flatImage") {
+  // Always use bot-avatars library for known agents, fall back to MausAvatar for others
+  if (isT3Agent) {
+    const avatarState = getBotAvatarState(
+      profile.agentState,
+      mascotProps?.isActive === true
+    );
     return (
       <BotAvatarLib
-        type={getBotAvatarType(profile.driverKind || "clover")}
-        state={(mascotProps?.state as "default" | "working" | "sleeping") || "default"}
+        type={botAvatarType}
+        state={avatarState}
         size={size}
-        seed={getAgentSeed(profile.driverKind || "", profile.id || "")}
+        seed={agentSeed}
+        theme="light"
+        shading="crisp"
+        className="block shrink-0"
+        style={{ width: size, height: size }}
       />
     );
   }

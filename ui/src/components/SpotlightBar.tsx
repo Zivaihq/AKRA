@@ -12,10 +12,10 @@ import { motion, AnimatePresence } from 'motion/react';
 import { MicIcon } from './Icons';
 import { playSound } from '../utils/audio';
 import { X, Paperclip, Image as ImageIcon, FileText, Settings, ShieldCheck, Pencil, LayoutGrid, Mic, Shrink, RotateCcw, Square } from 'lucide-react';
-import { RobotHead } from 'robot-heads';
-import { useMicrophone } from 'voice-glow';
+import { VoiceBeam, useMicrophone } from 'voice-glow';
 import { NotchSettingsPanel, type NotchSettings, type NotchState } from './NotchSettingsPanel';
 import { MetalFx } from 'metal-fx';
+import { BotAvatarLib } from 'bot-avatars';
 
 interface SpotlightBarProps {
   onNotify?: (message: string) => void;
@@ -1220,45 +1220,65 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
         </div>
       )}
 
-      {/* STANDALONE FROSTED GLASS TYPING PILL (HEIGHT: 80px) */}
-      <div
-        className={`w-full px-5 flex justify-between relative transition-all duration-200 spotlight-glass-top cursor-text shadow-2xl ${
-          multiline ? 'rounded-[26px] py-3 items-start' : 'h-[80px] rounded-full items-center'
-        }`}
-        onClick={() => {
-          inputRef.current?.focus();
-        }}
+      {/* STANDALONE FROSTED GLASS TYPING PILL (HEIGHT: 80px) — wrapped in VoiceBeam for live mic glow */}
+      <VoiceBeam
+        stream={mic.stream}
+        level={getLevel}
+        active={isListening || mic.state === 'live'}
+        colorVariant="mono"
+        theme="light"
+        look="glow"
+        type="pill"
+        scale={1}
+        sensitivity={3}
+        threshold={0.02}
+        attack={0.2}
+        release={0.6}
+        reach={1.5}
+        spread={1.2}
+        flow={60}
+        bend={40}
+        bandStrength={0}
+        distortion={0}
+        className="w-full"
+        style={{ width: '100%' }}
       >
-        {/* Left: RobotHead Animated Bot Avatar (62px Size) */}
         <div
-          className="shrink-0 mr-3.5 flex items-center justify-center cursor-pointer transition-transform hover:scale-105 active:scale-95"
-          onClick={e => {
-            e.stopPropagation();
-            if (soundOn) playSound('open');
-            onNotify?.('Robot Assistant is active');
-          }}
-          title="AI Robot Assistant"
-        >
-          <RobotHead
-            shape="circle"
-            state={isListening || mic.state === 'live' ? 'listening' : isTyping ? 'thinking' : 'idle'}
-            paused={!(isListening || mic.state === 'live' || isTyping)}
-            color="#ffffff"
-            trimColor="#ffffff"
-            screenColor="#ffffff"
-            speed={1.5}
-            antenna={false}
-            floorShadow={false}
-            size={62}
-          />
-        </div>
-
-        {/* Live Typing Indicator + Text Display */}
-        <div
-          className={`relative flex flex-1 min-w-0 mr-3 overflow-hidden ${
-            multiline ? 'items-start' : 'items-center h-full'
+          className={`w-full px-5 flex justify-between relative transition-all duration-200 spotlight-glass-top cursor-text shadow-2xl ${
+            multiline ? 'rounded-[26px] py-3 items-start' : 'h-[80px] rounded-full items-center'
           }`}
+          onClick={() => {
+            inputRef.current?.focus();
+          }}
         >
+          {/* Left: Bot avatar with bot-avatars library */}
+          <div
+            className="shrink-0 mr-3.5 flex items-center justify-center cursor-pointer transition-transform hover:scale-105 active:scale-95"
+            onClick={e => {
+              e.stopPropagation();
+              if (soundOn) playSound('open');
+              onNotify?.('Robot Assistant is active');
+            }}
+            title="AI Robot Assistant"
+          >
+            <BotAvatarLib
+              type="star"
+              state={isListening || mic.state === 'live' ? 'working' : isTyping ? 'working' : 'default'}
+              size={48}
+              seed={0.07}
+              theme="light"
+              shading="crisp"
+              className="block shrink-0"
+              style={{ width: 48, height: 48 }}
+            />
+          </div>
+
+          {/* Live Typing Indicator + Text Display */}
+          <div
+            className={`relative flex flex-1 min-w-0 mr-3 overflow-hidden ${
+              multiline ? 'items-start' : 'items-center h-full'
+            }`}
+          >
           {/* Visual display layer */}
           {multiline ? null : !query ? (
             <div className="flex items-center pointer-events-none select-none text-[19px] font-normal tracking-[-0.015em] h-full">

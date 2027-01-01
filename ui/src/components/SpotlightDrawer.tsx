@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { RobotHead } from 'robot-heads';
 import { playSound } from '../utils/audio';
+import { Liquid } from 'liquid-gooey';
 
 function cn(...classes: (string | boolean | undefined | null)[]) {
   return classes.filter(Boolean).join(' ');
@@ -329,31 +330,33 @@ export function SpotlightDrawer({
                 </div>
               )}
 
-              {/* The Drawer buttons row with their popups */}
-              <div className="relative flex items-center justify-between px-1.5 py-1">
-                <div className="flex items-center gap-1.5 relative">
-                  {/* 1. ATTACH BUTTON */}
-                  <div className="relative">
-                    <button
-                      type="button"
-                      onClick={() => togglePopup('attach')}
-                      aria-expanded={activePopup === 'attach'}
-                      title="Attach"
-                      className={cn(
-                        'flex h-7 items-center gap-1.5 px-3 rounded-full text-xs font-medium transition-colors cursor-pointer',
-                        activePopup === 'attach'
-                          ? 'bg-white/20 text-white border border-white/20'
-                          : 'text-white/70 hover:bg-white/10 hover:text-white'
-                      )}
-                    >
-                      <Paperclip size={14} className={attachments.length > 0 ? 'text-sky-400' : ''} />
-                      <span>Attach</span>
-                      {attachments.length > 0 && (
-                        <span className="text-[10px] px-1 rounded-full bg-sky-500/30 text-sky-300 font-mono">
-                          {attachments.length}
-                        </span>
-                      )}
-                    </button>
+              {/* The Drawer buttons row with their popups — wrapped in Liquid for gooey merge */}
+              <Liquid blur={8} contrast={20} fill="#fff" shadow="0 2px 8px rgba(0,0,0,0.12)">
+                <div className="relative flex items-center justify-between px-1.5 py-1">
+                  <div className="flex items-center gap-1.5 relative">
+                    {/* 1. ATTACH BUTTON */}
+                    <Liquid.Item transition="bouncy">
+                      <button
+                        type="button"
+                        onClick={() => togglePopup('attach')}
+                        aria-expanded={activePopup === 'attach'}
+                        title="Attach"
+                        className={cn(
+                          'flex h-7 items-center gap-1.5 px-3 rounded-full text-xs font-medium transition-colors cursor-pointer',
+                          activePopup === 'attach'
+                            ? 'bg-white/20 text-white border border-white/20'
+                            : 'text-white/70 hover:bg-white/10 hover:text-white'
+                        )}
+                      >
+                        <Paperclip size={14} className={attachments.length > 0 ? 'text-sky-400' : ''} />
+                        <span>Attach</span>
+                        {attachments.length > 0 && (
+                          <span className="text-[10px] px-1 rounded-full bg-sky-500/30 text-sky-300 font-mono">
+                            {attachments.length}
+                          </span>
+                        )}
+                      </button>
+                    </Liquid.Item>
 
                     {/* ATTACH POP-UP (flat, no shadow) */}
                     {activePopup === 'attach' && (
@@ -396,7 +399,7 @@ export function SpotlightDrawer({
                   </div>
 
                   {/* 2. OVERVIEW BUTTON */}
-                  <div className="relative">
+                  <Liquid.Item transition="bouncy" delay={40}>
                     <button
                       type="button"
                       onClick={() => togglePopup('overview')}
@@ -412,6 +415,7 @@ export function SpotlightDrawer({
                       <BookOpen size={14} />
                       <span>Overview</span>
                     </button>
+                  </Liquid.Item>
 
                     {/* OVERVIEW POP-UP (flat, no shadow) */}
                     {activePopup === 'overview' && (
@@ -449,26 +453,28 @@ export function SpotlightDrawer({
                   </div>
 
                   {/* 3. TIMELINE BUTTON (toggles timeline rail above) */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTimelineOpen(prev => !prev);
-                      if (soundEnabled) playSound('navigate');
-                    }}
-                    title="Toggle timeline rail"
-                    className={cn(
-                      'flex h-7 items-center gap-1.5 px-3 rounded-full text-xs font-medium transition-colors cursor-pointer',
-                      timelineOpen
-                        ? 'bg-white/20 text-white border border-white/20'
-                        : 'text-white/70 hover:bg-white/10 hover:text-white'
-                    )}
-                  >
-                    <History size={14} className={timelineOpen ? 'text-amber-400' : ''} />
-                    <span>Timeline</span>
-                  </button>
+                  <Liquid.Item transition="bouncy" delay={80}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTimelineOpen(prev => !prev);
+                        if (soundEnabled) playSound('navigate');
+                      }}
+                      title="Toggle timeline rail"
+                      className={cn(
+                        'flex h-7 items-center gap-1.5 px-3 rounded-full text-xs font-medium transition-colors cursor-pointer',
+                        timelineOpen
+                          ? 'bg-white/20 text-white border border-white/20'
+                          : 'text-white/70 hover:bg-white/10 hover:text-white'
+                      )}
+                    >
+                      <History size={14} className={timelineOpen ? 'text-amber-400' : ''} />
+                      <span>Timeline</span>
+                    </button>
+                  </Liquid.Item>
 
                   {/* 4. SETTINGS BUTTON */}
-                  <div className="relative">
+                  <Liquid.Item transition="bouncy" delay={120}>
                     <button
                       type="button"
                       onClick={() => togglePopup('settings')}
@@ -484,6 +490,7 @@ export function SpotlightDrawer({
                       <Settings size={14} />
                       <span>Settings</span>
                     </button>
+                  </Liquid.Item>
 
                     {/* SETTINGS POP-UP: KeyRound, Monitor, Users, MoreHorizontal (flat, no shadow) */}
                     {activePopup === 'settings' && (
@@ -539,6 +546,8 @@ export function SpotlightDrawer({
                     )}
                   </div>
                 </div>
+              </div>
+            </Liquid>
 
                 {/* Close drawer button */}
                 <button

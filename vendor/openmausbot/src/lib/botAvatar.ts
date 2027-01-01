@@ -1,82 +1,71 @@
-// Bot avatar mapping for t3code agents
+// Bot avatar mapping for all coding agents
 // Maps agent driverKind to bot-avatars type
 
 import type { AgentPoolState } from "@/state/store";
+import { BotAvatar as BotAvatarLib } from "bot-avatars";
 
-export type BotAvatarType = 
-  | "clover" | "flower" | "triangle" | "square" 
-  | "blob" | "ghost" | "circle" | "drop" 
-  | "star" | "droid" | "mech" | "alien" 
-  | "hexagon" | "cat" | "cloud" | "pill" 
+export type BotAvatarType =
+  | "clover" | "flower" | "triangle" | "square"
+  | "blob" | "ghost" | "circle" | "drop"
+  | "star" | "droid" | "mech" | "alien"
+  | "hexagon" | "cat" | "cloud" | "pill"
   | "pebble" | "puddle";
 
-// Fixed mapping from t3code driverKind to bot-avatars type
+// Fixed mapping from driverKind to bot-avatars type — one fixed body per agent
 export const AGENT_TO_BOT_AVATAR: Record<string, BotAvatarType> = {
+  // Claude family
   "claude": "star",
   "claude-code": "star",
+  "claudeCode": "star",
+  "anthropic": "star",
+  // Codex family
   "codex": "clover",
   "codexAgent": "clover",
+  "codex-agent": "clover",
+  "openai-codex": "clover",
+  // OpenCode family
   "openCode": "flower",
   "opencode": "flower",
-  "copilot": "square",
-  "copilotAgent": "square",
-  "antigravity": "triangle",
-  "grokBuild": "hexagon",
-  "grokBuildAgent": "hexagon",
-  "grok": "hexagon",
-  "grokAgent": "hexagon",
-  "kiroAgent": "circle",
-  "kiro": "circle",
-  "piAgent": "star",
-  "pi": "star",
-  "museCode": "flower",
-  "muse": "flower",
   "opencodeGo": "flower",
-  "opencode": "flower",
+  "opencode-go": "flower",
+  // Copilot family
   "copilot": "square",
   "copilotAgent": "square",
-  "antigravity": "triangle",
-  "grokBuild": "hexagon",
-  "grokBuildAgent": "hexagon",
-  "grok": "hexagon",
-  "grokAgent": "hexagon",
+  "copilot-agent": "square",
+  "github-copilot": "square",
+  // Kiro
   "kiroAgent": "circle",
   "kiro": "circle",
-  "piAgent": "star",
-  "pi": "star",
-  "museCode": "flower",
-  "muse": "flower",
-  "opencodeGo": "flower",
-  "opencode": "flower",
-  "copilot": "square",
-  "copilotAgent": "square",
+  "kiro-agent": "circle",
+  // Antigravity
   "antigravity": "triangle",
+  "antigravityAgent": "triangle",
+  "antigravity-agent": "triangle",
+  // Grok / Grok Build
   "grokBuild": "hexagon",
   "grokBuildAgent": "hexagon",
+  "grok-build": "hexagon",
   "grok": "hexagon",
   "grokAgent": "hexagon",
-  "kiroAgent": "circle",
-  "kiro": "circle",
-  "piAgent": "star",
-  "pi": "star",
+  "grok-agent": "hexagon",
+  "xai-grok": "hexagon",
+  // Muse
   "museCode": "flower",
   "muse": "flower",
-  "opencodeGo": "flower",
-  "opencode": "flower",
-  "copilot": "square",
-  "copilotAgent": "square",
-  "antigravity": "triangle",
-  "grokBuild": "hexagon",
-  "grokBuildAgent": "hexagon",
-  "grok": "hexagon",
-  "grokAgent": "hexagon",
-  "kiroAgent": "circle",
-  "kiro": "circle",
-  "piAgent": "star",
-  "pi": "star",
-  "museCode": "flower",
-  "muse": "flower",
+  "muse-code": "flower",
+  // Pi
+  "piAgent": "droid",
+  "pi": "droid",
+  "pi-agent": "droid",
+  // FreeLLMAPI
+  "freeLLMAPI": "mech",
+  "freellmapi": "mech",
+  "free-llm-api": "mech",
+  "customAcp": "alien",
+  "custom-acp": "alien",
 };
+
+export { BotAvatarLib };
 
 /** Get bot-avatars type for a driverKind */
 export function getBotAvatarType(driverKind: string): BotAvatarType {
