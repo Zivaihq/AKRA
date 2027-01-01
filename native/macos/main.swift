@@ -339,12 +339,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     func loadIntro() {
         guard let url = URL(string: kIntroURL) else { return }
         shellLog("[AKRA] loadIntro \(kIntroURL)")
+        // Black behind the intro: no light flash before the page paints.
+        window?.backgroundColor = .black
+        if #available(macOS 12.0, *) { webView?.underPageBackgroundColor = .black }
         webView.load(URLRequest(url: url))
     }
 
     func loadBoard() {
         guard let url = URL(string: kBoardURL) else { return }
         shellLog("[AKRA] loadBoard \(kBoardURL)")
+        window?.backgroundColor = NSColor(calibratedRed: 0.949, green: 0.929, blue: 0.890, alpha: 1)
+        if #available(macOS 12.0, *) { webView?.underPageBackgroundColor = .white }
         webView.load(URLRequest(url: url))
     }
 
