@@ -269,6 +269,22 @@ export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotPr
     imageFailed,
   });
 
+  // Use the new bot-avatars library for t3 code agents
+  const botAvatarType = getBotAvatarType(profile.driverKind || "");
+  const isT3Agent = botAvatarType !== "clover" || profile.driverKind !== "";
+  const agentSeed = getAgentSeed(profile.driverKind || "", profile.id || "");
+
+  if (isT3Agent && outcome !== "flatImage") {
+    return (
+      <BotAvatarLib
+        type={getBotAvatarType(profile.driverKind || "clover")}
+        state={(mascotProps?.state as "default" | "working" | "sleeping") || "default"}
+        size={size}
+        seed={getAgentSeed(profile.driverKind || "", profile.id || "")}
+      />
+    );
+  }
+
   if (outcome !== "flatImage") {
     return (
       <MausAvatar
