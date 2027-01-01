@@ -11,7 +11,7 @@ import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from
 import { motion, AnimatePresence } from 'motion/react';
 import { MicIcon } from './Icons';
 import { playSound } from '../utils/audio';
-import { X, Paperclip, Image as ImageIcon, FileText, Settings, ShieldCheck, Pencil, LayoutGrid, Mic, AudioLines, PhoneOff, Shrink, RotateCcw, Square } from 'lucide-react';
+import { X, Paperclip, Image as ImageIcon, FileText, Settings, ShieldCheck, Pencil, LayoutGrid, Mic, Shrink, RotateCcw, Square } from 'lucide-react';
 import { RobotHead } from 'robot-heads';
 import { useMicrophone } from 'voice-glow';
 import { NotchSettingsPanel, type NotchSettings, type NotchState } from './NotchSettingsPanel';
@@ -54,10 +54,6 @@ type OmbComposerState = {
   canStartFresh: boolean;
   micShown: boolean;
   recording: boolean;
-  callShown: boolean;
-  onCall: boolean;
-  callLabel?: string;
-  callUnavailable?: boolean;
 };
 
 type OmbComposerBridge = {
@@ -65,7 +61,6 @@ type OmbComposerBridge = {
   stop: () => void;
   compact: () => Promise<{ ok: boolean; error?: string }>;
   startFresh: () => Promise<{ ok: boolean; error?: string }>;
-  toggleCall: () => boolean;
   getState: () => OmbComposerState;
 };
 
@@ -263,17 +258,6 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
       setOmbContextNote(res.error || 'Could not start fresh.');
     }
   }, [ombContextBusy, soundOn]);
-
-  const handleOmbCall = useCallback(() => {
-    const bridge = getOmbBridge();
-    if (!bridge) {
-      onNotify?.('Open a chat in ARGON to start a call');
-      return;
-    }
-    const ok = bridge.toggleCall();
-    if (!ok) onNotify?.('Voice call is not available for this chat right now');
-    else if (soundOn) playSound('select');
-  }, [onNotify, soundOn]);
 
   const handleOmbStop = useCallback(() => {
     const bridge = getOmbBridge();
@@ -1353,9 +1337,9 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
           />
         </div>
 
-        {/* Right side controls: Clear '✕' + the three OpenMausBot composer
-            buttons (Context, Mic, Call) styled white/square without MetalFx,
-            plus Stop while a bot is busy, and the drawer button (MetalFx). */}
+        {/* Right side controls: Clear '✕' + the OpenMausBot composer buttons
+            (Context, Mic) styled white/square without MetalFx, plus Stop
+            while a bot is busy, and the drawer button (MetalFx). */}
         <div className="flex items-center gap-1.5 shrink-0 mr-11">
           {query && (
             <button
@@ -1388,7 +1372,7 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
           )}
           {omb && (
           <>
-          {/* 1. Context gauge / menu (from OpenMausBot composer) */}
+          {/* Context gauge / menu (from OpenMausBot composer) */}
           <button
             type="button"
             data-omb-action="context"
@@ -1422,7 +1406,7 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
           >
             <OmbContextGauge percent={omb.contextPercent} />
           </button>
-          {/* 2. Dictation / Mic (from OpenMausBot composer) */}
+          {/* Dictation / Mic (from OpenMausBot composer) */}
           <button
             type="button"
             data-omb-action="mic"
@@ -1440,29 +1424,6 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
             }`}
           >
             <Mic className="size-3.5" />
-          </button>
-          {/* 3. Voice Call (from OpenMausBot composer) */}
-          <button
-            type="button"
-            data-omb-action="call"
-            disabled={!omb.callShown}
-            aria-pressed={Boolean(omb.onCall)}
-            aria-label={omb.onCall ? 'End call' : (omb.callLabel || 'Start call')}
-            title={omb.onCall ? 'End call' : (omb.callLabel || 'Start call')}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleOmbCall();
-            }}
-            className={`relative flex size-8 items-center justify-center border transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
-              omb.onCall
-                ? 'border-[#d70015] bg-[#d70015] text-white'
-                : 'border-black/15 bg-white text-[#1d1d1f] hover:bg-[#f5f5f7]'
-            }`}
-          >
-            {omb.onCall ? <PhoneOff className="size-3.5" /> : <AudioLines className="size-3.5" />}
-            {omb.callUnavailable && !omb.onCall && (
-              <span aria-hidden="true" className="absolute right-1 top-1 size-1.5 bg-[#b25000]" />
-            )}
           </button>
           </>
           )}
