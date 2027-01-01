@@ -3,6 +3,7 @@ import WebKit
 import Foundation
 
 let kRpcPort = 54323
+let kIntroURL = "http://127.0.0.1:54321/renderer/intro/screen.html"
 let kBoardURL = "http://127.0.0.1:54321/renderer/index.html?tbport=54321&nointro=1"
 
 
@@ -291,7 +292,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
                         self.healthTimer = nil
                         shellLog("[AKRA] sidecar healthy")
                         self.connectEvents()
-                        self.loadBoard()
+                        // Load intro first, then board after intro auto-dismisses
+                        self.loadIntro()
+                        // The intro auto-dismisses after ~9 seconds (AUTO_DISMISS_MS = 9000 in index.tsx)
+                        // We give it time to show and dismiss, then load the board
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 10.0) {
+                            self.loadBoard()
+                        }
                     }
                 }
             }.resume()
@@ -301,7 +308,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             if attempts < 120 { check() } else {
                 DispatchQueue.main.async {
                     self.healthTimer?.invalidate()
-                    self.loadBoard()
+                    self.loadIntro()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 10.0) {
+                        self.loadBoard()
+                    }
                 }
             }
         }
@@ -324,6 +334,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
                 shellLog("[AKRA:eval] \(result ?? "nil") err=\(error?.localizedDescription ?? "none")")
             }
         }
+    }
+
+    func loadIntro() {
+        guard let url = URL(string: kIntroURL) else { return }
+        shellLog("[AKRA] loadIntro \(kIntroURL)")
+        webView.load(URLRequest(url: url))
     }
 
     func loadBoard() {
@@ -429,10 +445,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         let width = min(1400, max(600, screen.width - 64))
         let height = min(900, max(500, screen.height - 64))
         let frame = NSRect(x: screen.midX - width / 2, y: screen.midY - height / 2, width: width, height: height)
-        window = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        // Standard window with visible title bar for intro; we'll keep the frame visible
+        window = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "AKRA"
-        window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .visible
+        window.titlebarAppearsTransparent = false
         window.isMovableByWindowBackground = false
         window.minSize = NSSize(width: 1000, height: 700)
         window.backgroundColor = NSColor(calibratedRed: 0.949, green: 0.929, blue: 0.890, alpha: 1)

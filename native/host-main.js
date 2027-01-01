@@ -612,15 +612,13 @@ function createMainWindow() {
     return { action: 'deny' };
   });
 
-  // Load the app. The intro now runs in its own full-screen window, above every app.
+  // Load the app. The Swift shell handles the intro screen.
   const loadUrl = `http://127.0.0.1:${tbPort}/renderer/index.html?tbport=${tbPort}&nointro=1`;
   mainWindow.loadURL(loadUrl);
 
   mainWindow.once('ready-to-show', () => {
-    // The launch intro covers the whole screen; the board appears when it ends,
-    // so the intro blurs the desktop instead of the dark board behind it.
-    if (!introRequested()) revealMainWindow();
-    
+    revealMainWindow();
+
     // Check for updates
     if (supabaseService.isAuthenticated()) {
       supabaseService.registerDevice({
@@ -746,84 +744,9 @@ function startCallbackServer() {
   });
 }
 
-// ============================================================
-// INTRO OVERLAY
-// One frameless window per display, above every other app, so the title card
-// covers the whole Mac screen instead of only the AKRA window.
-// ============================================================
-let introWindows = [];
-
+// Intro is handled by the Swift shell now. Keep function for compatibility.
 function introRequested() {
   return !(process.env.AKRA_NO_INTRO === '1' || process.argv.includes('--nointro'));
-}
-
-function createIntroWindows() {
-  if (!introRequested()) return;
-  const introUrl = `http://127.0.0.1:${tbPort}/renderer/intro/screen.html`;
-
-  for (const display of screen.getAllDisplays()) {
-    const { x, y, width, height } = display.bounds;
-    const win = new BrowserWindow({
-      x,
-      y,
-      width,
-      height,
-      frame: false,
-      // Transparent window over a real macOS blur ('under-window'), so the
-      // intro animation sits on a blurred copy of the desktop, not on black.
-      transparent: true,
-      backgroundColor: '#00000000',
-      vibrancy: 'under-window',
-      visualEffectState: 'active',
-      hasShadow: false,
-      resizable: false,
-      movable: false,
-      minimizable: false,
-      maximizable: false,
-      fullscreenable: true,
-      skipTaskbar: true,
-      show: false,
-      title: 'AKRA',
-      webPreferences: {
-        contextIsolation: true,
-        sandbox: true,
-        nodeIntegration: false,
-        backgroundThrottling: false,
-      },
-    });
-
-    // A 'screen-saver' level window (relative level 1) covers the menu bar and
-    // Dock without moving to another Space. Native simple full screen did move
-    // the intro off the active Space, so it was never actually seen.
-    win.setAlwaysOnTop(true, 'screen-saver', 1);
-    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-    // A window that never draws would keep the board hidden forever, so the
-    // intro gives way after a bounded wait or on a failed load.
-    const reveal = setTimeout(() => {
-      if (!win.isDestroyed()) win.close();
-    }, 15_000);
-    win.webContents.once('did-fail-load', () => {
-      if (!win.isDestroyed()) win.close();
-    });
-    win.loadURL(introUrl);
-    win.once('ready-to-show', () => {
-      clearTimeout(reveal);
-      // macOS can re-place a frameless window on show, which left part of the
-      // screen uncovered. Pin the exact display bounds before and after showing.
-      win.setBounds({ x, y, width, height });
-      win.showInactive();
-      win.setBounds({ x, y, width, height });
-      // macOS can reposition a frameless window just after it first shows.
-      setTimeout(() => {
-        if (!win.isDestroyed()) win.setBounds({ x, y, width, height });
-      }, 80);
-    });
-    win.on('closed', () => {
-      introWindows = introWindows.filter((item) => item !== win);
-      if (!introWindows.length) revealMainWindow();
-    });
-    introWindows.push(win);
-  }
 }
 
 // ============================================================
@@ -4393,7 +4316,6 @@ app.whenReady().then(async () => {
   createNotchWindow();
   createMenuBar();
   createTray();
-  createIntroWindows();
 
   // The tray mirrors ARGON's active tasks rather than model/provider usage.
   notchProviders.start(() => {
@@ -4516,10 +4438,6 @@ app.on('will-quit', () => {
   }
   if (updateTimer) clearInterval(updateTimer);
   globalShortcut.unregisterAll();
-  introWindows.forEach((win) => {
-    if (!win.isDestroyed()) win.destroy();
-  });
-  introWindows = [];
   try { syncEngine.stop(); } catch (_) {}
   if (tbServer) tbServer.close();
   if (callbackServer) callbackServer.close();
