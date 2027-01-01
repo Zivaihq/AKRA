@@ -15,7 +15,7 @@ import { X, Paperclip, Image as ImageIcon, FileText, Settings, ShieldCheck, Penc
 import { VoiceBeam, useMicrophone } from 'voice-glow';
 import { NotchSettingsPanel, type NotchSettings, type NotchState } from './NotchSettingsPanel';
 import { MetalFx } from 'metal-fx';
-import { BotAvatarLib } from 'bot-avatars';
+import { BotAvatar as BotAvatarLib } from 'bot-avatars';
 
 interface SpotlightBarProps {
   onNotify?: (message: string) => void;
@@ -1470,6 +1470,7 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
           </MetalFx>
         </div>
       </div>
+      </VoiceBeam>
     </div>
   );
 }

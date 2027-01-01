@@ -239,6 +239,14 @@ export type BotAvatarProps = Omit<MausAvatarProps, "color" | "gradient"> & {
     mascotFaceColor?: MascotFaceColor | null;
     mascotBodyColor?: string | null;
     mascotMaterial?: MascotMaterial | null;
+    driverKind?: string;
+    id?: string;
+    modelSelection?: { instanceId: string };
+    agentState?: {
+      availability: string;
+      authenticated: boolean;
+    };
+    isActive?: boolean;
   };
 };
 
@@ -271,15 +279,16 @@ export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotPr
   });
 
   // Use the new bot-avatars library for all coding agents
-  const botAvatarType = getBotAvatarType(profile.driverKind || "");
-  const isT3Agent = botAvatarType !== "clover" || profile.driverKind !== "";
-  const agentSeed = getAgentSeed(profile.driverKind || "", profile.id || "");
+  const botAvatarType = getBotAvatarType(bot.driverKind || "");
+  const isT3Agent = botAvatarType !== "clover" || bot.driverKind !== "";
+  const agentSeed = getAgentSeed(bot.driverKind || "", bot.id || "");
+  const { isActive, ...restProps } = mascotProps as { isActive?: boolean } & typeof mascotProps;
 
   // Always use bot-avatars library for known agents, fall back to MausAvatar for others
   if (isT3Agent) {
     const avatarState = getBotAvatarState(
-      profile.agentState,
-      mascotProps?.isActive === true
+      bot.agentState,
+      isActive === true
     );
     return (
       <BotAvatarLib
@@ -299,7 +308,7 @@ export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotPr
     return (
       <MausAvatar
         bodyId={wornBody(bot.mascotBody, bot.color, festival) ?? "cursor"}
-        {...mascotProps}
+        {...restProps}
         color={bot.color}
         faceColor={bot.mascotFaceColor}
         bodyColor={bot.mascotBodyColor}
@@ -320,7 +329,7 @@ export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotPr
   return (
     <span
       {...avatarMarks("bot", "picture")}
-      data-bot-state={mascotProps.state ?? "idle"}
+      data-bot-state={restProps.state ?? "idle"}
       className="relative block shrink-0 overflow-hidden bg-raised"
       style={{ width: size, height: size, borderRadius: radius }}
     >

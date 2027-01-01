@@ -301,12 +301,13 @@ export function ProvidersSettings() {
               avatarZoom: 1,
               avatarFocusX: 0.5,
               avatarFocusY: 0.5,
+              modelSelection: { instanceId: instance.instanceId },
               agentState: instance.state === "ready" ? { availability: "available", authenticated: true } : instance.state === "signed-out" ? { availability: "unavailable", authenticated: false } : undefined,
             };
             return (
               <div key={instance.instanceId} data-provider-instance={instance.instanceId} data-provider-state={instance.state} className="border-b border-hairline last:border-b-0">
                 <button type="button" className="flex min-h-16 w-full cursor-pointer items-center gap-3 px-4 py-3 text-left" aria-expanded={isOpen} onClick={() => toggleOpen(instance.instanceId)}>
-                  <BotAvatar bot={botForAvatar} size={32} label={instance.displayName} readable={true} isActive={instance.state === "ready"} />
+                  <BotAvatar bot={botForAvatar} size={32} label={instance.displayName} readable={true} />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="truncate text-[14px] leading-5 text-ink">
                       {instance.displayName}

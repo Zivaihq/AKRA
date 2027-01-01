@@ -13,6 +13,7 @@ export interface Bot {
   surface: 'terminal' | 'browser' | 'desktop' | 'scratchpad';
   avatarColor?: string;
   avatarIcon?: string;
+  driverKind?: string;
 }
 
 export interface ApprovalEngine {

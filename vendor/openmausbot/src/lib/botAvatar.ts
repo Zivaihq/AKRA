@@ -1,7 +1,6 @@
 // Bot avatar mapping for all coding agents
 // Maps agent driverKind to bot-avatars type
 
-import type { AgentPoolState } from "@/state/store";
 import { BotAvatar as BotAvatarLib } from "bot-avatars";
 
 export type BotAvatarType =
@@ -87,7 +86,7 @@ export function getAgentSeed(driverKind: string, instanceId: string): number {
 export type BotAvatarState = "working" | "sleeping" | "default";
 
 export function getBotAvatarState(
-  agentState: AgentPoolState | undefined,
+  agentState: { availability?: string; authenticated?: boolean } | undefined,
   isActive: boolean
 ): BotAvatarState {
   if (!agentState) return "default";

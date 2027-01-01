@@ -331,8 +331,8 @@ export function SpotlightDrawer({
               )}
 
               {/* The Drawer buttons row with their popups — wrapped in Liquid for gooey merge */}
-              <Liquid blur={8} contrast={20} fill="#fff" shadow="0 2px 8px rgba(0,0,0,0.12)">
-                <div className="relative flex items-center justify-between px-1.5 py-1">
+              <div className="relative flex items-center justify-between px-1.5 py-1">
+                <Liquid blur={8} contrast={20} fill="#fff" shadow="0 2px 8px rgba(0,0,0,0.12)">
                   <div className="flex items-center gap-1.5 relative">
                     {/* 1. ATTACH BUTTON */}
                     <Liquid.Item transition="bouncy">
@@ -358,196 +358,66 @@ export function SpotlightDrawer({
                       </button>
                     </Liquid.Item>
 
-                    {/* ATTACH POP-UP (flat, no shadow) */}
-                    {activePopup === 'attach' && (
-                      <div className="absolute bottom-9 left-0 z-30 p-2 rounded-2xl bg-[#12141a]/95 backdrop-blur-xl border border-white/10 flex flex-col gap-1 min-w-[210px] text-xs">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            fileInputRef.current?.click();
-                            setActivePopup(null);
-                          }}
-                          className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-white transition-colors text-left cursor-pointer"
-                        >
-                          <Upload size={14} className="text-sky-400" />
-                          <span>Upload from device...</span>
-                        </button>
-                        {attachments.length > 0 && (
-                          <div className="border-t border-white/10 pt-1.5 mt-1 flex flex-col gap-1">
-                            <span className="text-[10px] text-white/50 px-2 font-medium">
-                              Attached ({attachments.length})
-                            </span>
-                            {attachments.map(att => (
-                              <div
-                                key={att.id}
-                                className="flex items-center justify-between px-2 py-1 rounded-lg bg-white/5 text-[11px]"
-                              >
-                                <span className="truncate max-w-[130px] text-white/90">{att.name}</span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveAttachment(att.id)}
-                                  className="text-white/40 hover:text-white ml-1 cursor-pointer"
-                                >
-                                  <X size={12} />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
+                    {/* 2. OVERVIEW BUTTON */}
+                    <Liquid.Item transition="bouncy" delay={40}>
+                      <button
+                        type="button"
+                        onClick={() => togglePopup('overview')}
+                        aria-expanded={activePopup === 'overview'}
+                        title="Overview"
+                        className={cn(
+                          'flex h-7 items-center gap-1.5 px-3 rounded-full text-xs font-medium transition-colors cursor-pointer',
+                          activePopup === 'overview'
+                            ? 'bg-white/20 text-white border border-white/20'
+                            : 'text-white/70 hover:bg-white/10 hover:text-white'
                         )}
-                      </div>
-                    )}
+                      >
+                        <BookOpen size={14} />
+                        <span>Overview</span>
+                      </button>
+                    </Liquid.Item>
+
+                    {/* 3. TIMELINE BUTTON (toggles timeline rail above) */}
+                    <Liquid.Item transition="bouncy" delay={80}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTimelineOpen(prev => !prev);
+                          if (soundEnabled) playSound('navigate');
+                        }}
+                        title="Toggle timeline rail"
+                        className={cn(
+                          'flex h-7 items-center gap-1.5 px-3 rounded-full text-xs font-medium transition-colors cursor-pointer',
+                          timelineOpen
+                            ? 'bg-white/20 text-white border border-white/20'
+                            : 'text-white/70 hover:bg-white/10 hover:text-white'
+                        )}
+                      >
+                        <History size={14} className={timelineOpen ? 'text-amber-400' : ''} />
+                        <span>Timeline</span>
+                      </button>
+                    </Liquid.Item>
+
+                    {/* 4. SETTINGS BUTTON */}
+                    <Liquid.Item transition="bouncy" delay={120}>
+                      <button
+                        type="button"
+                        onClick={() => togglePopup('settings')}
+                        aria-expanded={activePopup === 'settings'}
+                        title="Settings"
+                        className={cn(
+                          'flex h-7 items-center gap-1.5 px-3 rounded-full text-xs font-medium transition-colors cursor-pointer',
+                          activePopup === 'settings'
+                            ? 'bg-white/20 text-white border border-white/20'
+                            : 'text-white/70 hover:bg-white/10 hover:text-white'
+                        )}
+                      >
+                        <Settings size={14} />
+                        <span>Settings</span>
+                      </button>
+                    </Liquid.Item>
                   </div>
-
-                  {/* 2. OVERVIEW BUTTON */}
-                  <Liquid.Item transition="bouncy" delay={40}>
-                    <button
-                      type="button"
-                      onClick={() => togglePopup('overview')}
-                      aria-expanded={activePopup === 'overview'}
-                      title="Overview"
-                      className={cn(
-                        'flex h-7 items-center gap-1.5 px-3 rounded-full text-xs font-medium transition-colors cursor-pointer',
-                        activePopup === 'overview'
-                          ? 'bg-white/20 text-white border border-white/20'
-                          : 'text-white/70 hover:bg-white/10 hover:text-white'
-                      )}
-                    >
-                      <BookOpen size={14} />
-                      <span>Overview</span>
-                    </button>
-                  </Liquid.Item>
-
-                    {/* OVERVIEW POP-UP (flat, no shadow) */}
-                    {activePopup === 'overview' && (
-                      <div className="absolute bottom-9 left-0 z-30 p-2.5 rounded-2xl bg-[#12141a]/95 backdrop-blur-xl border border-white/10 flex flex-col gap-2 min-w-[220px] text-xs">
-                        <div className="flex items-center justify-between font-medium text-white/90">
-                          <div className="flex items-center gap-1.5">
-                            <BookOpen size={13} className="text-purple-400" />
-                            <span>Overview</span>
-                          </div>
-                          <span className="text-[10px] text-emerald-400 font-mono">Active</span>
-                        </div>
-                        <div className="flex items-center gap-2 py-1 border-t border-white/10">
-                          <RobotHead
-                            shape="circle"
-                            state="idle"
-                            color="#ffffff"
-                            trimColor="#ffffff"
-                            screenColor="#ffffff"
-                            speed={1.5}
-                            antenna={false}
-                            floorShadow={false}
-                            size={24}
-                          />
-                          <div className="flex flex-col">
-                            <span className="text-white text-[11px] font-medium">Gemini 2.5 Flash</span>
-                            <span className="text-[10px] text-white/50">Composer engine</span>
-                          </div>
-                        </div>
-                        <div className="text-[10px] text-white/60 flex items-center justify-between border-t border-white/10 pt-1.5">
-                          <span>Context window:</span>
-                          <span className="font-mono text-white/80">4,820 / 128k</span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* 3. TIMELINE BUTTON (toggles timeline rail above) */}
-                  <Liquid.Item transition="bouncy" delay={80}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTimelineOpen(prev => !prev);
-                        if (soundEnabled) playSound('navigate');
-                      }}
-                      title="Toggle timeline rail"
-                      className={cn(
-                        'flex h-7 items-center gap-1.5 px-3 rounded-full text-xs font-medium transition-colors cursor-pointer',
-                        timelineOpen
-                          ? 'bg-white/20 text-white border border-white/20'
-                          : 'text-white/70 hover:bg-white/10 hover:text-white'
-                      )}
-                    >
-                      <History size={14} className={timelineOpen ? 'text-amber-400' : ''} />
-                      <span>Timeline</span>
-                    </button>
-                  </Liquid.Item>
-
-                  {/* 4. SETTINGS BUTTON */}
-                  <Liquid.Item transition="bouncy" delay={120}>
-                    <button
-                      type="button"
-                      onClick={() => togglePopup('settings')}
-                      aria-expanded={activePopup === 'settings'}
-                      title="Settings"
-                      className={cn(
-                        'flex h-7 items-center gap-1.5 px-3 rounded-full text-xs font-medium transition-colors cursor-pointer',
-                        activePopup === 'settings'
-                          ? 'bg-white/20 text-white border border-white/20'
-                          : 'text-white/70 hover:bg-white/10 hover:text-white'
-                      )}
-                    >
-                      <Settings size={14} />
-                      <span>Settings</span>
-                    </button>
-                  </Liquid.Item>
-
-                    {/* SETTINGS POP-UP: KeyRound, Monitor, Users, MoreHorizontal (flat, no shadow) */}
-                    {activePopup === 'settings' && (
-                      <div className="absolute bottom-9 left-0 z-30 p-2 rounded-2xl bg-[#12141a]/95 backdrop-blur-xl border border-white/10 flex flex-col gap-1 min-w-[210px] text-xs">
-                        <div className="px-2 py-1 flex items-center justify-between font-medium border-b border-white/10 mb-0.5">
-                          <div className="flex items-center gap-1.5 text-white">
-                            <Settings size={13} className="text-amber-400" />
-                            <span>Settings</span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between px-2 py-1.5 rounded-xl hover:bg-white/5 cursor-pointer">
-                          <div className="flex items-center gap-2 text-white/90">
-                            <KeyRound size={13} className="text-amber-400" />
-                            <span>API Keys</span>
-                          </div>
-                          <span className="text-[10px] text-emerald-400 font-mono">Connected</span>
-                        </div>
-
-                        <div className="flex items-center justify-between px-2 py-1.5 rounded-xl hover:bg-white/5 cursor-pointer">
-                          <div className="flex items-center gap-2 text-white/90">
-                            <Monitor size={13} className="text-sky-400" />
-                            <span>Display</span>
-                          </div>
-                          <span className="text-[10px] text-white/60">60 FPS</span>
-                        </div>
-
-                        <div className="flex items-center justify-between px-2 py-1.5 rounded-xl hover:bg-white/5 cursor-pointer">
-                          <div className="flex items-center gap-2 text-white/90">
-                            <Users size={13} className="text-purple-400" />
-                            <span>Members</span>
-                          </div>
-                          <span className="text-[10px] text-white/60">1 Bot · You</span>
-                        </div>
-
-                        <div className="flex items-center justify-between px-2 py-1.5 rounded-xl hover:bg-white/5">
-                          <div className="flex items-center gap-2 text-white/90">
-                            <MoreHorizontal size={13} className="text-zinc-400" />
-                            <span>Options</span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onNotify?.('Transcript exported');
-                              setActivePopup(null);
-                            }}
-                            className="text-[10px] text-white/60 hover:text-white cursor-pointer"
-                          >
-                            Export
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </Liquid>
+                </Liquid>
 
                 {/* Close drawer button */}
                 <button
@@ -559,6 +429,132 @@ export function SpotlightDrawer({
                   <X size={15} />
                 </button>
               </div>
+
+              {/* ATTACH POP-UP (flat, no shadow) */}
+              {activePopup === 'attach' && (
+                <div className="absolute bottom-9 left-6 z-30 p-2 rounded-2xl bg-[#12141a]/95 backdrop-blur-xl border border-white/10 flex flex-col gap-1 min-w-[210px] text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      fileInputRef.current?.click();
+                      setActivePopup(null);
+                    }}
+                    className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-white transition-colors text-left cursor-pointer"
+                  >
+                    <Upload size={14} className="text-sky-400" />
+                    <span>Upload from device...</span>
+                  </button>
+                  {attachments.length > 0 && (
+                    <div className="border-t border-white/10 pt-1.5 mt-1 flex flex-col gap-1">
+                      <span className="text-[10px] text-white/50 px-2 font-medium">
+                        Attached ({attachments.length})
+                      </span>
+                      {attachments.map(att => (
+                        <div
+                          key={att.id}
+                          className="flex items-center justify-between px-2 py-1 rounded-lg bg-white/5 text-[11px]"
+                        >
+                          <span className="truncate max-w-[130px] text-white/90">{att.name}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveAttachment(att.id)}
+                            className="text-white/40 hover:text-white ml-1 cursor-pointer"
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* OVERVIEW POP-UP (flat, no shadow) */}
+              {activePopup === 'overview' && (
+                <div className="absolute bottom-9 left-6 z-30 p-2.5 rounded-2xl bg-[#12141a]/95 backdrop-blur-xl border border-white/10 flex flex-col gap-2 min-w-[220px] text-xs">
+                  <div className="flex items-center justify-between font-medium text-white/90">
+                    <div className="flex items-center gap-1.5">
+                      <BookOpen size={13} className="text-purple-400" />
+                      <span>Overview</span>
+                    </div>
+                    <span className="text-[10px] text-emerald-400 font-mono">Active</span>
+                  </div>
+                  <div className="flex items-center gap-2 py-1 border-t border-white/10">
+                    <RobotHead
+                      shape="circle"
+                      state="idle"
+                      color="#ffffff"
+                      trimColor="#ffffff"
+                      screenColor="#ffffff"
+                      speed={1.5}
+                      antenna={false}
+                      floorShadow={false}
+                      size={24}
+                    />
+                    <div className="flex flex-col">
+                      <span className="text-white text-[11px] font-medium">Gemini 2.5 Flash</span>
+                      <span className="text-[10px] text-white/50">Composer engine</span>
+                    </div>
+                  </div>
+                  <div className="text-[10px] text-white/60 flex items-center justify-between border-t border-white/10 pt-1.5">
+                    <span>Context window:</span>
+                    <span className="font-mono text-white/80">4,820 / 128k</span>
+                  </div>
+                </div>
+              )}
+
+              {/* SETTINGS POP-UP: KeyRound, Monitor, Users, MoreHorizontal (flat, no shadow) */}
+              {activePopup === 'settings' && (
+                <div className="absolute bottom-9 left-6 z-30 p-2 rounded-2xl bg-[#12141a]/95 backdrop-blur-xl border border-white/10 flex flex-col gap-1 min-w-[210px] text-xs">
+                  <div className="px-2 py-1 flex items-center justify-between font-medium border-b border-white/10 mb-0.5">
+                    <div className="flex items-center gap-1.5 text-white">
+                      <Settings size={13} className="text-amber-400" />
+                      <span>Settings</span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between px-2 py-1.5 rounded-xl hover:bg-white/5 cursor-pointer">
+                    <div className="flex items-center gap-2 text-white/90">
+                      <KeyRound size={13} className="text-amber-400" />
+                      <span>API Keys</span>
+                    </div>
+                    <span className="text-[10px] text-emerald-400 font-mono">Connected</span>
+                  </div>
+
+                  <div className="flex items-center justify-between px-2 py-1.5 rounded-xl hover:bg-white/5 cursor-pointer">
+                    <div className="flex items-center gap-2 text-white/90">
+                      <Monitor size={13} className="text-sky-400" />
+                      <span>Display</span>
+                    </div>
+                    <span className="text-[10px] text-white/60">60 FPS</span>
+                  </div>
+
+                  <div className="flex items-center justify-between px-2 py-1.5 rounded-xl hover:bg-white/5 cursor-pointer">
+                    <div className="flex items-center gap-2 text-white/90">
+                      <Users size={13} className="text-purple-400" />
+                      <span>Members</span>
+                    </div>
+                    <span className="text-[10px] text-white/60">1 Bot · You</span>
+                  </div>
+
+                  <div className="flex items-center justify-between px-2 py-1.5 rounded-xl hover:bg-white/5">
+                    <div className="flex items-center gap-2 text-white/90">
+                      <MoreHorizontal size={13} className="text-zinc-400" />
+                      <span>Options</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onNotify?.('Transcript exported');
+                        setActivePopup(null);
+                      }}
+                      className="text-[10px] text-white/60 hover:text-white cursor-pointer"
+                    >
+                      Export
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </motion.div>
         )}
