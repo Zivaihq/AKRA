@@ -24,12 +24,19 @@ body,
   --akra-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", ui-sans-serif, Helvetica, Arial, sans-serif;
 }
 
-/* Square typing-bar chrome, dock-like buttons and dropdowns. */
-#typing-bar-wrap,
-#typing-bar-wrap *:not(#akra#akra#akra):not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner),
-#typing-bar-wrap *:not(#akra#akra#akra):not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner)::before,
-#typing-bar-wrap *:not(#akra#akra#akra):not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner)::after {
-  border-radius: 0 !important;
+/* Main typing bar: full pill silhouette (outer bar, inner capsule and every
+   control inside it). Widgets and panels elsewhere stay square. */
+#typing-bar-wrap .spotlight-glass-top,
+#typing-bar-wrap .spotlight-glass-top *:not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner),
+#typing-bar-wrap .spotlight-glass-top *:not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner)::before,
+#typing-bar-wrap .spotlight-glass-top *:not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner)::after {
+  border-radius: 9999px !important;
+}
+
+/* The bar's own pop-out drawer and context menu stay panels, not pills. */
+#typing-bar-wrap .spotlight-drawer-glass,
+#typing-bar-wrap .spotlight-drawer-glass * {
+  border-radius: 18px !important;
 }
 
 .dark {

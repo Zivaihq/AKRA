@@ -3605,6 +3605,15 @@
     border-radius: 0 !important;
   }
 
+  /* The main typing bar is the one exception: it stays a full rounded pill
+     (outer bar, inner capsule and the controls inside it). */
+  :root:root:root:root body #typing-bar-wrap#typing-bar-wrap#typing-bar-wrap#typing-bar-wrap .spotlight-glass-top,
+  :root:root:root:root body #typing-bar-wrap#typing-bar-wrap#typing-bar-wrap#typing-bar-wrap .spotlight-glass-top *:not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner),
+  :root:root:root:root body #typing-bar-wrap#typing-bar-wrap#typing-bar-wrap#typing-bar-wrap .spotlight-glass-top *:not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner)::before,
+  :root:root:root:root body #typing-bar-wrap#typing-bar-wrap#typing-bar-wrap#typing-bar-wrap .spotlight-glass-top *:not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner)::after {
+    border-radius: 9999px !important;
+  }
+
   /* Metal overlay is a ring only: no white fill over the button content. */
   #akra-metal-layer .metal-fx-root { background: transparent !important; }
 
