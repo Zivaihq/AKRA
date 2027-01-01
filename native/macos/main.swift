@@ -86,6 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     var terminating = false
     var sse: EventStream?
     var healthTimer: Timer?
+    var initialLoadStarted = false
     var localOriginURL: URL?
     var lastEvalStamp: Date?
 
@@ -290,6 +291,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
                     DispatchQueue.main.async {
                         self.healthTimer?.invalidate()
                         self.healthTimer = nil
+                        guard !self.initialLoadStarted else { return }
+                        self.initialLoadStarted = true
                         shellLog("[AKRA] sidecar healthy")
                         self.connectEvents()
                         // Load intro first, then board after intro auto-dismisses
@@ -308,6 +311,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             if attempts < 120 { check() } else {
                 DispatchQueue.main.async {
                     self.healthTimer?.invalidate()
+                    guard !self.initialLoadStarted else { return }
+                    self.initialLoadStarted = true
                     self.loadIntro()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 10.0) {
                         self.loadBoard()
