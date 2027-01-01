@@ -576,6 +576,8 @@ function refreshFloatingToolbar() {
     ungroup.addEventListener('click', (e) => { e.stopPropagation(); ungroupSelection(); });
     toolbarEl.appendChild(ungroup);
     document.body.appendChild(toolbarEl);
+    // Force reflow then show
+    requestAnimationFrame(() => toolbarEl.classList.add('is-visible'));
   }
   // Position above the selection bounds in screen space.
   const bounds = selectedBounds();
@@ -590,8 +592,19 @@ function refreshFloatingToolbar() {
 }
 
 function hideFloatingToolbar() {
-  if (toolbarEl) toolbarEl.remove();
-  toolbarEl = null;
+  if (toolbarEl) {
+    toolbarEl.classList.remove('is-visible');
+    toolbarEl.classList.add('is-closing');
+    const closeMs = parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue('--p2-close-dur')
+    ) || 150;
+    setTimeout(() => {
+      toolbarEl.remove();
+      toolbarEl = null;
+    }, closeMs);
+  } else {
+    toolbarEl = null;
+  }
 }
 
 // Keep the toolbar anchored while the camera moves.
