@@ -24,6 +24,7 @@ import { CarvedAvatar, vivid } from "./CarvedAvatar";
 import { ObjectAvatar } from "./ObjectAvatar";
 import { WinkfoldAvatar } from "./WinkfoldAvatar";
 import { steelBodyImage } from "@/lib/steel-body";
+import { BotAvatarLib, getBotAvatarType, getAgentSeed } from "@/lib/botAvatar";
 
 export const EYE_SCALE = 1.12;
 export const MOUTH_WEIGHT = 11;
