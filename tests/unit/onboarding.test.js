@@ -30,19 +30,28 @@ describe('AKRA onboarding native helpers', () => {
     expect(bad.steps).toEqual({});
   });
 
-  it('normalizes OpenMausBot subscriptions and all supported API keys', () => {
+  it('normalizes t3 pool subscriptions and FreeLLMAPI providers as one source of truth', () => {
     const res = onb.normalizeProviders(
-      {
-        anthropic: { configured: true, last4: '1234' },
-        deepseek: { configured: true, last4: 'abcd' },
-        opencodeGo: { configured: false },
-      },
+      null,
       {
         sources: [
-          { instanceId: 'claude-code', driverKind: 'claude', displayName: 'Claude Code', installed: true, enabled: true, availability: 'available' },
-          { instanceId: 'grokBuild', driverKind: 'grokBuild', displayName: 'Grok Build', installed: false, enabled: true, availability: 'unavailable' },
+          { instanceId: 'claude-code', driverKind: 'claude', displayName: 'Claude Code', installed: true, enabled: true, availability: 'available', authState: 'signed-in' },
+          { instanceId: 'grokBuild', driverKind: 'grokBuild', displayName: 'Grok Build', installed: false, enabled: true, availability: 'unavailable', authState: 'unknown' },
         ],
       },
+      // FreeLLMAPI GET /api/keys/providers: the real catalog with key state.
+      {
+        providers: [
+          { platform: 'openrouter', name: 'OpenRouter', kind: 'chat', supportsChat: true, keyless: false, configured: true, keyCount: 1, enabledKeyCount: 1, modelCount: 6, bestRank: 50 },
+          { platform: 'groq', name: 'Groq', kind: 'chat', supportsChat: true, keyless: false, configured: false, keyCount: 0, enabledKeyCount: 0, modelCount: 7, bestRank: null },
+          { platform: 'kilo', name: 'Kilo Gateway', kind: 'chat', supportsChat: true, keyless: true, configured: false, keyCount: 0, enabledKeyCount: 0, modelCount: 6, bestRank: null },
+        ],
+      },
+      // FreeLLMAPI GET /api/keys: the router's own per-key rows.
+      [
+        { id: 1, platform: 'openrouter', maskedKey: 'sk-or-…9a2b', status: 'healthy', enabled: true, models: [1, 2, 3], lastHealthError: null },
+        { id: 2, platform: 'groq', maskedKey: 'gsk_…77cd', status: 'invalid', enabled: true, models: [], lastHealthError: 'rejected the API key' },
+      ],
     );
     expect(res.subscriptions).toHaveLength(2);
     expect(res.subscriptions[0].connected).toBe(true);
@@ -50,11 +59,28 @@ describe('AKRA onboarding native helpers', () => {
     expect(res.subscriptions[1].connected).toBe(false);
     expect(res.subscriptions[1].name).toBe('Grok Build');
 
-    const ids = res.apiKeys.map((k) => k.id);
-    for (const expected of ['anthropic', 'openai', 'openrouter', 'xai', 'gemini', 'groq', 'mistral', 'cerebras', 'meta', 'deepseek', 'minimax', 'greenference', 'modelgo', 'opencodeGo']) {
-      expect(ids).toContain(expected);
+    const byId = new Map(res.apiKeys.map((k) => [k.id, k]));
+    expect(byId.get('openrouter').connected).toBe(true);
+    expect(byId.get('openrouter').status).toBe('healthy');
+    expect(byId.get('openrouter').last4).toBe('9a2b');
+    expect(byId.get('openrouter').modelCount).toBe(6);
+    expect(byId.get('groq').connected).toBe(false);
+    expect(byId.get('groq').status).toBe('needs a new key');
+    expect(byId.get('groq').needsKey).toBe(true);
+    expect(byId.get('kilo').keyless).toBe(true);
+    expect(byId.get('kilo').detail).toContain('Keyless');
+    expect(res.connectedCount).toBe(2); // 1 subscription + openrouter
+  });
+
+  it('caps the unconfigured FreeLLMAPI list and always keeps configured providers', () => {
+    const providers = [];
+    for (let i = 0; i < onb.MAX_UNCONFIGURED_PROVIDERS + 10; i++) {
+      providers.push({ platform: 'prov' + i, name: 'Prov ' + i, kind: 'chat', supportsChat: true, keyless: false, configured: false, keyCount: 0, modelCount: 1 });
     }
-    expect(res.connectedCount).toBe(3); // 1 subscription + anthropic + deepseek
+    providers.push({ platform: 'openrouter', name: 'OpenRouter', kind: 'chat', supportsChat: true, keyless: false, configured: true, keyCount: 2, modelCount: 6 });
+    const res = onb.normalizeProviders(null, { sources: [] }, { providers }, []);
+    expect(res.apiKeys.some((k) => k.id === 'openrouter')).toBe(true);
+    expect(res.apiKeys.length).toBeLessThanOrEqual(onb.MAX_UNCONFIGURED_PROVIDERS + 1);
   });
 
   it('detects browsers, password managers, memory sources, and bookmarks lazily', () => {

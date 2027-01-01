@@ -23,22 +23,18 @@ const STEP_BOTS = {
 const THEMES = ['light', 'system', 'dark', 'glass'];
 const CANVAS_BG = ['dots', 'lines', 'plain', 'gradient-1', 'gradient-2', 'gradient-3', 'glass'];
 
-const KEY_PROVIDERS = [
-  { id: 'anthropic', kind: 'anthropic', label: 'Claude', hint: 'Anthropic API key', placeholder: 'sk-ant-…', keyUrl: 'https://console.anthropic.com/settings/keys' },
-  { id: 'openai', kind: 'openai', label: 'OpenAI / ChatGPT', hint: 'OpenAI API key', placeholder: 'sk-…', keyUrl: 'https://platform.openai.com/api-keys' },
-  { id: 'openrouter', kind: 'openrouter', label: 'OpenRouter', hint: 'OpenRouter API key', placeholder: 'sk-or-…', keyUrl: 'https://openrouter.ai/keys' },
-  { id: 'xai', kind: 'xai', label: 'Grok (xAI)', hint: 'xAI API key', placeholder: 'xai-…', keyUrl: 'https://console.x.ai/' },
-  { id: 'gemini', kind: 'openaiCompat', label: 'Gemini', hint: 'Google AI Studio API key', placeholder: 'AIza…', keyUrl: 'https://aistudio.google.com/apikey', url: 'https://generativelanguage.googleapis.com/v1beta/openai' },
-  { id: 'groq', kind: 'groq', label: 'Groq', hint: 'Groq API key', placeholder: 'gsk_…', keyUrl: 'https://console.groq.com/keys' },
-  { id: 'mistral', kind: 'mistral', label: 'Mistral', hint: 'Mistral API key', placeholder: '…', keyUrl: 'https://console.mistral.ai/api-keys' },
-  { id: 'cerebras', kind: 'cerebras', label: 'Cerebras', hint: 'Cerebras API key', placeholder: 'csk-…', keyUrl: 'https://cloud.cerebras.ai/' },
-  { id: 'meta', kind: 'meta', label: 'Meta', hint: 'Meta API key', placeholder: '…', keyUrl: 'https://llama.developer.meta.com/' },
-  { id: 'deepseek', kind: 'deepseek', label: 'DeepSeek', hint: 'DeepSeek API key', placeholder: 'sk-…', keyUrl: 'https://platform.deepseek.com/api_keys', skipTest: true },
-  { id: 'minimax', kind: 'minimax', label: 'MiniMax', hint: 'MiniMax API key', placeholder: '…', keyUrl: 'https://www.minimax.io/' },
-  { id: 'greenference', kind: 'greenference', label: 'Greenference', hint: 'Greenference API key', placeholder: '…', keyUrl: 'https://greenference.com/' },
-  { id: 'modelgo', kind: 'modelgo', label: 'ModelGo', hint: 'ModelGo API key', placeholder: '…', keyUrl: 'https://modelgo.ai/' },
-  { id: 'opencodeGo', kind: 'opencodeGo', keyField: 'apiKey', label: 'OpenCode Go', hint: 'OpenCode Go API key', placeholder: '…', keyUrl: 'https://opencode.ai/', skipTest: true },
-];
+// No second copy of a provider list here. The onboarding connect step reads
+// FreeLLMAPI's own provider catalog (the router on 127.0.0.1:31415, served at
+// GET /api/keys/providers) and the t3 coding-agent subscription pool state
+// (OpenMausBot GET /api/coding-agents). Connect, paste-key and test call the
+// router's real endpoints (POST /api/keys, POST /api/health/check/:keyId) and
+// refresh the t3 pool (POST /api/coding-agents/refresh), so a connection made
+// here shows up in FreeLLMAPI, in the t3 pool and for OpenMausBot bots at once.
+const FREEAPI_PORT = 31415;
+
+// How many unconfigured FreeLLMAPI providers the onboarding step lists. The
+// router knows 100+; the ones with a key already are always shown first.
+const MAX_UNCONFIGURED_PROVIDERS = 24;
 
 const CHROMIUM_BROWSERS = [
   { id: 'chrome', name: 'Google Chrome', rel: 'Library/Application Support/Google/Chrome' },
@@ -157,6 +153,7 @@ function requestJson(method, url, body, options = {}) {
         headers['Content-Length'] = Buffer.byteLength(data);
       }
       if (options.ownerToken) headers['x-openmausbot-desktop-owner'] = options.ownerToken;
+      if (options.bearerToken) headers['Authorization'] = 'Bearer ' + options.bearerToken;
       const req = http.request({
         hostname: target.hostname, port: target.port, path: target.pathname + target.search,
         method, headers, timeout: options.timeout || 15000,
@@ -209,8 +206,7 @@ function subscriptionName(entry) {
   return String(entry.instanceId || entry.id || 'Agent');
 }
 
-function normalizeProviders(configJson, agentsJson) {
-  const cfg = configJson && typeof configJson === 'object' ? configJson : {};
+function normalizeProviders(configJson, agentsJson, freeProvidersJson, freeKeysJson) {
   const rawInstances = agentsJson && typeof agentsJson === 'object'
     ? (Array.isArray(agentsJson.instances) ? agentsJson.instances
       : Array.isArray(agentsJson.sources) ? agentsJson.sources
@@ -229,8 +225,11 @@ function normalizeProviders(configJson, agentsJson) {
     const authState = String(entry.authState || entry.auth || 'unknown');
     const installed = entry.installed === undefined ? true : Boolean(entry.installed);
     const enabled = entry.enabled !== false;
-    const connected = enabled && (availability === 'available' || availability === 'ready'
-      || authState === 'authenticated' || authState === 'ready' || authState === 'signed-in');
+    // A subscription is connected only when the account is actually signed in;
+    // availability alone means the CLI is installed, not that it can be used.
+    const signedIn = authState === 'signed-in' || authState === 'authenticated'
+      || authState === 'ready' || entry.authenticated === true;
+    const connected = enabled && signedIn;
     subscriptions.push({
       instanceId,
       name: subscriptionName(entry),
@@ -239,29 +238,78 @@ function normalizeProviders(configJson, agentsJson) {
       availability,
       authState,
       connected,
-      detail: connected ? 'Connected to OpenMausBot'
+      detail: connected ? 'Signed in — in the t3 pool'
         : !installed ? 'Not installed'
           : !enabled ? 'Turned off'
-            : 'Needs sign-in in OpenMausBot',
+            : 'Needs sign-in',
     });
   }
-  const apiKeys = KEY_PROVIDERS.map((provider) => {
-    const status = cfg[provider.kind] && typeof cfg[provider.kind] === 'object' ? cfg[provider.kind] : {};
+
+  // API-key providers come straight from FreeLLMAPI: its catalog with each
+  // platform's real key state, plus the router's own per-key rows (status
+  // healthy/invalid/cooldown, masked key, model count).
+  const freeCatalog = freeProvidersJson && Array.isArray(freeProvidersJson.providers)
+    ? freeProvidersJson.providers : [];
+  const freeKeys = Array.isArray(freeKeysJson) ? freeKeysJson : [];
+  const keysByPlatform = new Map();
+  for (const key of freeKeys) {
+    if (!key || typeof key !== 'object') continue;
+    const platform = String(key.platform || '');
+    if (!platform) continue;
+    const list = keysByPlatform.get(platform) || [];
+    list.push({
+      id: key.id,
+      maskedKey: String(key.maskedKey || ''),
+      status: String(key.status || 'unknown'),
+      enabled: key.enabled !== false,
+      modelCount: Array.isArray(key.models) ? key.models.length : 0,
+      lastError: key.lastHealthError ? String(key.lastHealthError) : '',
+    });
+    keysByPlatform.set(platform, list);
+  }
+
+  const configured = freeCatalog.filter((p) => p && (p.configured || p.keyCount > 0));
+  const unconfigured = freeCatalog.filter((p) => p && !p.configured && !(p.keyCount > 0) && p.kind === 'chat' && p.supportsChat);
+  const apiKeys = [...configured, ...unconfigured.slice(0, MAX_UNCONFIGURED_PROVIDERS)].map((provider) => {
+    const platform = String(provider.platform || '');
+    const keys = keysByPlatform.get(platform) || [];
+    const enabledKeys = keys.filter((k) => k.enabled);
+    const healthy = enabledKeys.filter((k) => k.status === 'healthy');
+    const invalid = enabledKeys.filter((k) => k.status === 'invalid');
+    const cooldown = enabledKeys.filter((k) => k.status === 'cooldown');
+    const connected = enabledKeys.length > 0 && healthy.length > 0;
     return {
-      id: provider.id,
-      kind: provider.kind,
-      label: provider.label,
-      hint: provider.hint,
-      placeholder: provider.placeholder,
-      keyUrl: provider.keyUrl,
-      url: provider.url || '',
-      skipTest: Boolean(provider.skipTest),
-      configured: Boolean(status.configured),
-      last4: typeof status.last4 === 'string' ? status.last4 : '',
+      id: platform,
+      kind: platform,
+      label: String(provider.name || platform),
+      hint: provider.keyless ? 'Keyless — connect directly' : 'API key',
+      placeholder: '',
+      keyUrl: '',
+      url: '',
+      skipTest: Boolean(provider.keyless),
+      keyless: Boolean(provider.keyless),
+      configured: Boolean(provider.configured || provider.keyCount > 0),
+      keyCount: keys.length,
+      modelCount: Number(provider.modelCount) || 0,
+      connected,
+      rateLimited: cooldown.length > 0 && healthy.length === 0,
+      needsKey: !connected && (invalid.length > 0 || !provider.configured),
+      last4: enabledKeys[0] ? String(enabledKeys[0].maskedKey || '').slice(-4) : '',
+      status: connected ? 'healthy'
+        : cooldown.length > 0 && healthy.length === 0 ? 'rate limited'
+          : invalid.length > 0 ? 'needs a new key'
+            : keys.length ? 'checking'
+              : 'needs key',
+      detail: connected
+        ? (enabledKeys.length > 1 ? enabledKeys.length + ' keys connected' : 'Connected in FreeLLMAPI')
+        : invalid.length > 0 ? 'The saved key was rejected — paste a new one'
+          : cooldown.length > 0 && healthy.length === 0 ? 'Rate limited — wait or add another key'
+            : keys.length ? 'Checking the saved key'
+              : provider.keyless ? 'Keyless — connect directly' : 'Paste an API key to connect',
     };
   });
   const connectedSubscriptions = subscriptions.filter((entry) => entry.connected).length;
-  const connectedKeys = apiKeys.filter((entry) => entry.configured).length;
+  const connectedKeys = apiKeys.filter((entry) => entry.connected).length;
   return {
     subscriptions,
     apiKeys,
@@ -652,12 +700,62 @@ function registerOnboarding(ipcMain, safeHandler, deps = {}) {
 
   async function fetchProviders() {
     await ensureOmb();
-    const [configRes, agentsRes] = await Promise.all([
-      omb('GET', '/api/config'),
+    // FreeLLMAPI (the embedded router on 31415) is the source of truth for API
+    // keys; the t3 coding-agent pool (OpenMausBot /api/coding-agents) is the
+    // source for subscription accounts. Read both live.
+    const [agentsRes, freeRes] = await Promise.all([
       omb('GET', '/api/coding-agents'),
+      fetchFreeApi(),
     ]);
-    if (!configRes.ok && !agentsRes.ok) throw new Error('OpenMausBot is not answering yet. Open ARGON and try again.');
-    return normalizeProviders(configRes.json, agentsRes.json);
+    if (!agentsRes.ok && !freeRes.ok) {
+      throw new Error('FreeLLMAPI and the t3 pool are not answering yet. Open ARGON and try again.');
+    }
+    // fetchFreeApi() already unwraps the response body into { providers, keys }.
+    return normalizeProviders(null, agentsRes.json, freeRes.providers, freeRes.keys);
+  }
+
+  // One authenticated FreeLLMAPI client. The router authenticates the desktop
+  // through POST /api/auth/desktop-session (loopback only), then every call
+  // carries that bearer token.
+  let freeTokenCache = { token: '', at: 0 };
+  async function freeSessionToken() {
+    if (freeTokenCache.token && Date.now() - freeTokenCache.at < 10 * 60 * 1000) return freeTokenCache.token;
+    const res = await requestJson('POST', 'http://127.0.0.1:' + FREEAPI_PORT + '/api/auth/desktop-session', null, { timeout: 8000 });
+    const token = res.ok && res.json && typeof res.json.token === 'string' ? res.json.token : '';
+    if (!token) {
+      const hint = res.json && res.json.error && res.json.error.message ? ' (' + res.json.error.message + ')' : '';
+      throw new Error('FreeLLMAPI did not answer on 127.0.0.1:' + FREEAPI_PORT + hint + '. Open ARGON once so the router starts.');
+    }
+    freeTokenCache = { token, at: Date.now() };
+    return token;
+  }
+
+  async function freeApi(method, route, body, options = {}) {
+    const token = await freeSessionToken();
+    return requestJson(method, 'http://127.0.0.1:' + FREEAPI_PORT + route, body, {
+      timeout: options.timeout || 15000,
+      bearerToken: token,
+    });
+  }
+
+  async function fetchFreeApi() {
+    try {
+      const [providersRes, keysRes] = await Promise.all([
+        freeApi('GET', '/api/keys/providers'),
+        freeApi('GET', '/api/keys'),
+      ]);
+      if (!providersRes.ok) return { ok: false, providers: [], keys: [] };
+      return { ok: true, providers: providersRes.json, keys: keysRes.ok && Array.isArray(keysRes.json) ? keysRes.json : [] };
+    } catch (_) {
+      return { ok: false, providers: [], keys: [] };
+    }
+  }
+
+  // Re-probe the t3 coding-agent subscriptions pool so a connection made here
+  // is visible to OpenMausBot bots right away. Best effort: the pool also
+  // refreshes on its own schedule.
+  async function refreshT3Pool() {
+    try { await omb('POST', '/api/coding-agents/refresh'); } catch (_) {}
   }
 
   async function listRcloneRemotes() {
@@ -782,36 +880,74 @@ function registerOnboarding(ipcMain, safeHandler, deps = {}) {
   }));
 
   ipcMain.handle('onboarding:save-key', safeHandler(async (args = {}) => {
-    const id = String(args.id || '');
-    const provider = KEY_PROVIDERS.find((entry) => entry.id === id);
-    if (!provider) throw new Error('Unknown provider');
+    const platform = String(args.id || '');
+    if (!platform) throw new Error('Unknown provider');
+    const keyless = Boolean(args.keyless);
     const key = String(args.key || '').trim();
-    if (!key) throw new Error('Paste the API key first');
+    if (!keyless && !key) throw new Error('Paste the API key first');
     if (key.length > 512) throw new Error('That does not look like an API key');
-    const keyField = provider.keyField || 'key';
-    const patch = provider.url
-      ? { [provider.kind]: { [keyField]: key, url: provider.url } }
-      : { [provider.kind]: { [keyField]: key } };
-    const saved = await omb('PATCH', '/api/config', patch);
-    if (!saved.ok) throw new Error((saved.json && saved.json.error) || 'OpenMausBot could not save that key');
-    if (provider.skipTest) {
-      return { id: provider.id, saved: true, test: { ok: true, skipped: true } };
+
+    // One source of truth: the key is saved in FreeLLMAPI (the router owns
+    // storage and health), then the t3 pool is refreshed so OpenMausBot bots
+    // can use it immediately.
+    const saved = await freeApi('POST', '/api/keys', { platform, ...(keyless ? {} : { key }), label: 'AKRA' });
+    if (!saved.ok) {
+      const message = saved.json && saved.json.error && saved.json.error.message ? saved.json.error.message : 'FreeLLMAPI could not save that key';
+      throw new Error(message);
     }
-    const tested = await omb('POST', '/api/keys/test', { provider: provider.kind, key, ...(provider.url ? { url: provider.url } : {}) });
-    const test = tested.json && typeof tested.json === 'object' ? tested.json : { ok: false, reason: tested.ok ? 'unexpected' : (tested.error || 'unreachable') };
-    return { id: provider.id, saved: true, test };
+    const keyId = saved.json && saved.json.id;
+    let test = { ok: true, skipped: true };
+    if (!keyless && keyId) {
+      // Real test: the router validates the key against the provider. The
+      // check response carries only the status; the rejection reason comes
+      // from the saved key row.
+      const checked = await freeApi('POST', '/api/health/check/' + encodeURIComponent(String(keyId)), null, { timeout: 30000 });
+      const status = checked.ok && checked.json && typeof checked.json.status === 'string' ? checked.json.status : (checked.ok ? 'unknown' : 'error');
+      let reason = status === 'healthy' ? '' : 'The provider did not accept that key';
+      if (status !== 'healthy') {
+        const keysRes = await freeApi('GET', '/api/keys');
+        const row = keysRes.ok && Array.isArray(keysRes.json) ? keysRes.json.find((entry) => entry && Number(entry.id) === Number(keyId)) : null;
+        if (row && row.lastHealthError) reason = String(row.lastHealthError);
+      }
+      test = { ok: status === 'healthy', status, reason };
+    }
+    await refreshT3Pool();
+    return { id: platform, saved: true, keyId: keyId != null ? String(keyId) : '', test };
   }));
 
   ipcMain.handle('onboarding:test-key', safeHandler(async (args = {}) => {
-    const provider = KEY_PROVIDERS.find((entry) => entry.id === String(args.id || ''));
-    if (!provider) throw new Error('Unknown provider');
-    if (provider.skipTest) {
-      return { id: provider.id, test: { ok: true, skipped: true }, status: 200 };
+    const platform = String(args.id || '');
+    if (!platform) throw new Error('Unknown provider');
+    const keyId = String(args.keyId || '');
+    // Testing without a saved key row probes the provider directly through the
+    // router's model discovery; with a key row it runs the real health check.
+    if (keyId && /^\d+$/.test(keyId)) {
+      const checked = await freeApi('POST', '/api/health/check/' + keyId, null, { timeout: 30000 });
+      const status = checked.ok && checked.json && typeof checked.json.status === 'string' ? checked.json.status : (checked.ok ? 'unknown' : 'error');
+      let reason = status === 'healthy' ? '' : 'The provider did not accept that key';
+      if (status !== 'healthy') {
+        const keysRes = await freeApi('GET', '/api/keys');
+        const row = keysRes.ok && Array.isArray(keysRes.json) ? keysRes.json.find((entry) => entry && Number(entry.id) === Number(keyId)) : null;
+        if (row && row.lastHealthError) reason = String(row.lastHealthError);
+      }
+      return {
+        id: platform,
+        test: { ok: status === 'healthy', status, reason },
+        status: checked.status,
+      };
     }
     const key = String(args.key || '').trim();
-    const tested = await omb('POST', '/api/keys/test', { provider: provider.kind, ...(key ? { key } : {}), ...(provider.url ? { url: provider.url } : {}) });
-    if (!tested.ok && !tested.json) throw new Error(tested.error || 'Could not test that key');
-    return { id: provider.id, test: tested.json || { ok: false, reason: 'unexpected' }, status: tested.status };
+    if (!key) throw new Error('Paste the API key first');
+    const probed = await freeApi('POST', '/api/keys/custom/probe', { platform, key }, { timeout: 30000 });
+    const probe = probed.json && typeof probed.json === 'object' ? probed.json : null;
+    return {
+      id: platform,
+      test: {
+        ok: Boolean(probe && (probe.ok === true || probe.valid === true)),
+        reason: probe && (probe.error || probe.reason) ? String(probe.error || probe.reason) : (probe ? '' : 'The router did not answer'),
+      },
+      status: probed.status,
+    };
   }));
 
   ipcMain.handle('onboarding:connect-done', safeHandler(async () => {
@@ -1003,7 +1139,8 @@ module.exports = {
   STEP_BOTS,
   THEMES,
   CANVAS_BG,
-  KEY_PROVIDERS,
+  FREEAPI_PORT,
+  MAX_UNCONFIGURED_PROVIDERS,
   CHROMIUM_BROWSERS,
   MEMORY_SOURCES,
   defaultState,

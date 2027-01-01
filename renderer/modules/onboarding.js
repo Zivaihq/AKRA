@@ -281,23 +281,24 @@ async function refreshStepStatuses() {
 }
 
 async function saveKey(provider) {
+  const keyless = provider.keyless === true;
   const key = String(model.keyDraft[provider.id] || '').trim();
-  if (!key) {
+  if (!keyless && !key) {
     model.keyResult[provider.id] = { kind: 'err', text: 'Paste an API key first.' };
     render();
     return;
   }
   model.keyBusy[provider.id] = true;
-  model.keyResult[provider.id] = { kind: 'info', text: 'Saving & checking…' };
+  model.keyResult[provider.id] = { kind: 'info', text: keyless ? 'Connecting…' : 'Saving & checking with the provider…' };
   render();
   try {
-    const res = await call('onboarding:save-key', { id: provider.id, key });
+    const res = await call('onboarding:save-key', { id: provider.id, key, keyless });
     model.keyDraft[provider.id] = '';
     if (res.test && res.test.ok) {
-      model.keyResult[provider.id] = { kind: 'ok', text: res.test.skipped ? 'Saved in OpenMausBot.' : 'Connected and verified.' };
+      model.keyResult[provider.id] = { kind: 'ok', text: res.test.skipped ? 'Connected in FreeLLMAPI — also in the t3 pool.' : 'Connected and verified in FreeLLMAPI.' };
     } else {
       const reason = (res.test && res.test.reason) || 'check failed';
-      model.keyResult[provider.id] = { kind: 'warn', text: 'Saved, but check returned: ' + reason };
+      model.keyResult[provider.id] = { kind: 'warn', text: 'Saved in FreeLLMAPI, but the provider returned: ' + reason };
     }
     await loadProviders();
   } catch (error) {
@@ -517,7 +518,7 @@ function renderConnectStep() {
   }
 
   if (model.loadingProviders && !model.providers) {
-    container.appendChild(el('div', { class: 'akra-onb-banner', text: 'Checking OpenMausBot subscriptions and API keys…' }));
+    container.appendChild(el('div', { class: 'akra-onb-banner', text: 'Reading FreeLLMAPI and the t3 subscription pool…' }));
     return container;
   }
 
@@ -526,7 +527,7 @@ function renderConnectStep() {
 
   const subSection = el('div', { class: 'akra-onb-section' });
   subSection.appendChild(el('div', { class: 'akra-onb-section-head' }, [
-    el('h3', { class: 'akra-onb-section-title', text: 'Subscriptions & local coding agents' }),
+    el('h3', { class: 'akra-onb-section-title', text: 'Subscriptions — t3 coding-agent pool' }),
     el('div', { style: 'display:flex;gap:8px;align-items:center;' }, [
       el('button', { type: 'button', class: 'akra-onb-btn link', text: 'Open OpenMausBot sign-in', onClick: () => openOmbChat() }),
       el('button', { type: 'button', class: 'akra-onb-btn sm', text: 'Refresh', disabled: model.loadingProviders, onClick: () => loadProviders() }),
@@ -560,39 +561,58 @@ function renderConnectStep() {
 
   const keySection = el('div', { class: 'akra-onb-section' });
   keySection.appendChild(el('div', { class: 'akra-onb-section-head' }, [
-    el('h3', { class: 'akra-onb-section-title', text: 'API keys' }),
+    el('h3', { class: 'akra-onb-section-title', text: 'API keys — FreeLLMAPI' }),
+    el('div', { style: 'display:flex;gap:8px;align-items:center;' }, [
+      el('button', { type: 'button', class: 'akra-onb-btn link', text: 'Refresh', disabled: model.loadingProviders, onClick: () => loadProviders() }),
+    ]),
   ]));
   const keyGrid = el('div', { class: 'akra-onb-grid keys' });
   for (const provider of keys) {
     const result = model.keyResult[provider.id];
     const busy = Boolean(model.keyBusy[provider.id]);
-    const card = el('div', { class: 'akra-onb-row-card' + (provider.configured ? ' connected' : '') });
+    const connected = provider.connected === true;
+    const card = el('div', { class: 'akra-onb-row-card' + (connected ? ' connected' : '') });
+    const badgeText = connected
+      ? ('Connected' + (provider.keyCount > 1 ? ' · ' + provider.keyCount + ' keys' : '') + (provider.modelCount ? ' · ' + provider.modelCount + ' models' : ''))
+      : (provider.status && provider.status !== 'needs key' ? provider.status : 'Needs key');
     card.appendChild(el('div', { class: 'akra-onb-row-top' }, [
       el('span', { class: 'akra-onb-row-name', text: provider.label }),
       el('span', {
-        class: 'akra-onb-badge ' + (provider.configured ? 'ok' : ''),
-        text: provider.configured ? ('Saved' + (provider.last4 ? ' · ' + provider.last4 : '')) : 'Not set',
+        class: 'akra-onb-badge ' + (connected ? 'ok' : (provider.rateLimited || provider.status === 'needs a new key' ? 'warn' : '')),
+        text: badgeText,
       }),
     ]));
-    const input = el('input', {
-      type: 'password',
-      class: 'akra-onb-input',
-      placeholder: provider.placeholder || 'API key',
-      value: model.keyDraft[provider.id] || '',
-      autocomplete: 'off',
-      spellcheck: 'false',
-      'aria-label': provider.label + ' API key',
-      onInput: (e) => { model.keyDraft[provider.id] = e.target.value; },
-      onKeydown: (e) => { if (e.key === 'Enter') saveKey(provider); },
-    });
-    const saveBtn = el('button', {
-      type: 'button',
-      class: 'akra-onb-btn sm',
-      text: busy ? 'Saving…' : (provider.configured ? 'Replace' : 'Save'),
-      disabled: busy,
-      onClick: () => saveKey(provider),
-    });
-    card.appendChild(el('div', { class: 'akra-onb-key-form' }, [input, saveBtn]));
+    card.appendChild(el('div', { class: 'akra-onb-row-sub', text: provider.detail || '' }));
+    if (provider.keyless) {
+      const connectBtn = el('button', {
+        type: 'button',
+        class: 'akra-onb-btn sm',
+        text: busy ? 'Connecting…' : (connected ? 'Reconnect' : 'Connect'),
+        disabled: busy,
+        onClick: () => saveKey(provider),
+      });
+      card.appendChild(el('div', { class: 'akra-onb-key-form' }, [connectBtn]));
+    } else {
+      const input = el('input', {
+        type: 'password',
+        class: 'akra-onb-input',
+        placeholder: 'Paste ' + provider.label + ' API key',
+        value: model.keyDraft[provider.id] || '',
+        autocomplete: 'off',
+        spellcheck: 'false',
+        'aria-label': provider.label + ' API key',
+        onInput: (e) => { model.keyDraft[provider.id] = e.target.value; },
+        onKeydown: (e) => { if (e.key === 'Enter') saveKey(provider); },
+      });
+      const saveBtn = el('button', {
+        type: 'button',
+        class: 'akra-onb-btn sm',
+        text: busy ? 'Saving…' : (provider.configured ? 'Replace' : 'Connect'),
+        disabled: busy,
+        onClick: () => saveKey(provider),
+      });
+      card.appendChild(el('div', { class: 'akra-onb-key-form' }, [input, saveBtn]));
+    }
     if (result && result.text) {
       card.appendChild(el('div', {
         class: 'akra-onb-row-sub',
