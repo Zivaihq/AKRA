@@ -43,7 +43,11 @@ export interface CodingAgentRouteDeps {
   runtime?: (instanceId: string) => AgentRuntime | null;
   /** Keep a background poll for install and availability changes. */
   watch?: boolean;
+  /** Share one registry with the provider settings routes, so both read the same state. */
+  registry?: CodingAgentRegistry;
 }
+
+export { PREFIX as CODING_AGENT_PREFIX };
 
 const INTERNAL = "/api/internal/coding-agents";
 const PREFIX = "/api/coding-agents";
@@ -57,11 +61,11 @@ function fail(json: Json, res: Parameters<Json>[0], cause: unknown, fallbackStat
 }
 
 export function createCodingAgentRoutes(deps: CodingAgentRouteDeps): RouteHandler {
-  const registry = new CodingAgentRegistry({
+  const registry = deps.registry ?? new CodingAgentRegistry({
     instances: async () => (await deps.instances()) as ProviderRow[],
     ...(deps.runtime ? { runtime: deps.runtime } : {}),
   });
-  if (deps.watch) registry.startWatching();
+  if (deps.watch && !deps.registry) registry.startWatching();
   const orchestrator = new CodingOrchestrator({ registry });
   const supervisor = new ProcessSupervisor();
 

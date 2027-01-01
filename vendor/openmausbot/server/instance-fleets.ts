@@ -24,6 +24,37 @@ export const API_KEY_FLEET: InstanceConfigMap = {
 
 // Google retired Gemini CLI for the free/Pro/Ultra tiers on 2026-06-18; enterprise licences restore it with
 // `{"instances": {"gemini": {"driver": "geminiAgent"}}}`.
+// The provider list a person sees is the coding-agent provider layer (t3-style
+// adapters) plus FreeLLMAPI for API keys; these engine rows below are the
+// turn runner those providers and old saved chats use. They are marked hidden
+// so they stop appearing as a second, competing provider list in Settings,
+// the model picker and onboarding. `withInstanceConfig` drops a hidden row
+// from every list a model is chosen from, while a saved bot's own
+// modelSelection still runs through the registry. `remapLegacySelection`
+// (legacy-selection.ts) moves an old choice onto the visible provider layer.
+export const HIDDEN_ENGINE_ROWS: Readonly<Record<string, string>> = {
+  grok: "grokAgent",
+  kimi: "kimiAgent",
+  droid: "droidAgent",
+  commandCode: "commandCodeAgent",
+  devin: "devinAgent",
+  qwen: "qwenAgent",
+  hermes: "hermesAgent",
+  cline: "clineAgent",
+  omp: "ompAgent",
+  mistralVibe: "mistralVibeAgent",
+  minimaxCode: "minimaxCodeAgent",
+  qoderCli: "qoderAgent",
+  mistral: "mistral",
+  minimax: "minimax",
+  cerebras: "cerebras",
+  groq: "groq",
+  greenference: "greenference",
+  modelgo: "modelgo",
+  meta: "meta",
+  deepseek: "deepseekAgent",
+};
+
 export const DEFAULT_FLEET: InstanceConfigMap = {
   grokBuild: { driver: "grokBuild" },
   grok: { driver: "grokAgent" },
@@ -92,6 +123,9 @@ export const PRODUCT_FLEET_ADDITIONS = {
   ...API_KEY_FLEET,
   ...CUSTOM_ONLY,
 } as const;
+
+/** API-key rows that are now FreeLLMAPI's job: hidden by id whatever driver they carry. */
+export const HIDDEN_API_KEY_ROWS = ["openai", "openrouter", "claudeApi", "xaiApi", "openaiCompat"] as const;
 
 const fieldsOf = (config: unknown): Record<string, unknown> =>
   typeof config === "object" && config !== null && !Array.isArray(config) ? config as Record<string, unknown> : {};

@@ -4,9 +4,9 @@ import { AdminOnly } from "../../AdminOnly";
 import { AutomaticRecoverySettings } from "../../AutomaticRecoverySettings";
 import { ContinueAfterLimitSetting } from "../../ContinueAfterLimitSetting";
 import { DecisionModelSettings } from "../../DecisionModelSettings";
-import { AgentPoolSettings } from "../../AgentPoolSettings";
-import { EnginesSettings, OwnSignInSettings } from "../../EnginesSettings";
+import { OwnSignInSettings } from "../../EnginesSettings";
 import { FreeLlmApiSettings } from "../../FreeLlmApiSettings";
+import { ProvidersSettings } from "../../ProvidersSettings";
 import { ImageGenerationSettings } from "../../ImageGenerationSettings";
 import { SettingsFoldRow, SettingsGroup, SettingsRows } from "../../SettingsPrimitives";
 import { VideoGenerationSettings } from "../../VideoGenerationSettings";
@@ -19,7 +19,6 @@ import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 
 export function AiPage() {
   const { ctx, anchor } = useSettingsShell();
-  const [more, setMore] = useState(false);
   // Simple ends after Providers: Other services is one closed fold row, so the page fits one window.
   const asksForKeys = anchor === "ai-keys" || anchor === KEYS_ANCHOR_FOR_FOCUS;
   const [services, setServices] = useState(ctx.advanced || asksForKeys);
@@ -31,8 +30,7 @@ export function AiPage() {
     {member && <OwnSignInSettings />}
     <AdminOnly>
       <div data-settings-block="providers" className="flex scroll-mt-4 flex-col gap-6">
-        <EnginesSettings simple more={{ id: "ai-more", open: more, onToggle: () => setMore((open) => !open) }} />
-        <AgentPoolSettings />
+        <ProvidersSettings />
       </div>
       <FreeLlmApiSettings />
       {!ctx.advanced && (

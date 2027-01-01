@@ -144,6 +144,21 @@ export interface ProviderAuthController {
   installState(): Promise<{ installed: boolean; version?: string; reason?: string }>;
 }
 
+/** An ACP agent's own sessions: listed, signed out of, or deleted from Settings. */
+export interface AcpSessionSummary {
+  sessionId: string;
+  title?: string;
+  provider?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface AcpSessionManagement {
+  sessions(): readonly AcpSessionSummary[];
+  logout(sessionId: string): Promise<void>;
+  remove(sessionId: string): Promise<void>;
+}
+
 export interface ProviderRuntimeModeLimit {
   mode: string;
   allowed: boolean;
@@ -166,6 +181,8 @@ export interface CodingProviderInstance {
   orchestrationAdapter: OrchestrationAdapter;
   textGeneration: TextGeneration;
   auth: ProviderAuthController;
+  /** Present on ACP agents only: their sessions can be listed and cleared here. */
+  acpSessionManagement?: AcpSessionManagement;
   /** Internal: the registry hands in the fresh live row after every refresh. */
   updateRow(row: ProviderRow): void;
   /** Internal: signal that the workspace view needs a rescan. */

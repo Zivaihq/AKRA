@@ -21,7 +21,7 @@ import { withTemplateModel, newBotDefaultsSchema, type NewBotDefaults } from "./
 import { replaySettings } from "./replay-settings.ts";
 import { EFFORT_LEVELS, GLOBAL_EFFORT_LEVELS, type EffortLevel } from "../shared/wire.ts";
 import { isModelVariant, type InstanceConfigMap, type McpServerSpec, type ModelSelection } from "./contracts.ts";
-import { API_KEY_FLEET, DEFAULT_FLEET, OPENAI_API_INSTANCE, OPENROUTER_API_INSTANCE, CLAUDE_API_INSTANCE, PRODUCT_FLEET_ADDITIONS, withChatGptPlanDefaults } from "./instance-fleets.ts";
+import { API_KEY_FLEET, DEFAULT_FLEET, HIDDEN_API_KEY_ROWS, HIDDEN_ENGINE_ROWS, OPENAI_API_INSTANCE, OPENROUTER_API_INSTANCE, CLAUDE_API_INSTANCE, PRODUCT_FLEET_ADDITIONS, withChatGptPlanDefaults } from "./instance-fleets.ts";
 export { CLAUDE_API_INSTANCE } from "./instance-fleets.ts";
 import { DEFAULT_WINDOW_MINUTES, MAX_WINDOW_MINUTES } from "./cache-keepwarm.ts";
 import { PROVIDER_ICON_PRESETS, providerIconError } from "../shared/provider-icon.ts";
@@ -1115,6 +1115,16 @@ export function instanceConfigs(cfg: AppConfig): InstanceConfigMap {
   }
   const chatgpt = withChatGptPlanDefaults(map.chatgpt, map.codex);
   if (chatgpt) map.chatgpt = chatgpt;
+  // A fleet saved before these rows were retired never gained the flag. Re-apply
+  // it on every load so one provider list (the coding-agent providers plus
+  // FreeLLMAPI) shows, while a saved bot's own selection still runs here.
+  for (const [id, driver] of Object.entries(HIDDEN_ENGINE_ROWS)) {
+    // Only the retired built-in row is hidden: a person's own account under the same id keeps its own settings.
+    if (Object.hasOwn(map, id) && map[id].driver === driver) map[id] = { ...map[id], hidden: true };
+  }
+  for (const id of HIDDEN_API_KEY_ROWS) {
+    if (Object.hasOwn(map, id)) map[id] = { ...map[id], hidden: true };
+  }
   for (const [id, sourceEntry] of Object.entries(map)) {
     // Copy: writing into the caller's persisted entry would freeze the workspace URL into it.
     const entry = { ...sourceEntry };

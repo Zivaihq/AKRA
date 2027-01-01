@@ -20,6 +20,8 @@ import { claudeCompactionDisabled, createConversationCompaction } from "./host/c
 import { compactionReading, knownContextWindow } from "./context-budget.ts"; import { accountCompactWindow } from "./drivers/claude-account-window.ts";
 import { RoomContextTracker, roomCompactTokens, roomResetNote } from "./room-context.ts";
 import { createRoomTranscript, GROUP_CONTEXT_MESSAGES } from "./host/room-transcript.ts"; import { admitRoomThread, askedRoomThreadId, createRoomPostEligibility, roomPostThread, titlePostThread } from "./host/room-post-thread.ts"; import { createRoomPlanStore } from "./room-plan-store.ts"; import { createInternalRoomPlanRoutes } from "./routes/room-plan.ts"; import { createCloudComputerRoutes } from "./cloud-computers/routes.ts"; import { CloudComputers } from "./cloud-computers/service.ts"; import { createCodingAgentRoutes } from "./coding-agents/routes.ts";
+import { createProviderRoutes } from "./coding-agents/provider-routes.ts";
+import { CodingAgentRegistry } from "./coding-agents/registry-state.ts";
 import { createRoomSessions } from "./host/room-sessions.ts"; import { createRoomSetupEngines, createRoomSpeakers, type RoomSpeaker } from "./host/room-speaker.ts"; import { createSubagentMessages } from "./host/subagent-messages.ts";
 import { LentComputers, provenRequestPerson, SharedComputers, sharedComputerOperation } from "./shared-computers.ts"; import { lentScreenResult } from "./lent-screen-guidance.ts"; import { DeviceLinks } from "./device-links.ts"; import { createLentMcp, isLentMcpPath } from "./lent-mcp.ts";
 import { cloudHomeLendingRefusal, cloudHomeOwnTurnRefusal, createCloudRoutineAuthors, ownerOnlyConversation, requestCheckBack, type CheckBackWake } from "./cloud-lending.ts"; import { createOwnHome, oneOwner, selfHostedPersonName } from "./own-home.ts"; import { isMultiPersonWorkspace, speakerViewer, workspaceReactor, type Requester } from "./workspace-people.ts"; import { createPlacesElsewhere } from "./places-elsewhere.ts"; import { createPlacesElsewhereRoutes } from "./routes/places-elsewhere.ts"; import { assertRoomFolder } from "./room-folder.ts"; import { cloudConnectedAppsBrokerUrl, startCloudHomeConnectedApps, stopCloudHomeConnectedApps } from "./cloud-connected-apps.ts"; import { cloudOwnerSession as ownerSessionOnCloud, mcpLinkPlace } from "./mcp-link-place.ts"; import { createTeamConnectionsHost } from "./host/team-connections-host.ts"; import { createCloudLendingTurns } from "./host/cloud-lending-turns.ts"; import { createTeamConnectionRoutes } from "./routes/team-connections.ts"; import { runsOnOwnSubscription } from "./engine-homes/own-claude.ts"; import { setTeamModels } from "./team-coordination-rules.ts"; import { createSettingsApps } from "./routes/settings-own-apps.ts";
@@ -237,6 +239,7 @@ import { createGoalCards, type LiveGoalRun } from "./host/goal-cards.ts";
 import { createOneOnOneGoals } from "./host/one-on-one-goals.ts";
 
 import { BUILT_IN_DRIVERS } from "./drivers/builtIn.ts";
+import { remapBotSelections } from "./legacy-selection.ts";
 import { openCodeProviderKeysAllowed, setOpenCodeProviderKeyPolicy } from "./drivers/acp/opencode-go.ts";
 import { attachmentNamesReady, forgetNotificationReader, liveAppRows, openCardRows, closeMessageSearch, closeMessageDb, chatFollowups, settleChatFollowups, threadsReferencing, logNotification, threadsWithCardsSince } from "./message-db.ts"; import { closeThreadRows, startThreadRows } from "./registry-dual.ts";
 import { briefCrossingLabel, claimRecallCrossings } from "./recall-disclosure.ts";
@@ -1472,7 +1475,9 @@ const browserCleanup: BrowserCleanupCoordinator = new BrowserCleanupCoordinator(
   },
 });
 const phoneSecrets = new PhoneSecretBridge(postDesktopPrivateMessage, undefined, undefined, DESKTOP_MANAGED); const phonePushAccess = new PhonePushAccessSource({ tunnelFile: join(DATA_DIR, TUNNEL_CREDENTIALS_FILE), defaultControlPlane: DEFAULT_COMPANION_CONTROL_PLANE_URL, cloudHome: CLOUD_HOME });
-const boatSignInHost = createBoatSignInHost({ desktop: DESKTOP_MANAGED, hosted: Boolean(CLOUD_HOME) || HOSTED_WORKSPACE, port: PORT, dataDir: DATA_DIR, cfg, refresh: () => { Object.assign(cfg, loadConfig()); broadcast({ kind: "config", ...configStatus() }); }, managedBoatOwners: () => managedBoatOwners(), operationConflict: () => providerOperationConflict("box"), transitions: { add: (provider) => computerProviderConfigTransitions.add(provider), delete: (provider) => computerProviderConfigTransitions.delete(provider), has: (provider) => computerProviderConfigTransitions.has(provider) }, post: (message) => postDesktopPrivateMessage(message as unknown as DesktopPrivateMessage) }); Object.assign(cfg, loadConfig()); ROUTES.push(boatSignInHost.routes); const hindsightConnectHere = !CLOUD_HOME && !HOSTED_WORKSPACE; ROUTES.push(createHindsightConnectRoutes({ connect: new HindsightConnect(), offered: hindsightConnectHere })); const cloudComputers = new CloudComputers(DATA_DIR); ROUTES.push(createCloudComputerRoutes({ cloud: cloudComputers })); ROUTES.push(createCodingAgentRoutes({ instances: () => describeInstances(), runtime: (instanceId) => registry.get(instanceId), watch: true }));
+const boatSignInHost = createBoatSignInHost({ desktop: DESKTOP_MANAGED, hosted: Boolean(CLOUD_HOME) || HOSTED_WORKSPACE, port: PORT, dataDir: DATA_DIR, cfg, refresh: () => { Object.assign(cfg, loadConfig()); broadcast({ kind: "config", ...configStatus() }); }, managedBoatOwners: () => managedBoatOwners(), operationConflict: () => providerOperationConflict("box"), transitions: { add: (provider) => computerProviderConfigTransitions.add(provider), delete: (provider) => computerProviderConfigTransitions.delete(provider), has: (provider) => computerProviderConfigTransitions.has(provider) }, post: (message) => postDesktopPrivateMessage(message as unknown as DesktopPrivateMessage) }); Object.assign(cfg, loadConfig()); ROUTES.push(boatSignInHost.routes); const hindsightConnectHere = !CLOUD_HOME && !HOSTED_WORKSPACE; ROUTES.push(createHindsightConnectRoutes({ connect: new HindsightConnect(), offered: hindsightConnectHere })); const cloudComputers = new CloudComputers(DATA_DIR); ROUTES.push(createCloudComputerRoutes({ cloud: cloudComputers })); const codingAgentRegistry = new CodingAgentRegistry({ instances: async () => (await describeInstances()) as never, runtime: (instanceId) => registry.get(instanceId) });
+codingAgentRegistry.startWatching();
+ROUTES.push(createCodingAgentRoutes({ instances: () => describeInstances(), runtime: (instanceId) => registry.get(instanceId), watch: true, registry: codingAgentRegistry }));
 utilityParentPort?.on("message", (event) => {
   const message = event?.data as object | undefined;
   try {
@@ -2499,6 +2504,38 @@ async function refreshUnsetModelSelections(instances?: readonly SelectableInstan
   for (const bot of store.bots) {
     if (!bot.modelSelection.instanceId && !bot.modelSelection.model) store.applyModelDefault(bot.id, selection);
   }
+  // A chat saved on a retired provider row moves onto the provider layer once the
+  // machine reports what can run; its conversation and thread are untouched.
+  remapSavedSelections(selectable);
+}
+
+/** Moves saved chats off a retired provider row. Runs on the same load that fills
+ * unset selections, so a thread never runs on a row that has no provider entry. */
+function remapSavedSelections(selectable: readonly SelectableInstance[]): void {
+  const visible = selectable.map((instance) => ({
+    instanceId: instance.instanceId,
+    driverKind: instance.driverKind,
+    ...((instance as { displayName?: string }).displayName ? { displayName: (instance as { displayName?: string }).displayName } : {}),
+    snapshot: instance.snapshot,
+    models: instance.models,
+  }));
+  const all = registry.instances().map((instance) => ({
+    instanceId: instance.instanceId,
+    driverKind: instance.driverKind,
+    displayName: instance.displayName,
+    snapshot: registry.knownSnapshot(instance.instanceId),
+    models: instance.models,
+  }));
+  const pending = [...store.bots.map((bot) => ({ id: bot.id, modelSelection: bot.modelSelection })), ...(cfg.defaultModelSelection ? [{ id: "", modelSelection: cfg.defaultModelSelection }] : [])];
+  const moves = remapBotSelections(pending, visible, all);
+  for (const move of moves) {
+    if (!move.bot.id) {
+      saveNewBotModel(move.selection as ModelSelection);
+      continue;
+    }
+    try { store.patchBot(move.bot.id, { modelSelection: move.selection as ModelSelection }); } catch (_) {}
+  }
+  if (moves.length) broadcast({ kind: "config", ...configStatus() });
 }
 
 function saveNewBotModel(replacement: ModelSelection): void {
@@ -12097,6 +12134,108 @@ const instanceRoutes = createInstanceRoutes({
   providerInstancesChanging, describeInstances, persistProviderInstance, configStatus, broadcast, testCliBinary,
   cliProbeEnvironment, threadBusy, botForThread, groupTurnsForBot, runningInstanceId: threadEngineId, checkInstance: testedAi.check, ...(CLOUD_TEAM ? { ownSignIns: { policy: policyModelRefusal } } : {}),
 }); ROUTES.push(createCustomDomainRoutes({ desktopManaged: DESKTOP_MANAGED, status: customDomainStatus, verify: (domain) => customDomainVerifier.verify(domain), save: (origin) => { saveConfig({ customDomain: origin }); cfg.customDomain = origin; }, sessionEnded: (auth) => auth.kind === "session" && !sessions.isLive(auth.session.id) })); const windowPrefs = createWindowPrefs({ broadcast, ownerOrAdmin, windowOpen: () => [...sseClients].some((client) => client.admin && client.appWindow) }); const themeStore = createThemeStore({ dataDir: DATA_DIR }); const themeChanged = (person: string, skin?: string) => broadcast({ kind: "theme", ...(skin ? { skin } : {}) }, CLOUD_TEAM ? { person } : { adminOnly: true }); ROUTES.push(createThemeRoutes({ store: themeStore, changed: themeChanged, person: (auth) => (CLOUD_TEAM ? (auth.kind === "session" ? personKey(auth.session) : null) : ownerOrAdmin(auth) ? "owner" : null) })); const themeTool = createThemeTool({ store: themeStore, changed: themeChanged, person: (turn) => (CLOUD_TEAM ? actingPeople.requester(turn.threadId, turn.generation) : phones.turnOwner(turn) ? "owner" : null), sources: (turn) => ({ roots: messageFileRootsForThread(turn.botId, turn.threadId).filter((root) => root !== ATTACHMENTS_DIR), attachmentsDir: ATTACHMENTS_DIR, attachments: conversationAttachments(store.messagesFor(turn.threadId)) }) }); const selfHelpHost = createSelfHelpHost({ cfg: () => cfg, dataDir: DATA_DIR, version: serverVersion(), bots: () => store.bots, turnEngine: (turn) => runningTurnEngines.get(turn.threadId)?.instanceId ?? turnSelection(turn.botId, turn.threadId)?.instanceId, instances: () => registry.instances(), snapshot: (id) => registry.knownSnapshot(id), hint: (id) => engineHints.hint(id), latest: serverUpdateChecker({ desktopManaged: DESKTOP_MANAGED, managed: Boolean(CLOUD_HOME || HOSTED_WORKSPACE) }), guide: () => availableSkills().find((skill) => skill.manifest.id === "openmausbot-docs")?.instructions ?? null, docsDir: aboutDocsDir(import.meta.dirname), owner: (turn) => !cloudGuestDriven(turn.threadId) && phones.turnOwner(turn) !== null, places: () => placesElsewhere.read()?.places ?? [], computers: (turn) => sharedComputers.known(CLOUD_HOME ? (cloudLendingRefusal(turn) === null ? CLOUD_HOME_LENDER : null) : sharedComputerPrincipal(turn)) }); const appSettings = createAppSettings({ selfHelp: selfHelpHost, themes: themeTool, cards: { here: (id) => id === "ai-sign-in" || DESKTOP_MANAGED, on: () => (tailnetShare.origin() !== null ? true : null) }, store, dataDir: DATA_DIR, entries: routeBackedRegistry({ cfg: () => cfg, store, routes: { config: configRoutes, botOrder: botOrderRoutes, botPatch: botPatchRoutes, sections: sidebarRoutes, instances: instanceRoutes, starterAwake: starterAwakeRoutes, skills: skillsRoutes }, providers: registry, credentials: () => botLogins.credentialConfig(cfg), window: windowPrefs, paused: () => starterAwake.paused() }), turnOwner: (turn) => phones.turnOwner(turn), ownerAfterPeer: phones.ownerAfterPeer, ownerRefusal: (turn) => phones.turnOwnerRefusalWords(turn), guestDriven: cloudGuestDriven, automated: (turn) => { const request = directRequestOwners.get(turn.threadId); return Boolean(request?.automation) && (request!.generation === turn.generation || request!.generations.has(turn.generation)); }, requestCredential: (bot, threadId, body) => secretCards.requestCredential(bot, threadId, body), connectorThread, language: threadLanguage, pictures: createPictureFiles({ attachmentsDir: ATTACHMENTS_DIR, ownFolders: (turn) => messageFileRootsForThread(turn.botId, turn.threadId).filter((root) => root !== ATTACHMENTS_DIR), inConversation: (turn, name) => threadsReferencing(name).includes(turn.threadId), save: (bytes, mime) => saveImage(bytes, mime).path, remove: deleteAttachment }) }); ROUTES.push(instanceRoutes, windowPrefs.routes);
+// Coding-agent provider settings (the one provider list: the t3-style adapters
+// plus FreeLLMAPI). Everything here reads the same engine rows the bots and the
+// coding-agent pool read, so a change in these screens is live immediately.
+if (!hostedModels) {
+  const allRows = async () => (await registry.describe({ known: true, reuse: { ms: ENGINE_LIST_REUSE_MS, changed: () => broadcast({ kind: "config", ...configStatus() }) } })).map((row) => {
+    const entry = providerConfigs()[row.instanceId];
+    const config = entry?.config && typeof entry.config === "object" ? entry.config as Record<string, unknown> : {};
+    return { ...row, hidden: entry?.hidden === true, accentColor: entry?.accentColor, environment: entry?.environment ?? {}, config };
+  });
+  const visibleRows = async () => {
+    const rows = await allRows();
+    const hidden = new Set(Object.entries(providerConfigs()).filter(([, entry]) => entry.hidden === true).map(([id]) => id));
+    return rows.filter((row) => !hidden.has(row.instanceId));
+  };
+  ROUTES.push(createProviderRoutes({
+    allInstances: allRows as never,
+    visibleInstances: visibleRows as never,
+    registry: codingAgentRegistry,
+    mutateInstance: async (action, body) => {
+      const instanceId = String(body.instanceId ?? "").trim();
+      if (!instanceId) throw Object.assign(new Error("An instance id is needed."), { status: 400 });
+      if (providerConfigBusy) throw Object.assign(new Error("Provider settings are already being updated."), { status: 409 });
+      providerConfigBusy = true;
+      providerInstancesChanging.add(instanceId);
+      try {
+        const instances = persistableInstanceConfigs(cfg);
+        if (action === "add") {
+          if (Object.hasOwn(instances, instanceId)) throw Object.assign(new Error(`An instance named "${instanceId}" already exists.`), { status: 409 });
+          const driverKind = String(body.driver ?? "").trim();
+          if (!driverKind || !BUILT_IN_DRIVERS.some((driver) => driver.driverKind === driverKind)) throw Object.assign(new Error(`No driver "${driverKind}" exists.`), { status: 400 });
+          const next = {
+            driver: driverKind as never,
+            displayName: String(body.displayName ?? "").trim() || BUILT_IN_DRIVERS.find((driver) => driver.driverKind === driverKind)!.metadata.displayName,
+            ...(typeof body.accentColor === "string" && body.accentColor ? { accentColor: body.accentColor } : {}),
+            ...(body.config && typeof body.config === "object" ? { config: body.config } : {}),
+            ...(body.environment && typeof body.environment === "object" ? { environment: body.environment as Record<string, string> } : {}),
+          };
+          const saved = { ...instances, [instanceId]: next };
+          await persistProviderInstance(instanceId, saved);
+          await codingAgentRegistry.refresh();
+          return allRows() as never;
+        }
+        if (!Object.hasOwn(instances, instanceId)) throw Object.assign(new Error(`No provider has the instance "${instanceId}".`), { status: 404 });
+        if (action === "update") {
+          const entry = { ...instances[instanceId] };
+          if (body.displayName !== undefined) entry.displayName = String(body.displayName).trim() || entry.displayName;
+          if (body.accentColor !== undefined) { if (typeof body.accentColor === "string" && body.accentColor) entry.accentColor = body.accentColor; else delete entry.accentColor; }
+          if (body.enabled !== undefined) entry.enabled = body.enabled !== false;
+          if (body.hidden !== undefined) { if (body.hidden === true) entry.hidden = true; else delete entry.hidden; }
+          if (body.environment && typeof body.environment === "object") {
+            const clean: Record<string, string> = {};
+            for (const [key, value] of Object.entries(body.environment as Record<string, unknown>)) if (typeof value === "string" && key.trim()) clean[key.trim()] = value;
+            if (Object.keys(clean).length) entry.environment = clean; else delete entry.environment;
+          }
+          if (body.config && typeof body.config === "object") entry.config = { ...(entry.config && typeof entry.config === "object" ? entry.config as Record<string, unknown> : {}), ...(body.config as Record<string, unknown>) };
+          await persistProviderInstance(instanceId, { ...instances, [instanceId]: entry });
+          await codingAgentRegistry.refresh();
+          return allRows() as never;
+        }
+        // remove
+        if (cfg.defaultModelSelection?.instanceId === instanceId || store.bots.some((bot) => bot.modelSelection.instanceId === instanceId)) {
+          throw Object.assign(new Error("Choose another model for the bots and default model using this provider before removing it."), { status: 409 });
+        }
+        const removed = { ...instances };
+        delete removed[instanceId];
+        await persistProviderInstance(instanceId, removed);
+        await codingAgentRegistry.refresh();
+        return allRows() as never;
+      } finally {
+        providerInstancesChanging.delete(instanceId);
+        providerConfigBusy = false;
+      }
+    },
+    install: async (instanceId) => {
+      const installed = await registry.installRuntime(instanceId);
+      registry.forgetSnapshots();
+      return installed;
+    },
+    auth: async (action, instanceId, body) => {
+      const instance = registry.get(instanceId);
+      if (!instance) throw Object.assign(new Error("No provider has that instance."), { status: 404 });
+      const owner = "loopback";
+      if (action === "auth-status") return providerAuthSessions.status(instanceId, owner, String(body.flowId ?? ""));
+      if (action === "sign-in") {
+        const started = await providerAuthSessions.start(instance as never, owner);
+        if (started.phase === "succeeded") registry.forgetSnapshots();
+        return started;
+      }
+      if (action === "sign-out") {
+        await providerAuthSessions.signOut(instance as never, owner);
+        registry.forgetSnapshots();
+        return { signedOut: true };
+      }
+      throw Object.assign(new Error(`Unknown auth action "${action}".`), { status: 400 });
+    },
+    usage: async () => {
+      const accounts = planAccountsFromInstances(instanceConfigs(cfg));
+      const report = await loadPlanUsage({ accounts, cli: planUsageFromEngines((id) => registry.get(id)) });
+      return report.providers;
+    },
+  }));
+}
 ROUTES.push(createMcpServerRoutes({
   cfg, bot: (id) => store.bot(id), sessions, mcpOAuth, teamConnections,
   cloudHome: CLOUD_HOME,

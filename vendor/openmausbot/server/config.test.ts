@@ -1146,7 +1146,7 @@ describe("default fleet", () => {
       groqOwn: { driver: "groq", environment: { GROQ_API_KEY: "groq-own" } },
     } };
     const map = instanceConfigs(cfg);
-    expect(map.groq).toEqual({ driver: "groq", config: { url: cfg.groq!.url }, environment: { GROQ_API_KEY: "groq-workspace" } });
+    expect(map.groq).toEqual({ driver: "groq", hidden: true, config: { url: cfg.groq!.url }, environment: { GROQ_API_KEY: "groq-workspace" } });
     expect(map.codex.environment).toEqual({});
     expect(map.groqProxy.environment).toEqual({});
     expect(map.groqOwn.environment).toEqual({ GROQ_API_KEY: "groq-own" });
@@ -1191,7 +1191,7 @@ describe("default fleet", () => {
       metaOwn: { driver: "meta", environment: { META_API_KEY: "meta-own" } },
     } };
     const map = instanceConfigs(cfg);
-    expect(map.meta).toEqual({ driver: "meta", config: { url: cfg.meta!.url }, environment: { META_API_KEY: "meta-workspace" } });
+    expect(map.meta).toEqual({ driver: "meta", hidden: true, config: { url: cfg.meta!.url }, environment: { META_API_KEY: "meta-workspace" } });
     expect(map.codex.environment).toEqual({});
     expect(map.metaProxy.environment).toEqual({});
     expect(map.metaOwn.environment).toEqual({ META_API_KEY: "meta-own" });
@@ -1206,7 +1206,7 @@ describe("default fleet", () => {
       deepseekOwn: { driver: "deepseekAgent", environment: { DEEPSEEK_API_KEY: "ds-own" } },
     } };
     const map = instanceConfigs(cfg);
-    expect(map.deepseek).toEqual({ driver: "deepseekAgent", environment: { DEEPSEEK_API_KEY: "ds-workspace" } });
+    expect(map.deepseek).toEqual({ driver: "deepseekAgent", hidden: true, environment: { DEEPSEEK_API_KEY: "ds-workspace" } });
     expect(map.codex.environment).toEqual({});
     expect(map.kimi.environment).toEqual({});
     expect(map.deepseekOwn.environment).toEqual({ DEEPSEEK_API_KEY: "ds-own" });
@@ -1270,7 +1270,7 @@ describe("default fleet", () => {
 
   it("adds Mistral to product fleets and scopes its saved credential to Mistral", () => {
     const map = instanceConfigs({ mistral: { key: "mistral-fixture" }, instances: { codex: { driver: "codex" } } });
-    expect(map.mistral).toEqual({ driver: "mistral", environment: { MISTRAL_API_KEY: "mistral-fixture" } });
+    expect(map.mistral).toEqual({ driver: "mistral", hidden: true, environment: { MISTRAL_API_KEY: "mistral-fixture" } });
     expect(map.codex.environment).toEqual({});
     expect(instanceConfigs({ instances: { standalone: { driver: "fake" } } })).not.toHaveProperty("mistral");
     expect(parseConfigPatch({ mistral: { key: "" } })).toEqual({ mistral: { key: "" } });
@@ -1281,8 +1281,8 @@ describe("default fleet", () => {
 
   it("ships Qwen and Hermes as custom-only engines", () => {
     const map = instanceConfigs({});
-    expect(map.qwen).toEqual({ driver: "qwenAgent", environment: {} });
-    expect(map.hermes).toEqual({ driver: "hermesAgent", environment: {} });
+    expect(map.qwen).toEqual({ driver: "qwenAgent", hidden: true, environment: {} });
+    expect(map.hermes).toEqual({ driver: "hermesAgent", hidden: true, environment: {} });
   });
 
   it("ships Grok Build as a default-fleet subscription engine", () => {
