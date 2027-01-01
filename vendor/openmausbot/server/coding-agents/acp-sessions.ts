@@ -7,7 +7,7 @@
 // and otherwise is a no-op that still updates the row.
 
 import { existsSync } from "node:fs";
-import { mkdir, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import type { AcpSessionRow } from "./provider.ts";
@@ -61,14 +61,14 @@ const STORE_BY_DRIVER: Record<string, AgentStore> = {
 
 /** Read every session this driver has on disk. Safe-by-default: no throws. */
 export async function listAcpSessionsForDriver(driverKind: string, home = homedir()): Promise<AcpSessionRow[]> {
+  const { stat } = await import("node:fs/promises");
   const store = STORE_BY_DRIVER[driverKind];
   if (!store) return [];
   const sessionsRoot = store.sessions(home);
   if (!existsSync(sessionsRoot)) return [];
   const rows: AcpSessionRow[] = [];
   try {
-    const { readdir } = await import("node:fs/promises");
-    for await (const entry of walk(sessionsRoot, store, driverKind)) {
+    for await (const entry of walk(sessionsRoot, driverKind)) {
       try {
         const info = await stat(entry.path).catch(() => null);
         rows.push({
@@ -88,33 +88,38 @@ export async function listAcpSessionsForDriver(driverKind: string, home = homedi
   return rows.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
 }
 
-async function* walk(root: string, store: AgentStore, driverKind: string): AsyncIterable<{ id: string; path: string; title?: string; cwd?: string }> {
+async function* walk(root: string, driverKind: string): AsyncIterable<{ id: string; path: string; title?: string; cwd?: string }> {
   const { readdir, stat } = await import("node:fs/promises");
   const seen = new Set<string>();
-  async function* visit(dir: string, cwd: string): AsyncIterable<{ id: string; path: string; title?: string; cwd?: string }> {
-    let entries: string[] = [];
-    try { entries = await readdir(dir); } catch { return; }
-    for (const name of entries) {
-      const path = join(dir, name);
-      let info;
-      try { info = await stat(path); } catch { continue; }
-      if (info.isDirectory()) {
-        // OpenCode storage/session/<id>/<files>
-        if (driverKind === "opencodeGo" && !seen.has(name)) {
-          seen.add(name);
-          yield { id: name, path, title: name, cwd };
-        } else {
-          yield* visit(path, cwd || path);
-        }
-      } else if (info.isFile()) {
-        const id = sessionIdFromFile(name, driverKind);
+  // One level deep is enough: every known store keeps sessions in its root or one sub-folder in.
+  let entries: string[] = [];
+  try { entries = await readdir(root); } catch { return; }
+  for (const name of entries) {
+    const path = join(root, name);
+    let info;
+    try { info = await stat(path); } catch { continue; }
+    if (info.isDirectory()) {
+      if (name === ".akra-trash") continue;
+      if (driverKind === "opencodeGo") {
+        // storage/session/<id>/<files>: the folder is the session.
+        if (!seen.has(name)) { seen.add(name); yield { id: name, path, title: name }; }
+        continue;
+      }
+      let nested: string[] = [];
+      try { nested = await readdir(path); } catch { continue; }
+      for (const nestedName of nested) {
+        const id = sessionIdFromFile(nestedName, driverKind);
         if (!id || seen.has(id)) continue;
         seen.add(id);
-        yield { id, path, title: name, cwd };
+        yield { id, path: join(path, nestedName), title: nestedName };
       }
+    } else if (info.isFile()) {
+      const id = sessionIdFromFile(name, driverKind);
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      yield { id, path, title: name };
     }
   }
-  yield* visit(root, "");
 }
 
 function sessionIdFromFile(name: string, driverKind: string): string | null {
@@ -133,10 +138,9 @@ export async function deleteAcpSessionForDriver(driverKind: string, sessionId: s
   const root = store.sessions(home);
   if (!existsSync(root)) throw new Error("This agent has no local sessions folder yet.");
   const trashRoot = join(root, ".akra-trash", new Date().toISOString().slice(0, 10));
-  const { readdir, stat, rename } = await import("node:fs/promises");
   await mkdir(trashRoot, { recursive: true });
   let moved = 0;
-  for (const entry of await walk(root, store, driverKind)) {
+  for await (const entry of walk(root, driverKind)) {
     if (entry.id !== sessionId) continue;
     const target = join(trashRoot, entry.id + "-" + Math.random().toString(36).slice(2, 8));
     try { await rename(entry.path, target); moved += 1; } catch { /* keep going */ }

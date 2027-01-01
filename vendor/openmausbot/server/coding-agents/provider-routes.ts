@@ -10,6 +10,7 @@ import { ADAPTER_DRIVERS, adapterForKind } from "./adapters/index.ts";
 import type { CodingProviderDriver } from "./provider.ts";
 import { ACP_CLIENT_VERSION, parseCommandLine, probeAcpCommand } from "./acp-negotiate.ts";
 import { acpSessionHooksForDriver, listAcpSessionsForDriver } from "./acp-sessions.js";
+import type { AcpSessionRow } from "./provider.js";
 import type { CodingAgentRegistry } from "./registry-state.ts";
 import type { ProviderOptionDescriptor } from "./contracts.ts";
 
@@ -335,8 +336,8 @@ export function createProviderRoutes(deps: ProviderRouteDeps): RouteHandler {
             if (!driverKind) return json(res, 404, { error: "That agent has no ACP sessions.", isError: true });
             const hooks = acpSessionHooksForDriver(driverKind);
             if (!hooks) return json(res, 404, { error: `No ACP session store for ${driverKind}.`, isError: true });
-            if (action === "logout") await hooks.logout(sessionId);
-            else if (action === "delete") await hooks.delete(sessionId);
+            if (action === "logout") await hooks.logoutAcpSession(sessionId);
+            else if (action === "delete") await hooks.deleteAcpSession(sessionId);
             else return json(res, 400, { error: `Unknown ACP action "${action}".`, isError: true });
           }
           const sessions = await collectAcpSessions(deps.registry, deps.allInstances);
@@ -371,7 +372,7 @@ async function collectAcpSessions(
   const out: Array<{ sessionId: string; title?: string; cwd?: string; updatedAt?: number; provider?: string; instanceId: string; displayName?: string }> = [];
   for (const row of rows) {
     if (row.hidden) continue;
-    let sessions: Awaited<ReturnType<typeof listAcpSessionsForDriver>> = [];
+    let sessions: readonly AcpSessionRow[] = [];
     const live = registry.get(row.instanceId);
     if (live?.acpSessionManagement) {
       try { sessions = await live.acpSessionManagement.sessions(); } catch { sessions = []; }
