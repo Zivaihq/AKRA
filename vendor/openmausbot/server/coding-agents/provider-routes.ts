@@ -242,7 +242,7 @@ export function createProviderRoutes(deps: ProviderRouteDeps): RouteHandler {
       }
     }
 
-    const actionPath = new RegExp(`^${PREFIX}/providers/instances/([\\w.-]+)/(refresh|install|sign-in|sign-out|auth-status)$`).exec(path);
+    const actionPath = new RegExp(`^${PREFIX}/providers/instances/([\\w.-]+)/(refresh|install|sign-in|sign-out|auth-status|cancel)$`).exec(path);
     if (actionPath && method === "POST") {
       const [, instanceId, action] = actionPath;
       try {

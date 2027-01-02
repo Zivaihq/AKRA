@@ -529,7 +529,7 @@ import { repairMovedWorkspacePaths } from "./moved-paths-repair.ts";
 import { createCustomDomainVerifier, customDomainIpv4, normalizeCustomDomain } from "./custom-domain.ts";
 import { allowedScopes, createEmailSignIn, parseAllowList } from "./account-signin.ts";
 import { pairingLinkBase, signInMailTarget } from "./pairing-base.ts"; import { lanUrl, listenHost, listenLine, reachableAddresses } from "./lan-address.ts"; import { createLanShare } from "./lan-share.ts"; import { createShareComputerRoutes } from "./routes/share-computer.ts"; import { createTailnetShare } from "./tailnet-listener.ts";
-import { ProviderAuthSessions } from "./provider-auth-sessions.ts"; import { createSignInTrace } from "./sign-in-trace.ts";
+import { ProviderAuthSessions, completeFromBody } from "./provider-auth-sessions.ts"; import { createSignInTrace } from "./sign-in-trace.ts";
 import {
   hasAuthenticatedRequest,
   isLoopbackHost,
@@ -12130,7 +12130,21 @@ if (!hostedModels) {
       if (!instance) throw Object.assign(new Error("No provider has that instance."), { status: 404 });
       const owner = "loopback";
       if (action === "auth-status") return providerAuthSessions.status(instanceId, owner, String(body.flowId ?? ""));
+      if (action === "cancel") {
+        await providerAuthSessions.cancel(instanceId, owner, String(body.flowId ?? ""));
+        registry.forgetSnapshots();
+        return { cancelled: true };
+      }
       if (action === "sign-in") {
+        // A pasted code or callback URL finishes the flow that was started; the dialog sends it back here.
+        const handed = body && typeof body === "object" && ("code" in body || "callbackUrl" in body)
+          ? completeFromBody(providerAuthSessions, instanceId, owner, body)
+          : null;
+        if (handed) {
+          await handed;
+          registry.forgetSnapshots();
+          return { phase: "succeeded", flowId: String(body.flowId ?? "") || null, authorizationUrl: null, expiresAt: null };
+        }
         const started = await providerAuthSessions.start(instance as never, owner);
         if (started.phase === "succeeded") registry.forgetSnapshots();
         return started;

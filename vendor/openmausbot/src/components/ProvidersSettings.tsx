@@ -9,6 +9,7 @@ import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { SETTINGS_INPUT, SettingsEmptyRow, SettingsField, SettingsGroup, SettingsRows, StatusDot } from "./SettingsPrimitives";
 import { BotAvatar } from "./Avatar";
 import { ProviderAcpSessions } from "./ProviderAcpSessions";
+import { ProviderSignInDialog } from "./ProviderSignInDialog";
 
 interface ModelOption {
   id: string;
@@ -116,6 +117,7 @@ export function ProvidersSettings() {
   const [usage, setUsage] = useState<UsageRow[] | null>(null);
   const [usageError, setUsageError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [signInFor, setSignInFor] = useState<ProviderInstance | null>(null);
 
   const load = useCallback(async (refresh = false) => {
     setError(null);
@@ -343,8 +345,8 @@ export function ProvidersSettings() {
                           {busy === `${instance.instanceId}:refresh` ? "Checking…" : instance.state === "ready" ? "Check again" : "Refresh status"}
                         </button>
                         {instance.state !== "ready" && (
-                          <button type="button" data-provider-action="sign-in" className="ui-button ui-button-primary" disabled={busy !== null} onClick={() => void act(instance.instanceId, "sign-in")}>
-                            {busy === `${instance.instanceId}:sign-in` ? "Starting sign-in…" : "Sign in"}
+                          <button type="button" data-provider-action="sign-in" className="ui-button ui-button-primary" disabled={busy !== null} onClick={() => setSignInFor(instance)}>
+                            Sign in
                           </button>
                         )}
                         {instance.authenticated === true && (
@@ -524,6 +526,20 @@ export function ProvidersSettings() {
       {/* ACP session management: every coding agent's local sessions, with real Logout and Delete actions. */}
       <ProviderAcpSessions providers={(data?.instances ?? []).filter((one) => !one.hidden)} />
       <span className="sr-only" data-providers-escaped="">{esc("")}</span>
+      {signInFor && (
+        <ProviderSignInDialog
+          key={signInFor.instanceId}
+          instanceId={signInFor.instanceId}
+          displayName={signInFor.displayName}
+          authenticationMethod={typeof signInFor.authentication.method === "string" ? signInFor.authentication.method : null}
+          onClose={() => setSignInFor(null)}
+          onDone={() => {
+            setSignInFor(null);
+            void load();
+            void api("/api/coding-agents/refresh", { method: "POST", body: JSON.stringify({}) }).catch(() => {});
+          }}
+        />
+      )}
     </div>
   );
 }

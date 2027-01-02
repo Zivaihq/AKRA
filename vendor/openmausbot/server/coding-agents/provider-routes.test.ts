@@ -85,6 +85,26 @@ describe("provider settings routes", () => {
     expect(seen[0]).toMatchObject({ action: "update", body: { instanceId: "claude", displayName: "Work" } });
   });
 
+  it("routes sign-in, cancel and completion bodies to the auth dependency", async () => {
+    const seen: Array<{ action: string; instanceId: string; body: Record<string, unknown> }> = [];
+    const auth = async (action: string, instanceId: string, body: Record<string, unknown>) => {
+      seen.push({ action, instanceId, body });
+      return { phase: "waiting", flowId: "f1", authorizationUrl: "https://example.test/sign-in", expiresAt: null };
+    };
+    const started = await call({ auth }, "POST", "/api/coding-agents/providers/instances/codex/sign-in", {});
+    expect(started.status).toBe(200);
+    expect((started.body as { auth: { phase: string } }).auth.phase).toBe("waiting");
+    const polled = await call({ auth }, "POST", "/api/coding-agents/providers/instances/codex/auth-status", { flowId: "f1" });
+    expect(polled.status).toBe(200);
+    const handed = await call({ auth }, "POST", "/api/coding-agents/providers/instances/codex/sign-in", { flowId: "f1", code: "abc" });
+    expect(handed.status).toBe(200);
+    const cancelled = await call({ auth }, "POST", "/api/coding-agents/providers/instances/codex/cancel", { flowId: "f1" });
+    expect(cancelled.status).toBe(200);
+    expect(seen.map((one) => one.action)).toEqual(["sign-in", "auth-status", "sign-in", "cancel"]);
+    expect(seen[2].body).toEqual({ flowId: "f1", code: "abc" });
+    expect(seen[3].body).toEqual({ flowId: "f1" });
+  });
+
   it("returns ACP suggestions and the searched subset", async () => {
     const all = await call({}, "GET", "/api/coding-agents/acp/registry");
     expect(all.status).toBe(200);
