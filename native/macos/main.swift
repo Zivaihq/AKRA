@@ -3,6 +3,7 @@ import WebKit
 import Foundation
 
 let kRpcPort = 54323
+let kAppVersion = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0.0.0"
 let kIntroURL = "http://127.0.0.1:54321/renderer/intro/screen.html"
 let kBoardURL = "http://127.0.0.1:54321/renderer/index.html?tbport=54321&nointro=1"
 
@@ -222,6 +223,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         env["AKRA_HOST_PORT"] = String(kRpcPort)
         env["AKRA_USER_DATA"] = userDataDir.path
         env["AKRA_PACKAGED"] = ProcessInfo.processInfo.environment["AKRA_DEV_ROOT"] == nil ? "1" : "0"
+        env["AKRA_VERSION"] = kAppVersion
         env["NODE_ENV"] = "production"
         process.environment = env
         let logURL = userDataDir.appendingPathComponent("akra-stack.log")
@@ -366,6 +368,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         main.addItem(appItem)
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "About AKRA", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: "Check for Updates…", action: #selector(checkForUpdatesFromMenu), keyEquivalent: "")
         appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "Hide AKRA", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         let hideOthers = appMenu.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
@@ -428,6 +431,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     }
 
     @objc func showMain() { window?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true) }
+    @objc func checkForUpdatesFromMenu() {
+        showMain()
+        let js = "(function(){try{if(typeof window.__akraCheckUpdates==='function'){window.__akraCheckUpdates();return;}if(window.electronAPI&&window.electronAPI.invoke){window.electronAPI.invoke('update:check',{force:true});}}catch(_){}})()"
+        webView?.evaluateJavaScript(js, completionHandler: nil)
+    }
     @objc func reloadBoard() { webView?.reload() }
     @objc func toggleInspector() {
         guard let webView else { return }
@@ -818,7 +826,7 @@ let shim = """
     send: function (channel) { send(channel, Array.prototype.slice.call(arguments, 1)); },
     platform: 'darwin',
     isMac: true,
-    appVersion: '1.2.30'
+    appVersion: '\(kAppVersion)'
   };
   window.electronAPI = api;
   window.safeStorage = {

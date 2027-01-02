@@ -1821,6 +1821,14 @@
               <button type="button" data-pref-action="replay-tour">Replay welcome tour</button>
               <button type="button" data-pref-action="shortcuts">Keyboard shortcuts</button>
             </div>
+            <div class="orbit-set-group">Updates</div>
+            <div class="orbit-set-row">
+              <span class="orbit-set-label" id="orbitPrefVersion">Version —</span>
+            </div>
+            <div class="orbit-set-actions">
+              <button type="button" data-pref-update="check" id="orbitPrefUpdateBtn">Check for updates</button>
+            </div>
+            <div class="orbit-access-meta" id="orbitPrefUpdateStatus">AKRA checks GitHub for new versions.</div>
           </div>
         </div>`;
       mount.appendChild(wrap);
@@ -1905,6 +1913,15 @@
             event.preventDefault();
             event.stopPropagation();
             setPref(prefBtn.getAttribute('data-pref'), prefBtn.getAttribute('data-value'));
+            return;
+          }
+          const updateBtn = event.target.closest('[data-pref-update]');
+          if (updateBtn) {
+            event.preventDefault();
+            event.stopPropagation();
+            STATE.updateChecking = true;
+            renderUpdate();
+            post({ type: 'tb-update-check', force: true });
             return;
           }
           const action = event.target.closest('[data-pref-action]');
@@ -2645,9 +2662,34 @@
     const detail = updateDetail();
     const failed = !!(STATE.update && STATE.update.status === 'error');
     const ctaLabel = busy ? 'Updating…' : failed ? 'Retry update' : 'Update now';
-    const signature = [pending, busy, detail, ctaLabel].join('|');
+    const update = STATE.update || {};
+    const currentVersion = update.currentVersion || (window.electronAPI && window.electronAPI.appVersion) || '';
+    const settingsStatus = STATE.updateChecking
+      ? 'Checking for updates…'
+      : busy
+        ? 'Installing the new version…'
+        : pending
+          ? (update.writable === false
+            ? 'Update ' + (update.nextVersion || '') + ' is available. Move AKRA to a folder you can write to.'
+            : 'Version ' + (update.nextVersion || '') + ' is available.')
+          : failed
+            ? String(update.error || 'Update check failed.')
+            : update.status === 'current'
+              ? 'You have the newest version.'
+              : 'AKRA checks GitHub for new versions.';
+    const signature = [pending, busy, detail, ctaLabel, currentVersion, settingsStatus, !!STATE.updateChecking].join('|');
     if (signature === lastUpdateRender) return;
     lastUpdateRender = signature;
+
+    const versionEl = document.getElementById('orbitPrefVersion');
+    if (versionEl) versionEl.textContent = 'Version ' + (currentVersion || '—');
+    const settingsStatusEl = document.getElementById('orbitPrefUpdateStatus');
+    if (settingsStatusEl) settingsStatusEl.textContent = settingsStatus;
+    const settingsBtn = document.getElementById('orbitPrefUpdateBtn');
+    if (settingsBtn) {
+      settingsBtn.disabled = !!STATE.updateChecking || busy;
+      settingsBtn.textContent = STATE.updateChecking ? 'Checking…' : pending ? 'Update available' : 'Check for updates';
+    }
 
     const row = document.getElementById('tbUpdateRow');
     if (row) row.hidden = !pending;
@@ -2819,6 +2861,7 @@
     if (d && d.type === 'update-status') {
       STATE.update = d.update || null;
       STATE.updateBusy = !!d.busy;
+      STATE.updateChecking = false;
       renderUpdate();
       return;
     }

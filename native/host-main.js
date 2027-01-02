@@ -3537,6 +3537,10 @@ let updateState = {
   message: '',
   progress: null,
   error: null,
+  notes: '',
+  downloadUrl: null,
+  feedUrl: null,
+  writable: true,
   checkedAt: 0,
 };
 let updateBusy = false;
@@ -3718,6 +3722,189 @@ function hasReleaseUpdates() {
     fs.existsSync(path.join(process.resourcesPath, 'app-update.yml')));
 }
 
+// The Swift app ships from GitHub Releases only. It reads latest.json from the
+// latest release, compares versions, downloads the zipped bundle and swaps the
+// app bundle in place. ~/Library/Application Support/ARGON is never touched.
+function isReleaseApp() {
+  return !!(app.isPackaged && !hasReleaseUpdates() && process.env.AKRA_PACKAGED === '1');
+}
+
+function fetchJson(url, redirects = 5) {
+  return new Promise((resolve, reject) => {
+    let parsed;
+    try { parsed = new URL(url); } catch (_) { reject(new Error('The update feed address is not valid.')); return; }
+    const client = parsed.protocol === 'http:' ? http : parsed.protocol === 'https:' ? https : null;
+    if (!client) { reject(new Error('The update feed must use GitHub over HTTPS.')); return; }
+    const request = client.get(parsed, { headers: { 'User-Agent': 'AKRA-update-check', Accept: 'application/json' } }, (response) => {
+      if ([301, 302, 303, 307, 308].includes(response.statusCode) && response.headers.location) {
+        response.resume();
+        if (!redirects) { reject(new Error('GitHub redirected the update check too many times.')); return; }
+        fetchJson(new URL(response.headers.location, parsed).toString(), redirects - 1).then(resolve, reject);
+        return;
+      }
+      let body = '';
+      response.on('data', (chunk) => { body += chunk; if (body.length > 1024 * 1024) response.destroy(new Error('The update feed is too large.')); });
+      response.on('end', () => {
+        if (response.statusCode !== 200) {
+          reject(new Error(response.statusCode === 404 ? 'GitHub has no published AKRA release yet.' : 'GitHub update check returned ' + response.statusCode));
+          return;
+        }
+        try { resolve(JSON.parse(body)); } catch (_) { reject(new Error('GitHub returned update data that is not valid JSON.')); }
+      });
+    });
+    request.setTimeout(15000, () => request.destroy(new Error('GitHub did not answer in time.')));
+    request.on('error', reject);
+  });
+}
+
+function downloadFile(url, dest, redirects = 5) {
+  return new Promise((resolve, reject) => {
+    let parsed;
+    try { parsed = new URL(url); } catch (_) { reject(new Error('The update download address is not valid.')); return; }
+    const client = parsed.protocol === 'http:' ? http : parsed.protocol === 'https:' ? https : null;
+    if (!client) { reject(new Error('The update download must use GitHub over HTTPS.')); return; }
+    const request = client.get(parsed, { headers: { 'User-Agent': 'AKRA-updater' } }, (response) => {
+      if ([301, 302, 303, 307, 308].includes(response.statusCode) && response.headers.location) {
+        response.resume();
+        if (!redirects) { reject(new Error('GitHub redirected the update download too many times.')); return; }
+        downloadFile(new URL(response.headers.location, parsed).toString(), dest, redirects - 1).then(resolve, reject);
+        return;
+      }
+      if (response.statusCode !== 200) {
+        response.resume();
+        reject(new Error('Update download returned ' + response.statusCode));
+        return;
+      }
+      const file = fs.createWriteStream(dest);
+      response.pipe(file);
+      file.on('finish', () => file.close(() => resolve(dest)));
+      file.on('error', (error) => { try { fs.rmSync(dest, { force: true }); } catch (_) {} reject(error); });
+      response.on('error', (error) => { try { file.destroy(); } catch (_) {} reject(error); });
+    });
+    request.setTimeout(180000, () => request.destroy(new Error('The update download timed out.')));
+    request.on('error', reject);
+  });
+}
+
+async function checkReleaseUpdate() {
+  const feedUrl = updaterRules.releaseFeedUrl(process.env);
+  const currentVersion = app.getVersion();
+  setUpdateState({
+    status: 'checking', method: 'release', channel: 'stable', branch: 'main', phase: '', error: null,
+    currentVersion, feedUrl, notes: '', downloadUrl: null,
+  });
+  try {
+    const latest = await fetchJson(feedUrl);
+    if (!latest || typeof latest !== 'object' || !latest.version) throw new Error('The update feed has no version.');
+    const nextVersion = updaterRules.normalizeVersion(latest.version);
+    const newer = updaterRules.newerVersion(nextVersion, currentVersion);
+    const notes = String(latest.notes || '').split(/\r?\n/)[0].trim();
+    const bundle = installedAppBundle();
+    let writable = false;
+    if (bundle) { try { fs.accessSync(path.dirname(bundle), fs.constants.W_OK); writable = true; } catch (_) {} }
+    return setUpdateState({
+      status: newer ? 'available' : 'current',
+      pending: newer,
+      canApply: newer,
+      method: 'release',
+      branch: 'main',
+      currentVersion,
+      nextVersion: newer ? nextVersion : null,
+      notes: newer ? notes : '',
+      downloadUrl: newer ? String(latest.url || latest.downloadUrl || '') : null,
+      feedUrl,
+      writable,
+      message: newer ? 'Version ' + nextVersion + ' is available' : 'Up to date',
+      phase: '',
+      error: null,
+      checkedAt: Date.now(),
+    });
+  } catch (error) {
+    return setUpdateState({
+      status: 'error', pending: false, canApply: false, method: 'release', currentVersion,
+      phase: '', message: 'Update check failed', error: String(error?.message || error || 'Could not reach GitHub'),
+      checkedAt: Date.now(),
+    });
+  }
+}
+
+async function applyReleaseUpdate() {
+  if (updateBusy) return;
+  updateBusy = true;
+  const phase = (label, status = 'downloading') => setUpdateState({ status, phase: label, pending: true, canApply: true, error: null });
+  try {
+    const currentVersion = app.getVersion();
+    const nextVersion = updateState.nextVersion || 'new';
+    const downloadUrl = updateState.downloadUrl;
+    if (!downloadUrl) throw new Error('The update feed has no download link for AKRA ' + nextVersion + '.');
+    const dest = installedAppBundle();
+    if (!dest) throw new Error('AKRA could not find its app bundle, so it cannot update itself.');
+    const parent = path.dirname(dest);
+    try { fs.accessSync(parent, fs.constants.W_OK); } catch (_) {
+      throw new Error('AKRA is not writable at ' + parent + '. Move AKRA to a folder you can write to, or install the new version yourself.');
+    }
+    logUpdate('release update ' + currentVersion + ' -> ' + nextVersion + ' from ' + downloadUrl);
+    const workDir = path.join(app.getPath('userData'), 'update-download');
+    fs.rmSync(workDir, { recursive: true, force: true });
+    fs.mkdirSync(workDir, { recursive: true });
+    const zipPath = path.join(workDir, 'AKRA-' + nextVersion + '.zip');
+    phase('Downloading AKRA ' + nextVersion + '…', 'downloading');
+    await downloadFile(downloadUrl, zipPath);
+    const extractDir = path.join(workDir, 'extract');
+    fs.mkdirSync(extractDir, { recursive: true });
+    phase('Installing AKRA ' + nextVersion + '…', 'updating');
+    await runCommand('/usr/bin/ditto', ['-x', '-k', zipPath, extractDir]);
+    let extracted = path.join(extractDir, 'AKRA.app');
+    if (!fs.existsSync(path.join(extracted, 'Contents', 'MacOS', 'AKRA'))) {
+      const found = fs.readdirSync(extractDir, { withFileTypes: true }).find((entry) => entry.isDirectory() && entry.name.endsWith('.app'));
+      extracted = found ? path.join(extractDir, found.name) : extracted;
+    }
+    if (!fs.existsSync(path.join(extracted, 'Contents', 'MacOS', 'AKRA'))) throw new Error('The update zip does not contain a complete AKRA.app.');
+    const ombBridge = path.join(extracted, 'Contents', 'Resources', 'app', 'vendor', 'openmausbot', 'dist-server', 'freebuff-acp');
+    if (!fs.existsSync(ombBridge)) throw new Error('The update zip does not contain the AKRA app changes, so it was not installed.');
+    const staged = dest + '.akra-update';
+    fs.rmSync(staged, { recursive: true, force: true });
+    execFileSync('/usr/bin/ditto', [extracted, staged], { timeout: 120000 });
+    const scriptPath = path.join(app.getPath('userData'), 'apply-akra-release.sh');
+    const script = `#!/bin/sh
+# Written by AKRA's updater. Waits for AKRA to quit, swaps the staged bundle in
+# and reopens AKRA. A failed swap restores the previous bundle.
+LOG=${shellQuote(updateLogPath())}
+exec >>"$LOG" 2>&1
+echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] applying release update"
+DEST=${shellQuote(dest)}
+NEW=${shellQuote(staged)}
+BACKUP="$DEST.akra-backup"
+i=0
+while { kill -0 "$1" 2>/dev/null || kill -0 "$2" 2>/dev/null; } && [ "$i" -lt 120 ]; do sleep 0.5; i=$((i+1)); done
+rm -rf "$BACKUP"
+if mv "$DEST" "$BACKUP" && mv "$NEW" "$DEST"; then
+  rm -rf "$BACKUP"
+  xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
+else
+  echo "swap failed; restoring the previous bundle"
+  rm -rf "$DEST"
+  [ -d "$BACKUP" ] && mv "$BACKUP" "$DEST"
+fi
+open "$DEST"
+`;
+    try { fs.writeFileSync(scriptPath, script, { mode: 0o755 }); } catch (error) { throw new Error('Could not write the update script: ' + (error?.message || error)); }
+    const child = spawn('/bin/sh', [scriptPath, String(process.ppid), String(process.pid)], { detached: true, stdio: 'ignore' });
+    child.unref();
+    setUpdateState({ status: 'ready', pending: false, canApply: false, currentVersion, nextVersion, phase: 'Restarting into AKRA ' + nextVersion + '…', error: null });
+    setTimeout(() => {
+      try { process.kill(process.ppid, 'SIGTERM'); } catch (_) {}
+      setTimeout(() => { try { app.exit(0); } catch (_) { process.exit(0); } }, 5000);
+    }, 500);
+  } catch (error) {
+    logUpdate('release update failed: ' + (error?.stack || error));
+    const message = String(error?.message || error || 'Update failed').split('\n')[0].slice(0, 400);
+    setUpdateState({ status: 'error', phase: '', pending: true, canApply: true, message: 'Update failed', error: message });
+  } finally {
+    updateBusy = false;
+  }
+}
+
 function setupAutoUpdater() {
   if (!autoUpdater) return;
   autoUpdater.autoDownload = true;
@@ -3779,6 +3966,8 @@ async function checkForUpdates(options = {}) {
     }
     return updateState;
   }
+
+  if (isReleaseApp()) return checkReleaseUpdate();
 
   const repo = resolveRepo();
   const branch = updateBranch(repo);
@@ -4050,10 +4239,15 @@ async function applyCheckoutUpdate() {
 setupAutoUpdater();
 
 ipcMain.handle('update:status', async () => ({ ok: true, ...updateState }));
-ipcMain.handle('update:check', async () => ({ ok: true, ...(await checkForUpdates()) }));
+ipcMain.handle('update:check', async (_event, options) => ({ ok: true, ...(await checkForUpdates(options && typeof options === 'object' ? options : {})) }));
 ipcMain.handle('update:apply', async () => {
   if (updateBusy) return { ok: true, alreadyRunning: true, ...updateState };
-  if (!updateState.pending) return { ok: false, error: 'No update is pending.', ...updateState };
+  if (!updateState.pending) return { ok: false, error: updateState.error || 'No update is pending.', ...updateState };
+  if (isReleaseApp()) {
+    if (updateState.status === 'ready') return { ok: true, ...updateState };
+    applyReleaseUpdate().catch((error) => logUpdate('release update crashed: ' + (error?.stack || error)));
+    return { ok: true, started: true, ...updateState };
+  }
   if (hasReleaseUpdates() && updateState.method === 'release') {
     if (updateState.status !== 'ready') {
       return { ok: false, error: 'The release is still downloading.', ...updateState };

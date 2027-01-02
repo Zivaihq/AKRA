@@ -6,6 +6,8 @@ cd "$(dirname "$0")/.."
 ROOT="$PWD"
 APP="$ROOT/dist/AKRA.app"
 RES="$APP/Contents/Resources"
+VERSION="${AKRA_VERSION:-$(node -p "require('./package.json').version")}"
+VERSION="${VERSION#v}"
 
 echo "[build-macos] building Swift shell"
 mkdir -p "$ROOT/build"
@@ -24,7 +26,7 @@ swiftc -O -swift-version 5 -framework Vision -framework ImageIO -framework CoreG
 cp "$ROOT/build/akra-vision" "$RES/bin/akra-vision"
 chmod +x "$RES/bin/akra-vision"
 
-cat > "$APP/Contents/Info.plist" <<'PLIST'
+cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -36,8 +38,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleName</key><string>AKRA</string>
   <key>CFBundleDisplayName</key><string>AKRA</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.2.30</string>
-  <key>CFBundleVersion</key><string>1.2.30</string>
+  <key>CFBundleShortVersionString</key><string>${VERSION}</string>
+  <key>CFBundleVersion</key><string>${VERSION}</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
@@ -113,7 +115,7 @@ echo "[build-macos] signing (ad-hoc)"
 codesign --force --sign - "$APP"
 echo "[build-macos] done: $APP"
 
-if [ -w /Applications ]; then
+if [ "${AKRA_SKIP_INSTALL:-0}" != "1" ] && [ -w /Applications ]; then
   echo "[build-macos] installing /Applications/AKRA.app"
   rm -rf "/Applications/AKRA.app"
   cp -R "$APP" "/Applications/AKRA.app"

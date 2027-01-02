@@ -21499,6 +21499,8 @@
       }
     }
     let lastUpdateStatus = null;
+    let updateCheckInFlight = false;
+    let updateToastHideTimer = null;
     function postUpdateStatus(busy) {
       try {
         tbPost({
@@ -21509,46 +21511,248 @@
       } catch (_) {
       }
     }
-    let updateCheckInFlight = false;
     function updateIsBusy(status) {
       if (!status) return false;
       return !!status.phase || status.status === "updating" || status.status === "building" || status.status === "downloading";
     }
-    async function refreshUpdateStatus() {
-      if (!window.electronAPI || typeof window.electronAPI.invoke !== "function") return;
-      if (updateCheckInFlight) return;
+    const UPDATE_TOAST_CSS = `
+    #akra-update-toast {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 2147483000;
+      box-sizing: border-box;
+      width: 328px;
+      min-height: 164px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: #ffffff;
+      color: #111111;
+      border: 1px solid rgba(0, 0, 0, 0.1);
+      border-radius: 12px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+      font: 13px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif;
+      text-align: left;
+    }
+    #akra-update-toast[hidden] { display: none; }
+    .akra-update-toast-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .akra-update-toast-head strong {
+      font-size: 14px;
+      font-weight: 700;
+      color: #111111;
+    }
+    #akraUpdateToastClose {
+      flex: 0 0 auto;
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: #666666;
+      font: 16px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif;
+      cursor: pointer;
+    }
+    #akraUpdateToastClose:hover { background: rgba(0, 0, 0, 0.06); }
+    #akraUpdateToastNotes {
+      margin: 0;
+      flex: 1 1 auto;
+      color: #444444;
+      font-size: 12px;
+      line-height: 1.4;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      word-break: break-word;
+    }
+    #akraUpdateToastAction {
+      align-self: flex-start;
+      height: 32px;
+      padding: 0 14px;
+      border: 0;
+      border-radius: 8px;
+      background: #111111;
+      color: #ffffff;
+      font: 600 12px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif;
+      cursor: pointer;
+    }
+    #akraUpdateToastAction[hidden] { display: none; }
+    #akraUpdateToastAction:hover { background: #2a2a2a; }
+    #akraUpdateToastAction:disabled { opacity: 0.6; cursor: default; }
+  `;
+    function ensureUpdateToast() {
+      let style = document.getElementById("akraUpdateToastStyle");
+      if (!style) {
+        style = document.createElement("style");
+        style.id = "akraUpdateToastStyle";
+        style.textContent = UPDATE_TOAST_CSS;
+        (document.head || document.documentElement).appendChild(style);
+      }
+      let toast = document.getElementById("akra-update-toast");
+      if (!toast) {
+        toast = document.createElement("div");
+        toast.id = "akra-update-toast";
+        toast.hidden = true;
+        toast.setAttribute("role", "status");
+        toast.innerHTML = '<div class="akra-update-toast-head"><strong id="akraUpdateToastTitle"></strong><button type="button" id="akraUpdateToastClose" aria-label="Close update notice">\xD7</button></div><p id="akraUpdateToastNotes"></p><button type="button" id="akraUpdateToastAction">Restart and update</button>';
+        document.body.appendChild(toast);
+        toast.addEventListener("click", (event) => {
+          if (event.target.closest("#akraUpdateToastClose")) {
+            hideUpdateToast();
+            return;
+          }
+          if (!event.target.closest("#akraUpdateToastAction")) return;
+          if (toast.classList.contains("busy")) return;
+          if (toast.dataset.mode === "check") refreshUpdateStatus(true);
+          else applyUpdate();
+        });
+      }
+      return toast;
+    }
+    function hideUpdateToast() {
+      if (updateToastHideTimer) {
+        clearTimeout(updateToastHideTimer);
+        updateToastHideTimer = null;
+      }
+      const toast = document.getElementById("akra-update-toast");
+      if (toast) toast.hidden = true;
+    }
+    function showUpdateToast({ title, notes: notes2, action, busy, hideAfter, mode }) {
+      const toast = ensureUpdateToast();
+      if (updateToastHideTimer) {
+        clearTimeout(updateToastHideTimer);
+        updateToastHideTimer = null;
+      }
+      const titleEl = document.getElementById("akraUpdateToastTitle");
+      const notesEl = document.getElementById("akraUpdateToastNotes");
+      const actionEl = document.getElementById("akraUpdateToastAction");
+      if (titleEl) titleEl.textContent = title || "";
+      if (notesEl) notesEl.textContent = notes2 || "";
+      if (actionEl) {
+        actionEl.hidden = !action;
+        actionEl.textContent = action || "";
+        actionEl.disabled = !!busy;
+      }
+      toast.dataset.mode = mode || "apply";
+      toast.classList.toggle("busy", !!busy);
+      toast.hidden = false;
+      if (hideAfter) updateToastHideTimer = setTimeout(hideUpdateToast, hideAfter);
+    }
+    function presentUpdateStatus(status, force) {
+      if (!status || typeof status !== "object") {
+        if (force) showUpdateToast({ title: "Update check failed", notes: "AKRA could not read the update feed. Try again.", action: "Check again", mode: "check" });
+        return;
+      }
+      const version = status.nextVersion || status.currentVersion || window.electronAPI && window.electronAPI.appVersion || "";
+      const busy = updateIsBusy(status);
+      if (status.status === "ready") {
+        showUpdateToast({ title: "AKRA " + (status.nextVersion || "") + " is ready", notes: "AKRA will restart now.", action: "Restarting\u2026", busy: true });
+        return;
+      }
+      if (busy) {
+        showUpdateToast({ title: "Updating AKRA " + (status.nextVersion || version), notes: status.phase || "Downloading the new version\u2026", action: "Updating\u2026", busy: true });
+        return;
+      }
+      if (status.status === "available" || status.pending) {
+        if (status.writable === false) {
+          showUpdateToast({
+            title: "AKRA " + version + " is available",
+            notes: "AKRA cannot update this copy. Move AKRA to a folder you can write to, then check again.",
+            action: "Check again",
+            mode: "check"
+          });
+          return;
+        }
+        showUpdateToast({
+          title: "AKRA " + version + " is ready",
+          notes: status.notes || "A new version of AKRA is available.",
+          action: "Restart and update"
+        });
+        return;
+      }
+      if (status.status === "error") {
+        const toast = document.getElementById("akra-update-toast");
+        if (force || toast && !toast.hidden) {
+          showUpdateToast({
+            title: "Update check failed",
+            notes: status.error || "AKRA could not reach GitHub. Check your connection and try again.",
+            action: "Check again",
+            mode: "check"
+          });
+        }
+        return;
+      }
+      if (force) {
+        if (status.status === "current") {
+          showUpdateToast({
+            title: "AKRA " + (status.currentVersion || version) + " is up to date",
+            notes: "You have the newest version of AKRA.",
+            action: "",
+            hideAfter: 5e3
+          });
+        } else {
+          showUpdateToast({ title: "Checking for updates\u2026", notes: "AKRA is asking GitHub for the newest version.", action: "", busy: true });
+        }
+      }
+    }
+    async function refreshUpdateStatus(force) {
+      if (!window.electronAPI || typeof window.electronAPI.invoke !== "function") return null;
+      if (updateCheckInFlight) return lastUpdateStatus;
       updateCheckInFlight = true;
+      if (force) {
+        showUpdateToast({ title: "Checking for updates\u2026", notes: "AKRA is asking GitHub for the newest version.", action: "", busy: true });
+      }
       try {
-        lastUpdateStatus = await window.electronAPI.invoke("update:check");
+        lastUpdateStatus = await window.electronAPI.invoke("update:check", { force: !!force });
       } catch (_) {
         lastUpdateStatus = null;
       } finally {
         updateCheckInFlight = false;
       }
       postUpdateStatus(updateIsBusy(lastUpdateStatus));
+      presentUpdateStatus(lastUpdateStatus, !!force);
+      return lastUpdateStatus;
     }
+    window.__akraCheckUpdates = () => refreshUpdateStatus(true);
     if (window.electronAPI && typeof window.electronAPI.on === "function") {
       window.electronAPI.on("update:event", (status) => {
         if (!status || typeof status !== "object") return;
         lastUpdateStatus = status;
         postUpdateStatus(updateIsBusy(status));
+        presentUpdateStatus(status, false);
       });
     }
     async function applyUpdate() {
       if (!window.electronAPI || typeof window.electronAPI.invoke !== "function") return;
       postUpdateStatus(true);
+      showUpdateToast({ title: "Updating AKRA\u2026", notes: "Downloading and installing the new version.", action: "Updating\u2026", busy: true });
       try {
         const result = await window.electronAPI.invoke("update:apply");
         if (!result || !result.ok) {
           postUpdateStatus(false);
-          refreshUpdateStatus();
+          showUpdateToast({
+            title: "Update failed",
+            notes: result && result.error || "AKRA could not start the update. Try again.",
+            action: "Restart and update"
+          });
+          refreshUpdateStatus(false);
         }
       } catch (_) {
         postUpdateStatus(false);
+        showUpdateToast({ title: "Update failed", notes: "AKRA could not start the update. Try again.", action: "Restart and update" });
       }
     }
-    setTimeout(refreshUpdateStatus, 1200);
-    setInterval(refreshUpdateStatus, 6e4);
+    setTimeout(() => refreshUpdateStatus(false), 1200);
+    setInterval(() => refreshUpdateStatus(false), 6e4);
     const PALETTE_COMMANDS = [
       { id: "new-widget", label: "New Widget", icon: "grid", keywords: "create add widget studio", run: () => openWidgetStudio() },
       { id: "arrange-widgets", label: "Auto Arrange Widgets", icon: "grid", keywords: "tidy organize layout grid clean sort", run: () => autoArrangeWidgets() },
@@ -22049,7 +22253,7 @@
           refreshUpdateStatus();
         }
       } else if (d.type === "tb-update-check") {
-        refreshUpdateStatus();
+        refreshUpdateStatus(!!d.force);
       } else if (d.type === "tb-update-apply") {
         applyUpdate();
       } else if (d.type === "tb-pref") {

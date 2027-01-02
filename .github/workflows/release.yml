@@ -1,92 +1,111 @@
 # .github/workflows/release.yml
+# Every push to main builds AKRA.app, checks that it contains AA's AKRA
+# changes, tags the version, and publishes the zipped app with latest.json.
+# The app reads latest.json from the latest GitHub Release to find updates.
 name: Release
 
 on:
   push:
-    tags:
-      - 'v*'
+    branches: [main]
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version to release (e.g., v1.2.3)'
-        required: true
+        description: 'Version to release (for example 1.2.31). Leave empty for the next patch.'
+        required: false
+      notes:
+        description: 'One-line change notes for latest.json'
+        required: false
+
+concurrency:
+  group: akra-release-main
+  cancel-in-progress: false
+
+permissions:
+  contents: write
 
 jobs:
   release:
-    name: Create Release
+    name: Build and release AKRA for macOS
     runs-on: macos-latest
     timeout-minutes: 60
-    permissions:
-      contents: write
-      packages: write
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      
+
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: '20'
           cache: 'npm'
-      
-      - name: Install dependencies
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+
+      - name: Install AKRA dependencies
         run: npm ci
-      
-      - name: Run tests
-        run: npm run test
-      
-      - name: Build and publish app
-        run: npx electron-builder --mac --publish always
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Signing/notarization is optional: without these secrets the build
-          # still succeeds, but macOS auto-update will not install.
-          CSC_LINK: ${{ secrets.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.CSC_LINK != '' }}
-      
-      - name: Extract version
+
+      - name: Build typing bar and board
+        run: |
+          npm run build:bar
+          npm run build:board
+
+      - name: Install and build OpenMausBot
+        working-directory: vendor/openmausbot
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          pnpm build:server
+
+      - name: Pick release version and notes
         id: version
+        shell: bash
         run: |
-          VERSION=${GITHUB_REF_NAME#v}
+          VERSION="${{ github.event.inputs.version }}"
           if [ -z "$VERSION" ]; then
-            VERSION=${{ github.event.inputs.version }}
+            PKG="$(node -p "require('./package.json').version")"
+            LAST="$(git tag -l 'v*' --sort=-v:refname | head -n 1)"
+            VERSION="$(node - "$PKG" "${LAST:-0.0.0}" <<'NODE'
+          const u = require('./services/updater');
+          const pkg = process.argv[2];
+          const last = String(process.argv[3] || '0.0.0').replace(/^v/i, '');
+          const base = u.compareVersions(pkg, last) >= 0 ? u.normalizeVersion(pkg) : last;
+          const parts = base.split('.').map((n) => parseInt(n, 10) || 0);
+          while (parts.length < 3) parts.push(0);
+          parts[2] += 1;
+          console.log(parts.join('.'));
+          NODE
+            )"
           fi
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-      
-      - name: Generate changelog
-        id: changelog
-        run: |
-          PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
-          if [ -n "$PREV_TAG" ]; then
-            git log $PREV_TAG..HEAD --pretty=format:"- %s (%h)" --reverse > changelog.md
-          else
-            git log --pretty=format:"- %s (%h)" --reverse > changelog.md
+          VERSION="${VERSION#v}"
+          NOTES="${{ github.event.inputs.notes }}"
+          if [ -z "$NOTES" ]; then
+            NOTES="$(git log -1 --pretty=%s)"
           fi
-      
-      - name: Create release
-        uses: softprops/action-gh-release@v1
+          NOTES="$(printf '%s' "$NOTES" | head -n 1 | tr -d '\r')"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "notes=$NOTES" >> "$GITHUB_OUTPUT"
+          echo "Releasing AKRA $VERSION: $NOTES"
+
+      - name: Build, verify and package AKRA
+        env:
+          AKRA_VERSION: ${{ steps.version.outputs.version }}
+          AKRA_RELEASE_NOTES: ${{ steps.version.outputs.notes }}
+        run: ./scripts/release-macos.sh "$AKRA_VERSION"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.version }}
           name: AKRA ${{ steps.version.outputs.version }}
-          body_path: changelog.md
+          body: ${{ steps.version.outputs.notes }}
           draft: false
           prerelease: false
+          fail_on_unmatched_files: true
           files: |
-            dist/**/*.dmg
-            dist/**/*.zip
-            dist/**/latest-mac.yml
-            dist/**/*.blockmap
-          generate_release_notes: false
+            dist/release/AKRA-${{ steps.version.outputs.version }}.zip
+            dist/release/latest.json
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      
-      - name: Publish to npm (if applicable)
-        if: false
-        run: npm publish
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

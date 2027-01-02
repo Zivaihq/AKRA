@@ -133,6 +133,7 @@ app.getPath = (name) => {
 app.setPath = () => {};
 app.getAppPath = () => ROOT;
 app.getVersion = () => {
+  if (process.env.AKRA_VERSION) return process.env.AKRA_VERSION;
   try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version || '1.2.30'; } catch (_) { return '1.2.30'; }
 };
 app.getName = () => 'AKRA';
