@@ -100,7 +100,12 @@ function MetalLayer() {
       timer = window.setTimeout(() => { timer = 0; scan(); }, 80);
     };
     scan();
-    const observer = new MutationObserver(schedule);
+    // Typing in the bar changes its DOM many times a second and never moves a
+    // board main button. Skip those mutations instead of rescanning layout.
+    const observer = new MutationObserver((mutations) => {
+      const onlyBar = mutations.every((m) => m.target instanceof Element && m.target.closest('#typing-bar-wrap, #typing-bar'));
+      if (!onlyBar) schedule();
+    });
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'disabled'] });
     window.addEventListener('resize', schedule, { passive: true });
     window.addEventListener('scroll', schedule, { passive: true, capture: true });

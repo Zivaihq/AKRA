@@ -1297,7 +1297,10 @@
         event.stopPropagation();
         post({ type: 'tb-stop' });
       });
-      const cluster = pill.lastElementChild;
+      // The pill's last child is the drawer trigger. The stop button belongs in
+      // the right-hand controls cluster just before it, not on the drawer.
+      const drawer = pill.lastElementChild;
+      const cluster = drawer && drawer.previousElementSibling;
       if (cluster) cluster.insertBefore(stop, cluster.firstElementChild);
       else pill.appendChild(stop);
     }

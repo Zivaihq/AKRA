@@ -119,13 +119,13 @@ function SettingsSwitch({ on, onClick, label }: { on: boolean; onClick: () => vo
       aria-checked={on}
       aria-label={label}
       onClick={onClick}
-      className={`relative h-[20px] w-[34px] shrink-0 rounded-full border transition-colors cursor-pointer ${
-        on ? 'border-amber-300/60 bg-amber-400/80' : 'border-white/20 bg-white/10'
+      className={`relative h-[20px] w-[34px] shrink-0 border transition-colors cursor-pointer ${
+        on ? 'border-white bg-white' : 'border-white/25 bg-white/10'
       }`}
     >
       <span
-        className={`absolute top-1/2 size-[14px] -translate-y-1/2 rounded-full transition-all ${
-          on ? 'left-[17px] bg-white' : 'left-[3px] bg-white/60'
+        className={`absolute top-1/2 size-[14px] -translate-y-1/2 transition-all ${
+          on ? 'left-[17px] bg-black' : 'left-[3px] bg-white/60'
         }`}
       />
     </button>
@@ -156,6 +156,7 @@ function ZivaiMark({ className = '' }: { className?: string }) {
 export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProps) {
   const [query, setQuery] = useState('');
   const [caretPosition, setCaretPosition] = useState(0);
+  const [promptScroll, setPromptScroll] = useState(0);
   const [isListening, setIsListening] = useState(false);
   const [isFocused, setIsFocused] = useState(true);
   const [isTyping, setIsTyping] = useState(false);
@@ -491,6 +492,7 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
     }
   }, []);
 
+
   // Voice level oscillation fallback, running only while actually listening.
   useEffect(() => {
     if (!isListening && mic.state !== 'live') {
@@ -775,6 +777,24 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
   // transparent-input overlay; anything with newlines switches the pill to a
   // growable, scrollable textarea so the source stays exactly as it arrived.
   const multiline = query.includes('\n');
+
+  // The single-line visual text layer does not wrap or scroll. Keep the caret
+  // inside the visible width by moving the text layer left, like a real input.
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    const wrapEl = el?.parentElement;
+    if (!el || !wrapEl || multiline) { setPromptScroll(0); return; }
+    const caretEl = wrapEl.querySelector('.tb-caret') as HTMLElement | null;
+    if (!caretEl) return;
+    const caretLeft = caretEl.offsetLeft;
+    const viewW = wrapEl.clientWidth;
+    setPromptScroll((prev) => {
+      let next = prev;
+      if (caretLeft - next > viewW - 6) next = caretLeft - viewW + 6;
+      else if (caretLeft - next < 0) next = Math.max(0, caretLeft - 6);
+      return next;
+    });
+  }, [query, caretPosition, multiline]);
   useLayoutEffect(() => {
     const el = inputRef.current;
     if (!el) return;
@@ -1338,20 +1358,25 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
               </span>
             </div>
           ) : (
-            <div className="flex items-center pointer-events-none select-none text-[19px] font-normal tracking-[-0.015em] text-white h-full overflow-hidden whitespace-pre">
-              <span className="mac-text-shadow">{textBefore}</span>
-              <span
-                className={`w-[2.3px] h-[27px] rounded-full ${
-                  isTyping ? 'cursor-solid' : 'animate-cursor-blink'
-                } mac-cursor-glow mx-[0.5px] shrink-0 inline-block align-middle`}
-                style={{
-                  background: amberGlow
-                    ? 'linear-gradient(180deg, #FFFFFF 0%, #FFFFFF 62%, #FDE68A 84%, #F59E0B 100%)'
-                    : '#FFFFFF',
-                  boxShadow: amberGlow ? undefined : '0 0 10px rgba(255,255,255,0.4)',
-                }}
-              />
-              <span className="mac-text-shadow">{textAfter}</span>
+            <div className="flex items-center pointer-events-none select-none text-[19px] font-normal tracking-[-0.015em] text-white h-full overflow-hidden whitespace-pre w-full">
+              <div
+                className="tb-prompt-scroll flex items-center shrink-0 whitespace-pre"
+                style={{ transform: `translateX(-${promptScroll}px)` }}
+              >
+                <span className="mac-text-shadow">{textBefore}</span>
+                <span
+                  className={`tb-caret w-[2.3px] h-[27px] rounded-full ${
+                    isTyping ? 'cursor-solid' : 'animate-cursor-blink'
+                  } mac-cursor-glow mx-[0.5px] shrink-0 inline-block align-middle`}
+                  style={{
+                    background: amberGlow
+                      ? 'linear-gradient(180deg, #FFFFFF 0%, #FFFFFF 62%, #FDE68A 84%, #F59E0B 100%)'
+                      : '#FFFFFF',
+                    boxShadow: amberGlow ? undefined : '0 0 10px rgba(255,255,255,0.4)',
+                  }}
+                />
+                <span className="mac-text-shadow">{textAfter}</span>
+              </div>
             </div>
           )}
 
@@ -1490,7 +1515,7 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
         {/* Drawer trigger: the white top-left quadrant of the AKRA mark,
             sitting flush on the bottom-right edge of the pill. */}
         <div className="absolute bottom-0 right-0 z-10" onPointerEnter={pulseDrawerRing} onPointerDown={pulseDrawerRing}>
-          <MetalFx preset="chromatic" strength={0.85} variant="circle" theme="light" paused={!drawerRing}>
+          <MetalFx preset="chromatic" strength={0.85} variant="circle" theme="light" paused={!drawerRing} style={{ background: 'transparent' }}>
             <button
               type="button"
               onClick={(e) => {

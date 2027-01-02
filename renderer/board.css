@@ -3615,7 +3615,8 @@
   }
 
   /* Metal overlay is a ring only: no white fill over the button content. */
-  #akra-metal-layer .metal-fx-root { background: transparent !important; }
+  #akra-metal-layer .metal-fx-root,
+  #typing-bar-wrap .metal-fx-root { background: transparent !important; }
 
   /* ============================================================
      AKRA BRAND THEME · Graphite & Lime (tokens.css)

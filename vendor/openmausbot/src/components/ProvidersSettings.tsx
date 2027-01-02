@@ -8,6 +8,7 @@ import { cn } from "@/lib/cn";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { SETTINGS_INPUT, SettingsEmptyRow, SettingsField, SettingsGroup, SettingsRows, StatusDot } from "./SettingsPrimitives";
 import { BotAvatar } from "./Avatar";
+import { ProviderAcpSessions } from "./ProviderAcpSessions";
 
 interface ModelOption {
   id: string;
@@ -113,6 +114,7 @@ export function ProvidersSettings() {
   const [envOpen, setEnvOpen] = useState(false);
   const [envDraft, setEnvDraft] = useState<Record<string, string>>({});
   const [usage, setUsage] = useState<UsageRow[] | null>(null);
+  const [usageError, setUsageError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
   const load = useCallback(async (refresh = false) => {
@@ -132,9 +134,13 @@ export function ProvidersSettings() {
 
   useEffect(() => {
     if (!data) return;
+    setUsageError(null);
     void api<{ usage: UsageRow[] }>("/api/coding-agents/usage")
       .then((answer) => setUsage(Array.isArray(answer.usage) ? answer.usage : []))
-      .catch(() => setUsage(null));
+      .catch((cause) => {
+        setUsage(null);
+        setUsageError(cause instanceof Error ? cause.message : String(cause));
+      });
   }, [data]);
 
   const visible = useMemo(() => (data?.instances ?? []).filter((one) => !one.hidden), [data]);
@@ -313,7 +319,7 @@ export function ProvidersSettings() {
                       {instance.displayName}
                       {instance.accountName && <span className="text-ink-secondary"> · {instance.accountName}</span>}
                     </span>
-                    <span className="truncate text-[13px] leading-[18px] text-ink-secondary">
+                    <span className="whitespace-normal break-words text-[13px] leading-[18px] text-ink-secondary">
                       <StatusDot tone={stateTone(instance.state)} />
                       {STATE_TEXT[instance.state]}
                       {instance.account?.email ? ` · ${instance.account.email}` : ""}
@@ -492,7 +498,8 @@ export function ProvidersSettings() {
       {/* Usage limits and sources */}
       <SettingsGroup block="providers-usage" label="Usage limits" description="Plan windows reported by the connected coding agents, pooled across accounts.">
         <SettingsRows>
-          {(usage ?? []).length === 0 && <SettingsEmptyRow>No usage limits reported yet.</SettingsEmptyRow>}
+          {usageError && <div role="alert" className="border-b border-hairline px-4 py-2 text-[12px] text-danger">Usage limits could not be loaded: {usageError}</div>}
+          {!usageError && (usage ?? []).length === 0 && <SettingsEmptyRow>No usage limits reported yet.</SettingsEmptyRow>}
           {(usage ?? []).map((row) => (
             <div key={row.id} className="flex min-h-11 items-center justify-between gap-3 px-4 py-2 text-[13px]">
               <span className="flex items-center gap-2 text-ink"><StatusDot tone={row.ok ? "success" : "warning"} />{row.name}</span>
@@ -507,7 +514,7 @@ export function ProvidersSettings() {
         <SettingsRows>
           {(data?.acp.suggestions ?? []).map((entry) => (
             <div key={entry.id} className="flex min-h-11 items-center justify-between gap-3 px-4 py-2 text-[13px]">
-              <span className="flex min-w-0 flex-col"><span className="text-ink">{entry.name}</span><span className="truncate text-[12px] text-ink-secondary">{entry.note}</span></span>
+              <span className="flex min-w-0 flex-col"><span className="text-ink">{entry.name}</span><span className="whitespace-normal break-words text-[12px] text-ink-secondary">{entry.note}</span></span>
               <code className="shrink-0 rounded bg-ink/[0.05] px-1.5 py-0.5 font-mono text-[11px] text-ink">{entry.command}</code>
             </div>
           ))}
@@ -515,11 +522,7 @@ export function ProvidersSettings() {
       </SettingsGroup>
 
       {/* ACP session management: every coding agent's local sessions, with real Logout and Delete actions. */}
-      {(() => {
-        const Component = require("./ProviderAcpSessions").ProviderAcpSessions as typeof import("./ProviderAcpSessions.js").ProviderAcpSessions;
-        const providers = (data?.instances ?? []).filter((one) => !one.hidden);
-        return <Component providers={providers} />;
-      })()}
+      <ProviderAcpSessions providers={(data?.instances ?? []).filter((one) => !one.hidden)} />
       <span className="sr-only" data-providers-escaped="">{esc("")}</span>
     </div>
   );
