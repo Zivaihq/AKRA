@@ -14,6 +14,7 @@ import {
   changedPaths,
   configChangeRows,
   flushAdminActivity,
+  mcpAccessChangeRows,
   parseActivityWhat,
   pruneAdminActivity,
   readAdminActivityRange,
@@ -26,6 +27,15 @@ import { bindDecisionRetention, DEFAULT_DECISION_RETENTION_DAYS, type DecisionRo
 import { removeTempDir } from "./testing/cleanup.ts";
 
 const dirs: string[] = [];
+
+it("keeps personal MausBot access changes out of the team audit", () => {
+  const selection = { before: {}, after: { mcpOptIns: ["notes"] } };
+  const rows = mcpAccessChangeRows([
+    { id: "personal", name: "MausBot", ...selection },
+    { id: "team", name: "Team bot", ...selection },
+  ], (id) => id === "personal");
+  expect(rows).toMatchObject([{ target: { id: "team" }, changed: ["mcpOptIns"] }]);
+});
 const tempDir = () => {
   const dir = mkdtempSync(join(tmpdir(), "omb-admin-activity-"));
   dirs.push(dir);
@@ -62,10 +72,12 @@ describe("what a row records", () => {
       {
         signIn: { admins: ["boss@example.test"], members: ["ada@example.test"] },
         budgets: { monthlyUsd: 250 },
+        customerCaps: { north: { monthlyTokens: 9 } },
         mcpServers: { github: { url: "https://mcp.example.test", headers: { Authorization: "Bearer ghp_abcdefghijklmnopqrstuvwxyz0123456789" }, env: { TEAM: "ops" } } },
       },
     );
     expect(rows.map((row) => row.category).sort()).toEqual(["budget", "mcp", "people"]);
+    expect(auditValues(rows.find((row) => row.category === "budget")!.after!)).toEqual({ "budgets.monthlyUsd": 250, "customerCaps.north.monthlyTokens": 9 });
     const people = rows.find((row) => row.category === "people")!;
     expect(people.changed).toEqual(["signIn.members"]);
     expect(auditValues(people.after!)).toEqual({ "signIn.members": ["ada@example.test"] });

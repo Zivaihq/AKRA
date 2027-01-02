@@ -33,7 +33,7 @@ import {
 import { admitSkillFiles, skillFileRefusalWords } from "../shared/skill-files.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { productName } from "./brand.ts";
-import { createTeamPackageExport, TeamExportError, type ExportablePackageSkill, type TeamExportSkip } from "./package-export.ts";
+import { createTeamPackageExport, selectedOnlyServerMarkers, TeamExportError, type ExportablePackageSkill, type TeamExportSkip } from "./package-export.ts";
 import type { Routine } from "./routines.ts";
 import { publicTemplate } from "./share-allow-list.ts";
 import { COMMUNITY_MAX_BYTES, COMMUNITY_MAX_FILES, type CommunityPublisher } from "./share-publish.ts";
@@ -53,6 +53,7 @@ export interface ShareHostDeps {
   bots(): readonly BotRecord[];
   groups(): readonly GroupRecord[];
   routines(): readonly Routine[];
+  mcpServers?(): Readonly<Record<string, unknown>> | undefined;
   brief(section: string): string | undefined;
   collectTeamSkills(bots: readonly BotRecord[], selection: "all"):
     | { ok: true; skillsByBot: Map<string, ExportablePackageSkill[]>; skipped: TeamExportSkip[] }
@@ -100,7 +101,7 @@ const SKIP_WORDS: Record<string, string> = {
   picture_too_large: "a picture over 64 KB", picture_invalid: "a picture that couldn't be read", files_not_shared: "files attached to a routine",
   lead_not_in_group_chat: "a group chat goal whose lead isn't in the chat", skill_changed: "a skill that changed while it was being shared",
   skill_conflict: "a skill two bots have in different versions", bot_skill_limit: "skills past a bot's limit", team_skill_limit: "skills past the department's limit",
-  skill_off: "skills switched off on the bot",
+  skill_off: "skills switched off on the bot", selected_only_server: "an app chosen for specific bots",
 };
 /** The line a template gets when its bot or department has no words of its own; a card leaves it out. */
 const plainTagline = (scope: TemplateScope) => `A ${scope === "bot" ? "bot" : "department"} shared from ${productName()}.`;
@@ -221,11 +222,23 @@ export function readFolderFromDisk(chosen: string): ShareFolderFiles {
   return files;
 }
 
+/** Refuses a path under `dir` whose folder or file is already a link: a planted link must not send a template's files elsewhere. */
+function withoutLink(dir: string, parts: readonly string[]): void {
+  let current = dir;
+  for (const part of parts) {
+    current = join(current, part);
+    const found = lstatSync(current, { throwIfNoEntry: false });
+    if (found?.isSymbolicLink()) throw new ShareError("A link is already in the folder chosen for this template. Choose another folder, or remove the link.", 409);
+  }
+}
+
 export function writeFolder(dir: string, files: Record<string, string | Uint8Array>): void {
   mkdirSync(dir, { recursive: true });
+  if (lstatSync(dir).isSymbolicLink()) throw new ShareError("A link is already in the folder chosen for this template. Choose another folder, or remove the link.", 409);
   for (const [path, value] of Object.entries(files)) {
     const target = join(dir, ...path.split("/"));
     if (!inside(dir, target)) continue;
+    withoutLink(dir, path.split("/"));
     mkdirSync(join(target, ".."), { recursive: true });
     writeFileSync(target, value);
   }
@@ -409,7 +422,7 @@ export function createShareHost(deps: ShareHostDeps) {
         skillsByBot: skills.skillsByBot,
         skillSelection: "all",
         avatars,
-        mcpServers: {},
+        mcpServers: selectedOnlyServerMarkers(deps.mcpServers?.()),
         skipped,
         // Connections never travel in a template, so a key in one doesn't keep it from being published.
         beforeRedaction: (definition) => { credential = scrubTree({ ...definition, connections: undefined }).counts.secrets > 0; },
@@ -552,7 +565,9 @@ export function createShareHost(deps: ShareHostDeps) {
       if (!lstatSync(parent).isDirectory()) throw new ShareError("Choose a folder, not a file.");
       const { slug, files } = this.files(id);
       const dir = join(parent, slug);
-      if (existsSync(dir) && lstatSync(dir).isSymbolicLink()) throw new ShareError("A link with the template's name is already in that folder.");
+      const existing = lstatSync(dir, { throwIfNoEntry: false });
+      if (existing?.isSymbolicLink()) throw new ShareError("A link with the template's name is already in that folder.");
+      if (existing && !existing.isDirectory()) throw new ShareError("A file with the template's name is already in that folder.");
       writeFolder(dir, files);
       return dir;
     },

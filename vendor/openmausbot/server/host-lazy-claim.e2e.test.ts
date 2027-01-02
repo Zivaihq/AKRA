@@ -1,11 +1,14 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { createInterface } from "node:readline";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeFileAtomic } from "./atomic.ts";
-import { CONTROL_HANDED_BACK, CONTROL_REFUSAL_PLAIN, CONTROL_WAITED_HELD, controlRefusal, createControlClient } from "./control-client.ts";
+import { CONTROL_HANDED_BACK, CONTROL_REFUSAL_PLAIN, CONTROL_TURN_ENDED, CONTROL_WAITED_HELD, controlRefusal, createControlClient } from "./control-client.ts";
 import { computerPersonAwayText } from "./computer-wait.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { freePortBlock } from "./testing/ports.ts";
@@ -19,7 +22,7 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const CALL_WAIT_MS = hostTimeout(5_000);
 const ACT_WITHIN_MS = hostTimeout(1_000);
 
-describe("lazy host claim and pin on use (issue #1650)", () => {
+describe("lazy host claim and pin on use (issue #1650)", { timeout: hostTimeout(60_000) }, () => {
   let home = "";
   let data = "";
   let ui = "";
@@ -28,6 +31,7 @@ describe("lazy host claim and pin on use (issue #1650)", () => {
   let finishFile = "";
   let output = "";
   let child: ChildProcess | null = null;
+  let startedWith = "";
   let base = "";
 
   // No Local VM anywhere, so an Auto turn falls past attachLocalVm to the host fallback.
@@ -45,8 +49,8 @@ describe("lazy host claim and pin on use (issue #1650)", () => {
     expect(result.status, `${method} ${path}: ${JSON.stringify(result.body)}`).toBeLessThan(400);
     return result.body;
   };
-  async function until<T>(read: () => T | Promise<T>, accept: (value: T) => boolean): Promise<T> {
-    const end = Date.now() + 20_000;
+  async function until<T>(read: () => T | Promise<T>, accept: (value: T) => boolean, timeout = hostTimeout(20_000)): Promise<T> {
+    const end = Date.now() + timeout;
     for (;;) {
       const value = await read();
       if (accept(value)) return value;
@@ -79,7 +83,15 @@ describe("lazy host claim and pin on use (issue #1650)", () => {
     (readRegistry(data).bots as any[])
       .find((bot: any) => bot.id === botId)?.tasks.find((task: any) => task.threadId === threadId);
 
+  /** The tests that start the server alike share one, in one home; a test that needs another gets a new home for it. */
   async function start(env: Record<string, string> = {}) {
+    const wanted = JSON.stringify(env);
+    if (child && startedWith === wanted) return;
+    if (startedWith && startedWith !== wanted) {
+      await dropHome();
+      makeHome();
+    }
+    startedWith = wanted;
     const port = await freePortBlock([0, 1]);
     base = `http://127.0.0.1:${port}`;
     output = "";
@@ -106,7 +118,7 @@ describe("lazy host claim and pin on use (issue #1650)", () => {
     await until(async () => {
       if (proc.exitCode !== null) throw new Error(`server exited during boot:\n${output}`);
       try { return (await fetch(base + "/api/health")).ok; } catch { return false; }
-    }, Boolean).catch((error: unknown) => {
+    }, Boolean, hostTimeout(45_000)).catch((error: unknown) => {
       if (proc.exitCode !== null) throw error;
       throw new Error(`the server was running and not yet healthy when the wait ended; it had printed:\n${output}`, { cause: error });
     });
@@ -123,7 +135,7 @@ describe("lazy host claim and pin on use (issue #1650)", () => {
   // Full access, the default, is the person's grant to use this computer without asking; every other level asks.
   const ASKS = "ask";
 
-  beforeEach(async () => {
+  function makeHome() {
     home = mkdtempSync(join(tmpdir(), "omb-host-lazy-claim-"));
     data = join(home, "data");
     ui = join(home, "static");
@@ -144,16 +156,21 @@ describe("lazy host claim and pin on use (issue #1650)", () => {
       driver: "claudeAgent", config: { cli: join(ROOT, "server/testing/fake-claude-cli.ts") },
       environment: { FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_DUMP: dumpFile, FAKE_CLAUDE_SLOW_FINISH_GATE: finishFile },
     } } }));
-  });
-  afterAll(async () => {
+  }
+  async function dropHome() {
     await stop();
     if (home) await removeTempDir(home);
+    home = startedWith = "";
+  }
+  beforeEach(() => {
+    if (home) resetTurn();
+    else makeHome();
   });
-  afterEach(async () => {
-    await stop();
-    if (home) await removeTempDir(home);
-    home = "";
+  // What a failed test left running must not reach the next one, or its own retry.
+  afterEach(async ({ task }) => {
+    if (task.result?.state === "fail") await dropHome();
   });
+  afterAll(dropHome);
 
   itAutoHost("never offers a computer to a call through the Bot API, on Auto, on this computer or on a private desktop", async () => {
     await start({ FAKE_CLAUDE_VERSION: "2.1.284" });
@@ -275,7 +292,7 @@ describe("lazy host claim and pin on use (issue #1650)", () => {
     await control("release");
     await idle(holder.bot.id, holder.threadId);
     await idle(waiter.bot.id, waiter.threadId);
-  }, 60_000);
+  });
 
   itAutoHost("a person's hold past the wait ceiling is not waited for: the turn is told to stop and say so", async () => {
     const ceilingMs = 2_000;
@@ -296,13 +313,13 @@ describe("lazy host claim and pin on use (issue #1650)", () => {
     expect(first.ms).toBeLessThan(CALL_WAIT_MS);
     const again = await timed(gate(computer));
     expect(again.value).toEqual(away);
-    expect(again.ms).toBeLessThan(500);
+    expect(again.ms, "told at once, not after another wait").toBeLessThan(ceilingMs - 200);
     expect(controlRefusal(again.value)).toContain("tell the person you are waiting for them to hand control back");
     await control("release");
     expect(await gate(computer)).toEqual({ held: false, helpOpen: false });
     writeFileSync(finishFile, "finish");
     await idle(bot.id, task.threadId);
-  }, 60_000);
+  });
 
   itAutoHost("a call waiting behind another turn never goes through once its own turn is stopped", async () => {
     await start();
@@ -328,7 +345,7 @@ describe("lazy host claim and pin on use (issue #1650)", () => {
     writeFileSync(finishFile, "finish");
     await idle(holder.bot.id, holder.threadId);
     await idle(waiter.bot.id, waiter.threadId);
-  }, 60_000);
+  });
 
   itAutoHost("never asks at Full access, the default: the first screen call goes straight through", async () => {
     await start();
@@ -346,7 +363,7 @@ describe("lazy host claim and pin on use (issue #1650)", () => {
     expect(cards).toEqual([]);
     writeFileSync(finishFile, "finish");
     await idle(bot.id, task.threadId);
-  }, 60_000);
+  });
 
   itAutoHost("asks once before the first screen call below Full access, in plain words naming the app and the site", async () => {
     await start();
@@ -367,6 +384,7 @@ describe("lazy host claim and pin on use (issue #1650)", () => {
     const unanswered = await first;
     expect(unanswered.value).toEqual({ held: true, helpOpen: false, blockedReason: YOUR_COMPUTER_WAITING });
     expect(unanswered.ms).toBeGreaterThanOrEqual(CALL_WAIT_MS - 200);
+    expect((await threadState(bot.id, task.threadId))?.activity, "the bot may work on something else meanwhile").toBe("working");
     expect(savedTask(bot.id, task.threadId)).not.toHaveProperty("surface");
     expect(await withAnswer(base, task.threadId, client.state(true))).toEqual({ held: false, helpOpen: false });
     // One answer covers the request: later calls go straight through, with no second card.
@@ -376,7 +394,7 @@ describe("lazy host claim and pin on use (issue #1650)", () => {
     expect(cards.map((message: any) => message.card.answered)).toEqual(["allow"]);
     writeFileSync(finishFile, "finish");
     await idle(bot.id, task.threadId);
-  }, 60_000);
+  });
 
   itAutoHost("a No is an answer, not a failure: the screen stays untouched and the bot is told to finish another way", async () => {
     await start();
@@ -398,7 +416,7 @@ describe("lazy host claim and pin on use (issue #1650)", () => {
     expect(savedTask(bot.id, task.threadId)).not.toHaveProperty("surface");
     writeFileSync(finishFile, "finish");
     await idle(bot.id, task.threadId);
-  }, 60_000);
+  });
 
   itAutoHost("a question the request outlives is closed, and answers nothing", async () => {
     await start();
@@ -415,7 +433,7 @@ describe("lazy host claim and pin on use (issue #1650)", () => {
     const closed = (await apiOk("GET", `/api/threads/${task.threadId}/messages?limit=200`)).messages
       .find((message: any) => message.card?.requestId === card.requestId)?.card;
     expect(closed).toMatchObject({ answered: "deny", dismissed: true });
-  }, 60_000);
+  });
 
   itAutoHost("asks again on the next request, and never when the person picked this computer themselves", async () => {
     await start();
@@ -444,7 +462,7 @@ describe("lazy host claim and pin on use (issue #1650)", () => {
     expect(await cards()).toBe(2);
     writeFileSync(finishFile, "finish");
     await idle(bot.id, task.threadId);
-  }, 60_000);
+  });
 
   // Like the tests above, this needs the desktop driver fixture, which only macOS and Windows have here.
   itAutoHost("never asks in a thread the app pinned to this computer once the bot works on this computer", async () => {
@@ -469,5 +487,67 @@ describe("lazy host claim and pin on use (issue #1650)", () => {
     expect(cards).toHaveLength(0);
     writeFileSync(finishFile, "finish");
     await idle(bot.id, task.threadId);
-  }, 60_000);
+  });
+
+  itAutoHost("never performs a call that was still queued when its turn ended, though the next turn has this computer", async () => {
+    await start();
+    const { bot } = await apiOk("POST", "/api/bots", { name: "Host Queue Bot" });
+    await apiOk("PATCH", `/api/bots/${bot.id}`, { computer: "local", browser: false });
+    const { task } = await apiOk("POST", `/api/bots/${bot.id}/tasks`, {});
+    const say = async (text: string) => {
+      resetTurn();
+      await apiOk("POST", `/api/bots/${bot.id}/messages`, { text, threadId: task.threadId });
+      return mountedComputer(await dumpFor(bot.id));
+    };
+    const finish = async () => { writeFileSync(finishFile, "finish"); await idle(bot.id, task.threadId); };
+    await say("Warm up"); await finish();
+    const computer = await say("Look at the screen");
+
+    let answerFirst!: () => void;
+    const firstMayAnswer = new Promise<void>((settle) => { answerFirst = settle; });
+    let checks = 0;
+    const slowGate = createServer(async (request, response) => {
+      const first = ++checks === 1;
+      if (first) await firstMayAnswer;
+      const real = await fetch(new URL(request.url!, base), { headers: { authorization: request.headers.authorization! } });
+      response.writeHead(first ? 503 : real.status, { "content-type": "application/json" });
+      response.end(await real.text());
+    });
+    await new Promise<void>((settle) => slowGate.listen(0, "127.0.0.1", settle));
+    const gateUrl = new URL(computer.env.OMB_CONTROL_URL);
+    gateUrl.port = String((slowGate.address() as AddressInfo).port);
+    const performed = join(home, "performed");
+    writeFileSync(performed, "");
+    const driver = `require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+      const { id, method, params } = JSON.parse(line);
+      if (method === "tools/call") require("node:fs").appendFileSync(${JSON.stringify(performed)}, params.name + "\\n");
+      if (id != null) console.log(JSON.stringify({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text: "done" }] } }));
+    });`;
+    // The computer server as the engine runs it: one process for as long as the engine lives.
+    const bridge = spawn(computer.command, computer.args, { stdio: ["pipe", "pipe", "ignore"],
+      env: { ...process.env, ...computer.env, OMB_CONTROL_URL: gateUrl.href, OMB_CUA_COMMAND: process.execPath, OMB_CUA_ARGS: JSON.stringify(["-e", driver]) } });
+    try {
+      const answers: any[] = [];
+      createInterface({ input: bridge.stdout! }).on("line", (line) => answers.push(JSON.parse(line)));
+      const ask = (id: number, method: string, name?: string) => bridge.stdin!.write(JSON.stringify({ jsonrpc: "2.0", id, method, params: name ? { name, arguments: {} } : {} }) + "\n");
+      const answer = (id: number) => until<any>(() => answers.find((frame) => frame.id === id)?.result, Boolean);
+      ask(1, "initialize");
+      await answer(1);
+      ask(2, "tools/call", "look");
+      ask(3, "tools/call", "click");
+      ask(4, "ping");
+      await answer(4);
+      await finish();
+      expect(await say("Go on")).toEqual(computer);
+      answerFirst();
+      expect((await answer(3)).content[0].text).toBe(CONTROL_TURN_ENDED);
+      ask(5, "tools/call", "press");
+      expect((await answer(5)).content[0].text).toBe("done");
+      expect(readFileSync(performed, "utf8")).toBe("press\n");
+    } finally {
+      bridge.kill();
+      await new Promise<void>((settle) => slowGate.close(() => settle()));
+    }
+    await finish();
+  });
 });

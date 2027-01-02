@@ -1,13 +1,13 @@
 // Who a Team Cloud bot reports to, kept on its record: `reportsTo`, and `createdBy`, recorded once.
 import { visibilityFromAccess, type BotAccess } from "../shared/bot-access.ts";
 import { botOwner, chiefConflict, ownerEmail } from "../shared/bot-owner.ts";
-import { accessOf } from "./bot-visibility.ts";
+import { accessOf, parseVisibility, storedVisibility } from "./bot-visibility.ts";
 import type { BotRecord, Store } from "./store.ts";
 
 type Owners = Pick<Store, "bots" | "bot" | "patchBot">;
 
-/** `null` hands each bot back to whoever created it. Refused when a Chief would become the second one its new owner has. */
-export function setReportsTo(store: Owners, botIds: readonly string[], email: string | null):
+/** `null` hands each bot back to whoever created it. `keeps`: what whoever owned it before still has by name. Refused when a Chief would become the second one its new owner has. */
+export function setReportsTo(store: Owners, botIds: readonly string[], email: string | null, keeps: "edit" | "nothing" = "edit"):
   { ok: true; bots: BotRecord[] } | { ok: false; reason: "unavailable" | "chief-conflict" } {
   const ids = [...new Set(botIds)];
   if (!ids.every((id) => store.bot(id))) return { ok: false, reason: "unavailable" };
@@ -15,17 +15,18 @@ export function setReportsTo(store: Owners, botIds: readonly string[], email: st
   if (chiefConflict(store.bots.map((bot) => (ids.includes(bot.id) ? { ...bot, reportsTo } : bot)))) return { ok: false, reason: "chief-conflict" };
   for (const id of ids) {
     const bot = store.bot(id)!;
-    if (bot.reportsTo !== reportsTo) store.patchBot(id, { reportsTo, ...handedOver(bot, botOwner({ ...bot, reportsTo })) });
+    if (bot.reportsTo !== reportsTo) store.patchBot(id, { reportsTo, ...handedOver(bot, botOwner({ ...bot, reportsTo }), keeps) });
   }
   return { ok: true, bots: ids.map((id) => store.bot(id)!) };
 }
 
-/** A bot whose sharing was set keeps its visibility with its owner: the new one sees it, and whoever owned it before
- * can still edit it, as with a document handed on. */
-function handedOver(bot: BotRecord, next: string | null): Pick<BotRecord, "access" | "visibility"> | Record<string, never> {
+/** A bot whose sharing was set keeps its visibility with its owner: the new one sees it. */
+function handedOver(bot: BotRecord, next: string | null, keeps: "edit" | "nothing"): Pick<BotRecord, "access" | "visibility"> | Record<string, never> {
   if (bot.access === undefined) return {};
   const before = botOwner(bot), shared = accessOf(bot);
-  const people: BotAccess["people"] = { ...shared.people, ...(before && before !== next ? { [before]: "edit" as const } : {}) };
+  const people: BotAccess["people"] = { ...shared.people };
+  if (before) delete people[before];
+  if (before && keeps === "edit") people[before] = "edit";
   if (next) delete people[next];
   const access = { everyone: shared.everyone, people };
   return { access, visibility: visibilityFromAccess(access, next) };
@@ -49,7 +50,10 @@ export function forgetMember(store: Owners, email: string, share: (bot: BotRecor
     const named = bot.reportsTo === address || bot.createdBy === address;
     const shared = accessOf(bot);
     const added = Object.hasOwn(shared.people, address);
-    if (!looked && !named && !added) continue;
+    // Its owner went in one save and its list in the next: a request that stopped in between left the address there.
+    const seenBy = storedVisibility(bot.visibility);
+    const listed = typeof seenBy === "object" && seenBy.people.some((entry) => ownerEmail(entry) === address);
+    if (!looked && !named && !added && !listed) continue;
     let current = bot;
     if (looked || named) {
       const patch: Partial<BotRecord> = {
@@ -60,10 +64,12 @@ export function forgetMember(store: Owners, email: string, share: (bot: BotRecor
       current = store.patchBot(bot.id, patch) ?? bot;
       if (looked) handedBack.push(current);
     }
-    if (added || (looked && bot.access !== undefined) || (looked && typeof bot.visibility === "object")) {
-      const people = { ...shared.people };
-      delete people[address];
-      share(current, { everyone: shared.everyone, people });
+    if (added || listed || (looked && bot.access !== undefined) || (looked && typeof seenBy === "object")) {
+      const access = { everyone: shared.everyone, people: { ...shared.people } };
+      delete access.people[address];
+      // Security invariant: a leave opens no bot. One whose visibility can't be read stays the Admins' only, whoever its list names.
+      if (parseVisibility(bot.visibility ?? null).ok) share(current, access);
+      else store.patchBot(bot.id, { access });
     }
   }
   return handedBack;

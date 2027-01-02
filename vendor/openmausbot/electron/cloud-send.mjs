@@ -20,6 +20,7 @@ import { collectConnections, releaseConnections, sendConnections } from "./cloud
 import { createMoveKinds, mergeRoutines } from "./cloud-send-kinds.mjs";
 import { createCredentialSends } from "./cloud-send-credentials.mjs";
 import { createMadeProof } from "./cloud-send-made.mjs";
+import { BYTES_AT_ONCE, together } from "./cloud-send-together.mjs";
 import { moveCheck, patientSession, rowIdChunks, unanswered } from "./cloud-send-check.mjs";
 import { addCounts, countsOf, parseSendState } from "./cloud-send-state.mjs";
 import nativeText from "./native-text.cjs";
@@ -90,12 +91,14 @@ const pick = (source, names) => Object.fromEntries(names.filter((name) => source
 
 /** A bot's fields for some parts, as My Cloud's PATCH takes them: never Custom approval, which only this computer's own
  * window can grant. */
-export function botPatch(bot, parts) {
+export function botPatch(bot, parts, keepsSelection = false) {
   const body = {};
   for (const part of parts) {
     const names = BOT_PARTS[part];
     if (names) Object.assign(body, pick(bot, names));
   }
+  if (Array.isArray(body.mcpServers)) delete body.mcpOptIns;
+  if (keepsSelection && parts.includes("tools")) Object.assign(body, body.mcpOptIns?.length ? { mcpServers: null } : { mcpOptIns: null });
   if (body.approvalMode === "custom") delete body.approvalMode;
   if (record(body.modelSelection)) body.modelSelection = pick(body.modelSelection, ["instanceId", "model", "effort", "variant"]);
   if (parts.includes("model") && record(body.modelSelection)) body.requireAvailableModel = true;
@@ -413,7 +416,7 @@ export function createCloudSend({ local, cloud, handoff, store, onChange = () =>
       const localItems = new Map(mine.items.map((item) => [item.key, item]));
       const cloudItems = new Map(theirs.items.map((item) => [item.key, item]));
       const ctx = { origin, session, result, cloudBots, localItems, cloudItems, planned: new Map(planned.rows.map((row) => [row.key, row])), bots: null, skillLists: new Map(),
-        sentKeys: new Set(), sentParts: {}, keepCreated: new Set(), recorded: new Set(), held: new Set(theirs.held ?? []), owned, move, copy: job.copy, copyChief: Number(takes?.copyChief) >= 1, ownMove: move && !team, summaryRoute, computer: computer?.label ?? null, from: computer ?? null };
+        keepsSelection: theirs.mcpAccess === true, sentKeys: new Set(), sentParts: {}, keepCreated: new Set(), recorded: new Set(), held: new Set(theirs.held ?? []), owned, move, copy: job.copy, copyChief: Number(takes?.copyChief) >= 1, ownMove: move && !team, summaryRoute, computer: computer?.label ?? null, from: computer ?? null };
       const order = { "library-skill": 0, "imported-skill": 0, bot: 1, skill: 2, setting: 3, login: 4, secret: 4, "1password": 5 };
       const automations = new Set(AUTOMATION_KINDS);
       const goRow = async (row) => {
@@ -442,7 +445,7 @@ export function createCloudSend({ local, cloud, handoff, store, onChange = () =>
         progress = null;
         publish();
         try {
-          await sendChatRows(origin, session, latest, result, { everything: move && !job.copy });
+          await sendChatRows(origin, session, latest, result, { everything: move && !job.copy, sizes: ctx.attachmentSizes });
           if (move) await stampHeld(origin, session, latest);
         } catch (error) { result.failed.push({ key: "chats", kind: "chats", label: "Chats", error: sentence(error?.message) ?? "The chats could not be added." }); }
       }
@@ -524,7 +527,7 @@ export function createCloudSend({ local, cloud, handoff, store, onChange = () =>
    * what My Cloud took, and once My Cloud did not take a page, the conversation's later pages wait for the next send too.
    * The attachments those rows name go first, unless My Cloud has them. `result.chats.left`: the conversations that did
    * not all go (a bot answering in one, or My Cloud not taking a page), for the next send. */
-  async function sendChatRows(origin, session, theirs, result, { everything = false } = {}) {
+  async function sendChatRows(origin, session, theirs, result, { everything = false, sizes = new Map() } = {}) {
     const { dataDir, ready, busy, owner: from } = await chatsWaiting(origin, theirs, { everything });
     const kept = entry(origin);
     const total = ready.length;
@@ -540,18 +543,25 @@ export function createCloudSend({ local, cloud, handoff, store, onChange = () =>
         const asked = names.slice(i, i + ATTACHMENT_NAMES);
         const checked = await session.call("POST", "/api/cloud-send/chats/attachments", { names: asked });
         if (!checked.ok) throw refusedError("refused", checked, "My Cloud could not take the chats' attachments.");
-        for (const name of Array.isArray(checked.body?.missing) ? checked.body.missing.filter((name) => asked.includes(name)) : []) {
+        const missing = Array.isArray(checked.body?.missing) ? [...new Set(checked.body.missing)].filter((name) => asked.includes(name)) : [];
+        const refusedBeside = new Set();
+        let started = 0, underWay = 0;
+        const noRoom = (name) => result.failed.push({ key: `attachment:${name}`, kind: "chats", label: "Attachment", error: "My Cloud's room for attachments is full, so an attachment did not go. Its chat went without it." });
+        const sendAttachment = async (name) => {
           const file = await localBytes(`/api/cloud-send/chats/attachment/${name}`);
-          if (!file) continue;
-          const stored = await session.upload(`/api/cloud-send/chats/attachment/${name}`, file, "application/octet-stream");
-          if (stored.status === 413 || stored.status === 507) {
-            result.failed.push({ key: `attachment:${name}`, kind: "chats", label: "Attachment", error: stored.status === 507
-              ? "My Cloud's room for attachments is full, so an attachment did not go. Its chat went without it."
-              : "An attachment is bigger than My Cloud takes, so it did not go. Its chat went without it.", ...(stored.status === 413 ? { final: true } : {}) });
-            continue;
-          }
-          if (!stored.ok) throw refusedError("refused", stored, "My Cloud could not take an attachment of the chats.");
-        }
+          if (!file) return void (refusedBeside.has(name) && noRoom(name));
+          const others = underWay++, turn = ++started;
+          const stored = await session.upload(`/api/cloud-send/chats/attachment/${name}`, file, "application/octet-stream").finally(() => { underWay--; });
+          if (stored.status === 507) {
+            if (others || started !== turn) refusedBeside.add(name);
+            else noRoom(name);
+          } else if (stored.status === 413) {
+            result.failed.push({ key: `attachment:${name}`, kind: "chats", label: "Attachment", error: "An attachment is bigger than My Cloud takes, so it did not go. Its chat went without it.", final: true });
+          } else if (!stored.ok) throw refusedError("refused", stored, "My Cloud could not take an attachment of the chats.");
+        };
+        await together(missing, (name) => sizes.get(name) ?? BYTES_AT_ONCE, sendAttachment);
+        // My Cloud counts an upload that is ending twice against its room, so one refused beside others may fit alone.
+        for (const name of refusedBeside) await sendAttachment(name);
       }
       // Into a team: whose lines on My Cloud become the mover's there.
       const answer = await session.call("POST", "/api/cloud-send/chats", { v: 1, dataDir, ...(from ? { owner: from } : {}),
@@ -714,10 +724,10 @@ export function createCloudSend({ local, cloud, handoff, store, onChange = () =>
 
   async function patchBot(ctx, bot, parts, retry = new Set()) { // `retry` gathers the parts My Cloud could not take just now
     const refused = {};
-    const whole = await ctx.session.call("PATCH", `/api/bots/${bot.id}`, botPatch(bot, parts));
+    const whole = await ctx.session.call("PATCH", `/api/bots/${bot.id}`, botPatch(bot, parts, ctx.keepsSelection));
     if (whole.ok) return refused;
     for (const part of parts) {
-      const body = botPatch(bot, [part]);
+      const body = botPatch(bot, [part], ctx.keepsSelection);
       if (!Object.keys(body).length) continue;
       const one = await ctx.session.call("PATCH", `/api/bots/${bot.id}`, body);
       if (!one.ok) { refused[part] = refusal(one, "My Cloud refused this setting."); if (passing(one)) retry.add(part); }
@@ -748,9 +758,17 @@ export function createCloudSend({ local, cloud, handoff, store, onChange = () =>
     return taken ? `${bot.name} (${ctx.computer})`.slice(0, 80) : bot.name;
   }
 
+  /** A bot picked for selected-only servers goes only to a Cloud that keeps that choice: an older one would drop it and the bot would
+   * lose them. Asked before anything is sent for the bot. */
+  async function assertKeepsSelection(ctx, bot) {
+    if (Array.isArray(bot.mcpServers) || !Array.isArray(bot.mcpOptIns) || !bot.mcpOptIns.length) return;
+    if (!ctx.keepsSelection) throw new CloudSendError("outdated", `My Cloud needs an update before it can keep which apps ${bot.name} was chosen for. Nothing was sent for this bot. It updates by itself.`);
+  }
+
   async function addBot(ctx, row) {
     const bot = (await localBots(ctx)).get(row.id);
     if (!bot) throw new CloudSendError("gone", "This bot is no longer on this computer.");
+    await assertKeepsSelection(ctx, bot);
     const model = record(bot.modelSelection) ? pick(bot.modelSelection, ["instanceId", "model", "effort", "variant"]) : null;
     // A bot that moves into a team gets a main chat of the team's own there; its chats with the person arrive as theirs.
     const base = { id: bot.id, ...(team ? {} : { threadId: bot.threadId }), name: await arrivingName(ctx, bot), useDefaults: false };
@@ -796,6 +814,7 @@ export function createCloudSend({ local, cloud, handoff, store, onChange = () =>
   async function updateBot(ctx, row) {
     const bot = (await localBots(ctx)).get(row.id);
     if (!bot) throw new CloudSendError("gone", "This bot is no longer on this computer.");
+    if ((row.parts ?? []).includes("tools")) await assertKeepsSelection(ctx, bot);
     const parts = row.parts ?? [];
     const fields = parts.filter((part) => part !== PICTURE_PART && !MOVE_BOT_PARTS[part]);
     const retry = new Set(), refused = fields.length ? await patchBot(ctx, bot, fields, retry) : {};

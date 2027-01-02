@@ -1325,14 +1325,14 @@ provider outage. So on a Cloud home (`server/engine-memory.ts`):
   server is -800 and Caddy -900, so the health check is the last to go, and
   the root supervisor that restarts them is -1000, never picked. When memory
   runs out the kernel takes a bot's process, never the workspace.
-- **OpenCode, omp and Grok Build reach OpenMausBot's own tools over HTTP.**
+- **OpenCode, omp, Grok Build and GitHub Copilot reach OpenMausBot's own tools over HTTP.**
   The agents, browser, computer, Data, Email and phone servers are endpoints of
   this server (`/api/internal/mcp-http/<name>`, `server/routes/own-mcp-http.ts`)
   with the turn's capability in the Authorization header, instead of a Node
   proxy process each (about 20–30 MB PSS and 7 threads apiece, all counted
-  against the pids limit) in every session. Grok Build gets this in each session
-  whose `initialize` answer says `mcpCapabilities.http` (its engine process
-  always says so); otherwise it keeps the stdio proxies. In the bot box the engine reaches the endpoint the way its proxies
+  against the pids limit) in every session. Grok Build and GitHub Copilot get this in
+  each session whose `initialize` answer says `mcpCapabilities.http` (their engine
+  processes always say so); otherwise they keep the stdio proxies. In the bot box the engine reaches the endpoint the way its proxies
   did, through the box's bridge to the harness gate. A server behind a tool
   selection keeps its stdio gate; the person's own servers and the connected
   apps' connector are unchanged. `OMB_OWN_MCP_HTTP=0` puts every engine back on
@@ -1403,6 +1403,7 @@ start.
 | `OMB_CLOUD_EDGE_ACME_EMAIL` | With `OMB_CLOUD_EDGE_TLS=1`: a fallback CA for when Let's Encrypt refuses a certificate (its rate limits, say). The address of the account ZeroSSL's ACME endpoint gets: Caddy creates that account by itself from the address, with no sign-up or key to set. Let's Encrypt stays first and keeps its own account, and whichever CA issued the certificate stays on the volume. Unset or empty: Let's Encrypt alone. Anything but one plain address stops the home with a message naming the variable. It has no default; the operator sets it. |
 | `OMB_CLOUD_TRUSTED_PROXIES` | Only when the owner's own proxy stands in front: its addresses or ranges (`10.0.0.5`, `10.0.0.0/24`, `private_ranges`), separated by spaces or commas, at most 32. Unset: none. A `/0` range, a host name or anything else stops the home with a message naming the variable. |
 | `OMB_CLOUD_CLIENT_IP_HEADER` | The header those proxies put the client's address in. Default `X-Forwarded-For`; it needs `OMB_CLOUD_TRUSTED_PROXIES`. |
+| `OMB_CLOUD_EDGE_HOST_REWRITTEN` | `1`: the hosting proxy in front replaces `Host` with the machine's private address, so the edge puts `OMB_PUBLIC_URL`'s name back. It needs `OMB_CLOUD_TRUSTED_PROXIES` and does not go with `OMB_CLOUD_EDGE_TLS` or `OMB_CLOUD_TUNNEL_TOKEN`. Unset or `0`: `Host` is taken as it comes. |
 | `OMB_CLOUD_TUNNEL_TOKEN` | For a server with no inbound port: the connector token of the home's own Cloudflare tunnel. `OMB_PUBLIC_URL` is then the tunnel's address. Not with `OMB_CLOUD_EDGE_TLS`. |
 
 **Its own domain (`OMB_CLOUD_EDGE_TLS=1`).** The agent publishes the
@@ -1436,6 +1437,23 @@ gateway lets anything that arrives from it name a client, so do it only when
 no port is published on `[::]` (Docker's proxy sends IPv6 clients from there
 too). Only the named peers are believed, and only the last address they add,
 so a client's own `X-Forwarded-For` or `Cf-Connecting-IP` changes nothing.
+
+**A hosting proxy that rewrites the `Host` header
+(`OMB_CLOUD_EDGE_HOST_REWRITTEN=1`).** The edge answers only for its public
+name, so behind such a proxy every page would be 403 while `/api/health`, which
+also answers by address, says all is well. With the setting, a request gets the
+public name before the edge's host rules when it comes from an address in
+`OMB_CLOUD_TRUSTED_PROXIES`, carries the client address header, and comes
+neither from loopback, nor from an address the machine had at start, nor in on
+loopback, nor from the very address it connected to. Such a local request keeps
+its own `Host` (403 for a wrong one) and is counted as itself whatever client it
+names. One local case is left: a process that connects from an address the
+machine got after its start to another of its own can name a client, which
+changes only whose lockout its failed codes count toward, never who is signed
+in. All this rests on the machine's port being reachable
+only through the proxy: name the proxy's own address if other machines share
+its private network. The proxy's original name is lost, so every name it
+forwards to the home is served as the public one.
 
 **No inbound port: a Cloudflare tunnel.** The same managed tunnel as
 `openmausbot serve --tunnel`, one per server: the control plane's
@@ -2700,6 +2718,16 @@ of each per kind, replaced, any older than 35 days dropped with the next save, s
 the person to every device that opens that Cloud, and beside it in the page's own storage, so a save the server refuses
 still rests the card there. Cloud browser minutes never reach a page (the Cloud opens its own browser instead and tells
 only the Admin), so they have no card.
+
+**Desktop suggestions** use the same Cloud eligibility rules as the missed runs line. A personal chat can show
+**Compare plans** under its newest result when a scheduled, recurring automation finished successfully in the
+last 24 hours and its bot can run away from this computer. A separate suggestion can appear after pairing a
+phone with this computer. Each appears once per local app profile, with at least 14 days between them.
+Turning off **Promotional messages** hides both. Neither sends a message, calls a model or starts a checkout.
+
+If you open plans from chat and keep the dialog open until your Cloud is ready, you can review moving that
+bot and its routines to My Cloud. Nothing moves until you confirm. If you close the dialog, use the bot’s
+**Move to My Cloud** menu item when ready.
 
 **Missed runs**, under the Automations list beside the keep-awake switch (`src/components/automations/MissedRunsLine.tsx`,
 counted by `src/lib/missed-runs.ts`): one small line, shown only where the popup's own gates would offer a Cloud

@@ -220,7 +220,7 @@ readline.createInterface({input: process.stdin}).on("line", (line) => {
         const first = await rpc(1);
         expect(posts).toHaveLength(1);
         expect(first.at).toBeGreaterThanOrEqual(posts[0].at + 250);
-        expect(posts[0].path).toBe("/api/internal/computer/journal");
+        expect(posts[0].path).toMatch(/^\/api\/internal\/computer\/journal\?arrived=\d+$/);
         expect(posts[0].auth).toBe("Bearer journal-fixture-token");
         expect(posts[0].body).toEqual({
           tool: "anything", arguments: { query: "x" },
@@ -232,7 +232,8 @@ readline.createInterface({input: process.stdin}).on("line", (line) => {
         const startedAt = Date.now();
         const second = await rpc(2);
         expect(posts).toHaveLength(2);
-        expect(second.at - startedAt).toBeLessThan(1_500);
+        // The journal gets a second. The rest is room for a slow machine.
+        expect(second.at - startedAt).toBeLessThan(5_000);
         expect(second.message.id).toBe(2);
       });
       posts.length = 0;

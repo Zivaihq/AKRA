@@ -11,22 +11,28 @@ import { CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY } from "../cloud-sharing.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { routineHome, type RoutineHomeDeps, type RoutinePlace } from "../routine-home.ts";
+import { routineBots } from "../routine-lanes.ts";
 import { heldRoutineOf } from "../routine-list.ts";
 import type { Routine, RoutineManager } from "../routines.ts";
 import type { TaskRecord } from "../store.ts";
+import { isClosedKey } from "../thread-starters.ts";
 import { NO_SUCH_TRIGGER } from "../trigger-tools.ts";
 import type { TeamMemberLeftDeps } from "./team-member-left.ts";
 
 export interface TeamRoutinesDeps extends RoutineHomeDeps {
   team: boolean;
   /** index.ts's routines, made after this host. */
-  routines(): Pick<RoutineManager, "listRoutines" | "update" | "removeForBot"> | null;
-  authors: Pick<ReturnType<typeof createCloudRoutineAuthors>, "forget" | "wrote" | "writer" | "remove"> | null;
+  routines(): Pick<RoutineManager, "listRoutines" | "schedulerState" | "update" | "removeForBot"> | null;
+  authors: Pick<ReturnType<typeof createCloudRoutineAuthors>, "forget" | "wrote" | "writer" | "remove" | "persist"> | null;
   /** Runs `work` with `writer` as whoever opens the chats it makes (index.ts's withRoutineWriter). */
   withWriter<T>(writer: string, work: () => T): T;
   tasks(botId: string): ReadonlyArray<Pick<TaskRecord, "threadId" | "title" | "askedAt" | "routineRunId">>;
   /** A new conversation with the bot, opened by (private to) this person. */
   openChat(botId: string, title: string, person: string): string | undefined;
+  /** The bots of a group chat. */
+  roomBots?(groupId: string): readonly string[] | undefined;
+  /** Whose work a webhook is, and what its calls reach (webhooks.ts). */
+  webhook?(id: string): { maker: string | null; botId: string; groupId?: string } | undefined;
   /** Off a team: why this session may not point a routine's results at this conversation (a Cloud home's rule). */
   threadRefusal(auth: RequestAuth, threadId: string): string | null;
 }
@@ -39,19 +45,59 @@ export function createTeamRoutines(deps: TeamRoutinesDeps) {
     const person = home(routine);
     return person === null || person === deps.privateTo(threadId);
   };
-  /** A routine whose writer left runs as `to`'s (a person key; null: nobody's, whose asks go to the Admins), and stops
-   * reporting into a chat of the person who left. */
-  const hand = (id: string, left: string, to: string | null): void => {
-    const writer = to ?? CLOUD_NOBODY_KEY;
-    deps.authors?.forget(id);
-    deps.authors?.wrote(id, writer);
+  /** The person whose work a routine is: whoever last wrote it, else the one whose private chat it lives in. Null for one
+   * outside work wrote, and for a shared one nobody is recorded for. */
+  const author = (id: string): string | null => {
+    const writer = deps.authors?.writer(id);
+    if (!deps.team || writer === CLOUD_OUTSIDE_KEY) return null;
+    if (writer && writer !== CLOUD_NOBODY_KEY) return writer;
     const routine = heldRoutineOf(deps.routines(), id);
-    if (routine?.resultsThreadId && deps.privateTo(routine.resultsThreadId) === left) deps.withWriter(writer, () => deps.routines()!.update(id, { resultsThreadId: null }));
+    return routine ? home(routine) : null;
+  };
+  const closedToAll = (threadId: string): boolean => isClosedKey(deps.privateTo(threadId) ?? undefined);
+  const botsOf = (routine: Routine): readonly string[] => (routine.groupId ? deps.roomBots?.(routine.groupId) : undefined) ?? routineBots(routine);
+  /** Handed over in memory only: nothing runs for who left, and the next request to finish the leave saves it. */
+  const unsaved = new Map<string, string>();
+  const handToNobody = (id: string, left: string): void => {
+    const again = unsaved.has(id);
+    unsaved.set(id, left);
+    try { deps.authors?.wrote(id, CLOUD_NOBODY_KEY); } finally { deps.authors?.forget(id); }
+    if (again) deps.authors?.persist();
+    unsaved.delete(id);
+    const routine = heldRoutineOf(deps.routines(), id);
+    if (routine?.resultsThreadId && deps.privateTo(routine.resultsThreadId) === left) deps.withWriter(CLOUD_NOBODY_KEY, () => deps.routines()!.update(id, { resultsThreadId: null }));
+  };
+  const writtenBy = (id: string): string | undefined => {
+    const writer = deps.authors?.writer(id);
+    return writer === CLOUD_NOBODY_KEY ? unsaved.get(id) ?? writer : writer;
   };
   const field = (body: unknown, key: "botId" | "resultsThreadId" | "name" | "target"): unknown => (body && typeof body === "object" ? (body as Record<string, unknown>)[key] : undefined);
   return {
     home,
     inTurn,
+    author,
+    /** Whether nobody can read this conversation any more (conversation-owners.ts). */
+    closedToAll,
+    /** Whether the routine lives in a conversation closed to everyone, where nobody could read what it does. */
+    homeClosed(id: string): boolean {
+      const routine = heldRoutineOf(deps.routines(), id);
+      return routine !== undefined && isClosedKey(home(routine) ?? undefined);
+    },
+    /** Whether the routine lives in, or reports into, a conversation closed to everyone. */
+    usesClosed(id: string): boolean {
+      const routine = heldRoutineOf(deps.routines(), id);
+      return [routine?.sourceThreadId, routine?.resultsThreadId].some((threadId) => threadId !== undefined && closedToAll(threadId));
+    },
+    /** The routines a template may carry. Security invariant: never one that is someone's alone, not even for that person:
+     * a template is made for others, and its folder is one everybody with the bot can have it read. */
+    forTemplates: (): Routine[] => (deps.routines()?.listRoutines() ?? []).filter((routine) => home(routine) === null),
+    /** Whose work a routine or a webhook is, and every bot it reaches: all those of the group chat it is for. */
+    work(id: string): { author: string | null; botIds: readonly string[] } | undefined {
+      const routine = heldRoutineOf(deps.routines(), id);
+      if (routine) return { author: author(id), botIds: botsOf(routine) };
+      const webhook = deps.webhook?.(id);
+      return webhook && { author: webhook.maker, botIds: [webhook.botId, ...((webhook.groupId ? deps.roomBots?.(webhook.groupId) : undefined) ?? [])] };
+    },
     /** On a team, who a routine's chats are opened as: its person for a private one; the team (nobody, or outside work)
      * for one of a shared place, whoever made it, so everyone who reads that place reads its runs. Null off a team. */
     opener(routine: RoutinePlace & { id: string }): string | null {
@@ -100,10 +146,15 @@ export function createTeamRoutines(deps: TeamRoutinesDeps) {
     },
     /** The leave clean-up's part in routines. */
     leaving: {
-      routines: () => (deps.routines()?.listRoutines() ?? []).map((routine) => ({ id: routine.id, name: routine.name, botId: routine.botId, home: home(routine),
-        writer: deps.authors?.writer(routine.id), files: (routine.attachments ?? []).map((file) => basename(file.path)) })),
+      routines: () => {
+        const routines = deps.routines();
+        if (routines?.schedulerState().unreadable) throw new Error("Saved routines could not be read.");
+        return (routines?.listRoutines() ?? []).map((routine) => ({ id: routine.id, name: routine.name, botId: routine.botId, home: home(routine),
+          writer: writtenBy(routine.id), files: (routine.attachments ?? []).map((file) => basename(file.path)) }));
+      },
       deleteRoutine: (id: string) => { const routine = heldRoutineOf(deps.routines(), id); if (routine) { deps.routines()!.removeForBot(routine.botId, id); deps.authors?.remove(id); } },
-      handRoutine: hand,
-    } satisfies Pick<TeamMemberLeftDeps, "routines" | "deleteRoutine" | "handRoutine">,
+      pauseRoutine: (id: string) => { if (heldRoutineOf(deps.routines(), id)?.enabled) deps.routines()!.update(id, { enabled: false }); },
+      handRoutine: handToNobody,
+    } satisfies Pick<TeamMemberLeftDeps, "routines" | "deleteRoutine" | "pauseRoutine" | "handRoutine">,
   };
 }

@@ -43,13 +43,13 @@ const routine = { id: "r1", name: "Morning sweep", botId: "bot-1", prompt: "Swee
 const clean = (overrides: Partial<BotRecord> = {}) => bot({ soul: "Be brief.", ...overrides });
 
 function host(options: { submit?: (submission: unknown) => Promise<CommunityResult>; signedIn?: boolean; bots?: BotRecord[]; picture?: (bot: BotRecord) => string | undefined; brief?: string;
-  personNames?: Array<string | undefined>; suggestedCredit?: string; skills?: ExportablePackageSkill[] } = {}) {
+  personNames?: Array<string | undefined>; suggestedCredit?: string; skills?: ExportablePackageSkill[]; mcpServers?: Record<string, unknown> } = {}) {
   const dataDir = scratch(), botFolder = scratch();
   const patches: Array<{ messageId: string; card: TemplateCard }> = [];
   const bots = options.bots ?? [bot()];
   const publisher = createCommunityPublisher({ access: () => options.signedIn === false ? null : { kind: "desktop", url: "https://admin.example.com/api/cloud/pages/token", token: "t" } });
   const share = createShareHost({
-    dataDir, bots: () => bots, groups: () => [], routines: () => [routine], brief: () => options.brief,
+    dataDir, bots: () => bots, groups: () => [], routines: () => [routine], brief: () => options.brief, mcpServers: () => options.mcpServers,
     collectTeamSkills: (list) => ({ ok: true, skipped: [], skillsByBot: new Map(list.map((each) => [each.id,
       (options.skills ?? [{ name: "triage", description: "Sort the inbox.", instructions: skillText, enabled: true }]).map((skill) => ({ ...skill }))])) }),
     picture: options.picture ?? (() => undefined), botFolder: (id) => join(botFolder, id),
@@ -62,6 +62,18 @@ function host(options: { submit?: (submission: unknown) => Promise<CommunityResu
 }
 
 describe("making a template", () => {
+  it("reports selected-only servers without including connection details", () => {
+    const helper = clean({ mcpServers: ["crm", "notes"] });
+    const { share } = host({ bots: [helper], mcpServers: {
+      crm: { type: "http", url: "https://crm.example.test/mcp", optIn: true },
+      notes: { type: "http", url: "https://notes.example.test/mcp" },
+    } });
+    const made = share.export({ scope: "bot", bot: helper }, []);
+    expect(made.card.skipped).toContain("an app chosen for specific bots (connections[crm])");
+    const manifest = readFileSync(join(made.dir, "bot.md"), "utf8");
+    expect(manifest).not.toContain("example.test");
+  });
+
   it("writes the bot's folder with no key, memory, chat or connection address, routines paused and apps by name", () => {
     const { share, botFolder } = host();
     const made = share.export({ scope: "bot", bot: bot() }, [routine,
@@ -424,11 +436,11 @@ describe("reading a folder from disk", () => {
 });
 
 describe("the share tool", () => {
-  function call(body: Record<string, unknown>, personMessage: string | null, roots: string[] = []) {
+  function call(body: Record<string, unknown>, personMessage: string | null, roots: string[] = [], more: { bots?: BotRecord[]; turn?: Partial<ShareToolContext> } = {}) {
     const { share } = host();
     let reached = 0;
     const route = createShareToolRoute({
-      host: share, localFolders: false, bots: () => [bot()], routines: () => [], publicBot: (each) => each as never, publicGroup: (each) => each as never, broadcast: () => {},
+      host: share, localFolders: false, bots: () => more.bots ?? [bot()], routines: () => [], publicBot: (each) => each as never, publicGroup: (each) => each as never, broadcast: () => {},
       importDeps: async () => { throw new Error("not reached"); },
       fetchTemplate: async () => { reached += 1; throw new GithubTemplateError("Nothing was found at that GitHub link.", 404); },
     });
@@ -436,7 +448,7 @@ describe("the share tool", () => {
     const ctx: ShareToolContext = {
       method: "POST", path: "/api/internal/share", res: {} as ServerResponse,
       json: ((_res: unknown, status: number, value: Record<string, unknown>) => { answer = { status, body: value }; }) as never,
-      readBody: async () => body, bot: bot(), threadId: "thread-1", personMessage, roots, post: () => "message-1",
+      readBody: async () => body, bot: more.bots?.[0] ?? bot(), threadId: "thread-1", personMessage, roots, post: () => "message-1", ...more.turn,
     };
     return route(ctx).then(() => ({ ...answer!, reached }));
   }
@@ -460,10 +472,40 @@ describe("the share tool", () => {
     expect(await call({ action: "publish" }, null)).toMatchObject({ status: 404 });
   });
 
+  it("publishes a team's bot only for its owner or an admin", async () => {
+    const refused = await call({ action: "publish" }, "publish yourself", [], { turn: { actsForAdmin: false } });
+    expect(refused).toMatchObject({ status: 403, body: { error: expect.stringContaining("Only the team's owner or an admin") } });
+    expect(await call({ action: "publish" }, "publish yourself", [], { turn: { actsForAdmin: true } })).toMatchObject({ status: 404 });
+  });
+
+  it("leaves a department's bots out that somebody the turn works for can't see", async () => {
+    const chief = bot({ id: "chief", name: "Chief", section: "Support", chiefOfStaff: true }), desk = bot({ id: "desk", name: "Desk", section: "Support" }), secret = bot({ id: "secret", name: "Layoff plan", section: "Support" });
+    const counted = async (sees?: (botId: string) => boolean) => {
+      let card: TemplateCard | undefined;
+      await call({ action: "export", department: true }, null, [], { bots: [chief, desk, secret], turn: { ...(sees ? { sees } : {}), post: (_text, made) => { card = made; return "message-1"; } } });
+      return card?.avatars.map((one) => one.name);
+    };
+    expect(await counted()).toEqual(["Chief", "Desk", "Layoff plan"]);
+    expect(await counted((botId) => botId === "desk"), "the Chief itself always").toEqual(["Chief", "Desk"]);
+  });
+
   it("takes exactly one import source of the right shape", () => {
     expect(importSource({ url: "https://github.com/a/b", path: "/x" })).toBeTypeOf("string");
     expect(importSource({ path: "relative/dir" })).toBeTypeOf("string");
     expect(importSource({ files: { "bot.md": 5 } })).toBeTypeOf("string");
     expect(importSource({ files: { "bot.md": "x" } })).toEqual({ files: { "bot.md": "x" } });
+  });
+});
+
+describe("saving a template into a folder", () => {
+  it("never writes through a link already inside the chosen folder", () => {
+    const { share } = host();
+    const made = share.export({ scope: "bot", bot: clean() }, [routine]);
+    const { slug } = share.files(made.card.id);
+    const target = scratch(), outside = scratch();
+    mkdirSync(join(target, slug), { recursive: true });
+    symlinkSync(outside, join(target, slug, "skills"), "junction");
+    expect(() => share.saveTo(made.card.id, target)).toThrow(/link/i);
+    expect(existsSync(join(outside, "triage", "SKILL.md"))).toBe(false);
   });
 });
