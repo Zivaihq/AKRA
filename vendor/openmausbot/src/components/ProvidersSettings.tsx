@@ -323,7 +323,7 @@ export function ProvidersSettings() {
                       <StatusDot tone={stateTone(instance.state)} />
                       {STATE_TEXT[instance.state]}
                       {instance.account?.email ? ` · ${instance.account.email}` : ""}
-                      {instance.version ? ` · v${instance.version}` : ""}
+                      {instance.version ? ` · ${/^\d/.test(instance.version) ? `v${instance.version}` : instance.version}` : ""}
                       {instance.models.length ? ` · ${instance.models.length} models` : ""}
                     </span>
                   </span>
