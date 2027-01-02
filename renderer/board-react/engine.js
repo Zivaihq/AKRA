@@ -7343,33 +7343,27 @@ export function initBoardEngine() {
       // OpenMausBot chat is open in ARGON, Enter sends straight into that chat
       // through its own live backend. With neither active, Enter makes a new
       // bot and chat-only card.
-      const target = value ? selectedBotChatWidget() : null;
-      if (target) sendToBotChat(target, value);
-      else if (value && isOmbChatActive()) {
+      const target = selectedBotChatWidget();
+      const fileLines = files.length
+        ? 'Attachments:\n' + files.map((f) => '- ' + (f.path || f.name)).join('\n')
+        : '';
+      if (target) {
+        if (value) {
+          sendToBotChat(target, value);
+        } else {
+          lastSubmittedFiles = [];
+          sendToBotChat(target, fileLines);
+        }
+      } else if (isOmbChatActive()) {
         const bridge = akraOmbBridge();
         const combined = files.length
-          ? (value ? value + '\n\nAttachments:\n' + files.map((f) => '- ' + (f.path || f.name)).join('\n') : 'Attachments:\n' + files.map((f) => '- ' + (f.path || f.name)).join('\n'))
+          ? (value ? value + '\n\n' + fileLines : fileLines)
           : value;
         const sent = bridge ? bridge.send(combined) : false;
         lastSubmittedFiles = [];
         if (!sent) orbToast('OpenMausBot could not send that message right now.');
-      }
-      else createBotChatFromTyping(value);
-      // File-only submissions still reach a clicked bot chat or an active
-      // OpenMausBot chat even when there is no typed text.
-      if (!value && files.length) {
-        const selectedBot = selectedBotChatWidget();
-        if (selectedBot) {
-          const paths = files.map((f) => '- ' + (f.path || f.name)).join('\n');
-          lastSubmittedFiles = [];
-          sendToBotChat(selectedBot, 'Attachments:\n' + paths);
-        } else if (isOmbChatActive()) {
-          const bridge = akraOmbBridge();
-          const paths = files.map((f) => '- ' + (f.path || f.name)).join('\n');
-          lastSubmittedFiles = [];
-          const sent = bridge ? bridge.send('Attachments:\n' + paths) : false;
-          if (!sent) orbToast('OpenMausBot could not send that message right now.');
-        }
+      } else {
+        createBotChatFromTyping(value);
       }
     } else if (d.type === 'tb-attach-dropped') {
       const incoming = Array.isArray(d.files) ? d.files : [];

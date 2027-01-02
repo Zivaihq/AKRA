@@ -870,38 +870,6 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
                 </button>
               </div>
 
-              {/* 1. Attachment Chips Tray */}
-            {attachments.length > 0 && (
-              <div className="flex flex-row gap-2 overflow-x-auto w-full px-4 pt-2 pb-1.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden snap-x scroll-smooth">
-                {attachments.map((file, index) => (
-                  <motion.div
-                    initial={{ opacity: 0, scale: 0.9 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    key={index}
-                    className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white/90 text-xs shadow-sm backdrop-blur-md shrink-0 snap-start max-w-[200px]"
-                  >
-                    {isImageAttachment(file) ? (
-                      <ImageIcon size={13} className="text-white/70 shrink-0" />
-                    ) : (
-                      <FileText size={13} className="text-white/70 shrink-0" />
-                    )}
-                    <span className="truncate max-w-[110px] font-medium">{file.name}</span>
-                    {file.size ? (
-                      <span className="shrink-0 text-[10px] text-white/40">{formatSize(file.size)}</span>
-                    ) : null}
-                    <button
-                      type="button"
-                      onClick={() => removeAttachment(index)}
-                      className="hover:text-red-400 text-white/40 hover:bg-white/10 rounded-full transition-colors shrink-0 p-0.5 cursor-pointer ml-1"
-                      title="Remove file"
-                    >
-                      <X size={13} />
-                    </button>
-                  </motion.div>
-                ))}
-              </div>
-            )}
-
             {/* Settings — lives in the drawer, values persisted by the host window */}
             {settingsOpen && (
               <div className="mx-4 mb-2 w-[calc(100%-2rem)] rounded-2xl border border-white/12 bg-black/30 px-3 py-2.5 text-white/80">
@@ -1259,6 +1227,42 @@ export function SpotlightBar({ onNotify, soundEnabled = true }: SpotlightBarProp
               <span>{ombContextBusy === 'fresh' ? 'Starting fresh…' : 'Start fresh'}</span>
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Attachment Chips Tray — always visible above the pill even when the drawer is closed */}
+      {attachments.length > 0 && (
+        <div
+          data-tb-attachments=""
+          className="mb-1.5 flex flex-row gap-2 overflow-x-auto w-full px-2 pt-1 pb-0.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden snap-x scroll-smooth"
+        >
+          {attachments.map((file, index) => (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9, y: 6 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              key={index}
+              className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#1d1d1f]/90 hover:bg-[#1d1d1f] border border-white/15 text-white/95 text-xs shadow-lg backdrop-blur-md shrink-0 snap-start max-w-[240px]"
+            >
+              {isImageAttachment(file) ? (
+                <ImageIcon size={13} className="text-white/75 shrink-0" />
+              ) : (
+                <FileText size={13} className="text-white/75 shrink-0" />
+              )}
+              <span className="truncate max-w-[140px] font-medium">{file.name}</span>
+              {file.size ? (
+                <span className="shrink-0 text-[10px] text-white/55">{formatSize(file.size)}</span>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => removeAttachment(index)}
+                className="hover:text-red-400 text-white/55 hover:bg-white/10 rounded-full transition-colors shrink-0 p-0.5 cursor-pointer ml-1"
+                title="Remove file"
+                aria-label={`Remove ${file.name}`}
+              >
+                <X size={13} />
+              </button>
+            </motion.div>
+          ))}
         </div>
       )}
 

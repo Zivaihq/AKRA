@@ -44,10 +44,11 @@
 
   function submit(text) {
     const value = String(text || '').trim();
-    if (!value && attachments.length === 0) return;
+    if (!value && attachments.length === 0) return false;
     post({ type: 'tb-submit', text: value, files: attachments });
     attachments = [];
     renderAttachments();
+    return true;
   }
 
   function clearInput(input) {
@@ -67,7 +68,7 @@
     // Do not preventDefault: the bar should still clear itself and play its sound.
     const input = currentInput();
     if (!input) return;
-    submit(input.value);
+    if (submit(input.value)) event.preventDefault();
   }, true);
 
   /* ---------------- drawer controls ---------------- */
@@ -1404,9 +1405,18 @@
   function updateBarPlaceholder() {
     const input = barInput();
     if (!input) return;
+    // Never overwrite the live prompt overlay (typed text + caret).
+    if (input.value) return;
     const fake = input.parentElement && input.parentElement.firstElementChild;
-    const label = fake && fake.lastElementChild;
-    if (!label || !label.textContent) return;
+    if (!fake || fake.querySelector('.tb-prompt-scroll')) return;
+    const label = fake.lastElementChild;
+    if (!label || label.tagName !== 'SPAN' || !label.textContent) return;
+    // Let SpotlightBar's own target placeholder show when an OpenMausBot chat is active.
+    try {
+      const bus = window.__AKRA_OMB_BUS__;
+      const st = bus && typeof bus.getState === 'function' ? bus.getState() : null;
+      if (st && st.active && st.targetName) return;
+    } catch (_) {}
     const next = STATE.rakazo ? 'Message AKRA' : 'Search or Ask';
     if (label.textContent !== next) label.textContent = next;
   }
@@ -3305,7 +3315,8 @@
     }
     document.addEventListener('dragover', (e) => {
       const dt = e && e.dataTransfer;
-      if (dt && dt.files && dt.files.length) { try { e.preventDefault(); } catch (_) {} }
+      const hasFiles = dt && ((dt.files && dt.files.length) || (dt.types && Array.from(dt.types).includes('Files')));
+      if (hasFiles) { try { e.preventDefault(); } catch (_) {} }
     }, true);
     document.addEventListener('drop', (e) => {
       const dt = e && e.dataTransfer;
