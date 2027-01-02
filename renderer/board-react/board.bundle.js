@@ -33,9 +33,9 @@
     mod
   ));
 
-  // node_modules/react/cjs/react.production.js
+  // node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react.production.js
   var require_react_production = __commonJS({
-    "node_modules/react/cjs/react.production.js"(exports) {
+    "node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react.production.js"(exports) {
       "use strict";
       var REACT_ELEMENT_TYPE = Symbol.for("react.transitional.element");
       var REACT_PORTAL_TYPE = Symbol.for("react.portal");
@@ -485,9 +485,9 @@
     }
   });
 
-  // node_modules/react/index.js
+  // node_modules/.pnpm/react@19.3.1/node_modules/react/index.js
   var require_react = __commonJS({
-    "node_modules/react/index.js"(exports, module) {
+    "node_modules/.pnpm/react@19.3.1/node_modules/react/index.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_react_production();
@@ -497,9 +497,9 @@
     }
   });
 
-  // node_modules/scheduler/cjs/scheduler.production.js
+  // node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/cjs/scheduler.production.js
   var require_scheduler_production = __commonJS({
-    "node_modules/scheduler/cjs/scheduler.production.js"(exports) {
+    "node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/cjs/scheduler.production.js"(exports) {
       "use strict";
       function push(heap, node) {
         var index = heap.length;
@@ -770,9 +770,9 @@
     }
   });
 
-  // node_modules/scheduler/index.js
+  // node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/index.js
   var require_scheduler = __commonJS({
-    "node_modules/scheduler/index.js"(exports, module) {
+    "node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler/index.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_scheduler_production();
@@ -782,9 +782,9 @@
     }
   });
 
-  // node_modules/react-dom/cjs/react-dom.production.js
+  // node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom.production.js
   var require_react_dom_production = __commonJS({
-    "node_modules/react-dom/cjs/react-dom.production.js"(exports) {
+    "node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom.production.js"(exports) {
       "use strict";
       var React4 = require_react();
       function formatProdErrorMessage(code) {
@@ -939,9 +939,9 @@
     }
   });
 
-  // node_modules/react-dom/index.js
+  // node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/index.js
   var require_react_dom = __commonJS({
-    "node_modules/react-dom/index.js"(exports, module) {
+    "node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/index.js"(exports, module) {
       "use strict";
       function checkDCE() {
         if (typeof __REACT_DEVTOOLS_GLOBAL_HOOK__ === "undefined" || typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.checkDCE !== "function") {
@@ -965,9 +965,9 @@
     }
   });
 
-  // node_modules/react-dom/cjs/react-dom-client.production.js
+  // node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom-client.production.js
   var require_react_dom_client_production = __commonJS({
-    "node_modules/react-dom/cjs/react-dom-client.production.js"(exports) {
+    "node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/cjs/react-dom-client.production.js"(exports) {
       "use strict";
       var Scheduler = require_scheduler();
       var React4 = require_react();
@@ -14511,9 +14511,9 @@
     }
   });
 
-  // node_modules/react-dom/client.js
+  // node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/client.js
   var require_client = __commonJS({
-    "node_modules/react-dom/client.js"(exports, module) {
+    "node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom/client.js"(exports, module) {
       "use strict";
       function checkDCE() {
         if (typeof __REACT_DEVTOOLS_GLOBAL_HOOK__ === "undefined" || typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.checkDCE !== "function") {
@@ -15287,9 +15287,9 @@
     }
   });
 
-  // node_modules/react/cjs/react-jsx-runtime.production.js
+  // node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react-jsx-runtime.production.js
   var require_react_jsx_runtime_production = __commonJS({
-    "node_modules/react/cjs/react-jsx-runtime.production.js"(exports) {
+    "node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/react-jsx-runtime.production.js"(exports) {
       "use strict";
       var REACT_ELEMENT_TYPE = Symbol.for("react.transitional.element");
       var REACT_FRAGMENT_TYPE = Symbol.for("react.fragment");
@@ -15317,9 +15317,9 @@
     }
   });
 
-  // node_modules/react/jsx-runtime.js
+  // node_modules/.pnpm/react@19.3.1/node_modules/react/jsx-runtime.js
   var require_jsx_runtime = __commonJS({
-    "node_modules/react/jsx-runtime.js"(exports, module) {
+    "node_modules/.pnpm/react@19.3.1/node_modules/react/jsx-runtime.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_react_jsx_runtime_production();
@@ -25553,6 +25553,7 @@ void main(){
       });
       toolbarEl.appendChild(ungroup);
       document.body.appendChild(toolbarEl);
+      requestAnimationFrame(() => toolbarEl.classList.add("is-visible"));
     }
     const bounds = selectedBounds();
     if (!bounds) return;
@@ -33037,6 +33038,127 @@ ${notRevertible.length} action${notRevertible.length !== 1 ? "s" : ""} cannot be
         }
       });
       state2.windowProxy = windowProxy;
+      if (state2.widgetId === "argon") {
+        const electronApi = realWin.electronAPI || {};
+        const invoke = (channel, ...args) => {
+          if (typeof electronApi.invoke === "function") return electronApi.invoke(channel, ...args);
+          return Promise.reject(new Error("AKRA bridge is not available"));
+        };
+        const capabilities = {
+          host: { platform: "darwin", label: "macOS", session: "unknown", packaged: true },
+          windowChrome: "mac-inset",
+          screenPreview: { available: true, interaction: "direct" },
+          dictation: { available: true, engine: "apple-speech", onDevice: true },
+          localComputer: { available: false, support: "unsupported", enabled: false, status: "unavailable" }
+        };
+        const nativeNotify = (note) => {
+          try {
+            if (typeof realWin.Notification !== "function") return Promise.resolve(false);
+            const banner = new realWin.Notification(String(note && note.title || ""), {
+              body: String(note && note.body || ""),
+              silent: Boolean(note && note.silent)
+            });
+            banner.onclick = () => {
+              try {
+                realWin.focus();
+              } catch (_) {
+              }
+            };
+            return Promise.resolve(true);
+          } catch (_) {
+            return Promise.resolve(false);
+          }
+        };
+        state2.overlay.ogb = {
+          platform: "darwin",
+          app: { version: String(electronApi.appVersion || "1.2.30"), ownPage: true, ownHomePage: true },
+          getCapabilities: async () => capabilities,
+          onCapabilitiesChanged: () => () => {
+          },
+          localControl: {
+            status: async () => ({ enabled: false, status: "unavailable" }),
+            enable: async () => ({ enabled: false, status: "unavailable" }),
+            disable: async () => ({ enabled: false, status: "unavailable" }),
+            retry: async () => ({ enabled: false, status: "unavailable" })
+          },
+          beginScreenPreviewIntent: () => false,
+          screenFrame: async () => null,
+          confirm: (message) => Promise.resolve(Boolean(realWin.confirm(String(message == null ? "" : message)))),
+          openExternal: async (url) => {
+            try {
+              const res = await invoke("orbit:open-external", String(url));
+              return !(res && res.ok === false);
+            } catch (_) {
+              return false;
+            }
+          },
+          copyText: async (text) => {
+            try {
+              await realWin.navigator.clipboard.writeText(String(text == null ? "" : text));
+              return true;
+            } catch (_) {
+              return false;
+            }
+          },
+          getPathForFile: (file) => {
+            try {
+              return electronApi.getPathForFile && electronApi.getPathForFile(file) || file && file.path || "";
+            } catch (_) {
+              return "";
+            }
+          },
+          pickFolder: async (current) => {
+            try {
+              const res = await invoke("omb:pick-folder", current ? String(current) : "");
+              return typeof res === "string" ? res : res && res.path || null;
+            } catch (_) {
+              return null;
+            }
+          },
+          revealInFolder: async (filePath) => {
+            try {
+              const res = await invoke("omb:reveal", String(filePath || ""));
+              return res && res.result ? res.result : "invalid";
+            } catch (_) {
+              return "invalid";
+            }
+          },
+          exportDiagnostics: async () => {
+            try {
+              const res = await invoke("omb:export-diagnostics");
+              return res && res.path ? res.path : null;
+            } catch (_) {
+              return null;
+            }
+          },
+          openInstallTerminal: async (command) => {
+            try {
+              const res = await invoke("omb:open-install-terminal", String(command || ""));
+              return Boolean(res && res.ok);
+            } catch (_) {
+              return false;
+            }
+          },
+          workspaces: {
+            state: async () => ({ local: true, name: "AKRA" }),
+            menu: async () => {
+            },
+            line: async () => null,
+            settingsPlaces: async () => 1
+          },
+          desktopNotifications: {
+            status: async () => ({ state: "on", settings: false }),
+            show: (note) => nativeNotify(note),
+            test: async (note) => {
+              const shown = await nativeNotify(note);
+              return { state: "on", settings: false, tested: shown ? "shown" : "failed" };
+            },
+            openSettings: async () => false,
+            onOpen: () => () => {
+            }
+          }
+        };
+      }
       const WINDOW_BOUND_METHODS2 = /* @__PURE__ */ new Set([
         "alert",
         "confirm",
@@ -34173,29 +34295,31 @@ ${notRevertible.length} action${notRevertible.length !== 1 ? "s" : ""} cannot be
           }
         }
       }
-      const akraTheme = document.createElement("style");
-      akraTheme.setAttribute("data-akra-theme", "1");
-      akraTheme.textContent = [
-        ":host{--akra-canvas:#ffffff;--akra-surface:#ffffff;--akra-surface-2:#fafafa;--akra-surface-3:#f2f2f3;",
-        "--akra-ink:#1d1d1f;--akra-ink-soft:#515154;--akra-muted:#86868b;--akra-line:rgba(0,0,0,0.10);",
-        "--akra-line-soft:rgba(0,0,0,0.06);--akra-line-strong:rgba(0,0,0,0.18);--akra-accent:#007aff;",
-        "--akra-accent-ink:#ffffff;--akra-accent-soft:#eaf3ff;--akra-focus:#007aff;--akra-danger:#d70015;--akra-warn:#b25000;--akra-ok:#248a3d;",
-        '--akra-radius:0px;--akra-radius-pill:0px;--akra-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;',
-        '--akra-mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,monospace;',
-        "--bg:#ffffff;--bg-soft:#fafafa;--win:#ffffff;--paper:#ffffff;--paper-2:#fafafa;--panel:#ffffff;--card:#ffffff;",
-        "--surface:#ffffff;--surface-2:#fafafa;--ink:#1d1d1f;--ink-2:#515154;--ink-soft:#515154;--muted:#86868b;",
-        "--text:#1d1d1f;--text-soft:#515154;--line:#e5e5e7;--line-soft:#f0f0f2;--line-strong:#d2d2d7;--border:#e5e5e7;",
-        "--accent:#007aff;--accent-deep:#0062cc;--accent-soft:#eaf3ff;--lime:#007aff;--radius:0px;--bg-elev:#ffffff;--glass:#ffffff;color-scheme:light;}",
-        "html{--akra-canvas:#ffffff;--akra-surface:#ffffff;--akra-surface-2:#fafafa;--akra-surface-3:#f2f2f3;--akra-ink:#1d1d1f;--akra-ink-soft:#515154;--akra-muted:#86868b;--akra-line:rgba(0,0,0,0.10);--akra-line-soft:rgba(0,0,0,0.06);--akra-line-strong:rgba(0,0,0,0.18);--akra-accent:#007aff;--akra-accent-ink:#ffffff;--akra-focus:#007aff;--text:#1d1d1f;--bg:#ffffff;--line:#e5e5e7;--muted:#86868b;--accent:#007aff;color-scheme:light !important;}",
-        ":host,:host *:not(#akra#akra#akra):not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner),",
-        ":host *:not(#akra#akra#akra):not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner)::before,",
-        ":host *:not(#akra#akra#akra):not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner)::after{border-radius:0 !important;}",
-        "html,body,.w-root,.w-body{font-family:var(--akra-font);-webkit-font-smoothing:antialiased;background:#ffffff !important;color:#1d1d1f !important;}",
-        "button{font-family:inherit;}",
-        "input,textarea,select{background-color:#ffffff;color:#1d1d1f;border-color:#d2d2d7;}",
-        "::selection{background:#eaf3ff;color:#1d1d1f;}"
-      ].join("\n");
-      shadow.appendChild(akraTheme);
+      if (state2.widgetId !== "argon") {
+        const akraTheme = document.createElement("style");
+        akraTheme.setAttribute("data-akra-theme", "1");
+        akraTheme.textContent = [
+          ":host{--akra-canvas:#ffffff;--akra-surface:#ffffff;--akra-surface-2:#fafafa;--akra-surface-3:#f2f2f3;",
+          "--akra-ink:#1d1d1f;--akra-ink-soft:#515154;--akra-muted:#86868b;--akra-line:rgba(0,0,0,0.10);",
+          "--akra-line-soft:rgba(0,0,0,0.06);--akra-line-strong:rgba(0,0,0,0.18);--akra-accent:#007aff;",
+          "--akra-accent-ink:#ffffff;--akra-accent-soft:#eaf3ff;--akra-focus:#007aff;--akra-danger:#d70015;--akra-warn:#b25000;--akra-ok:#248a3d;",
+          '--akra-radius:0px;--akra-radius-pill:0px;--akra-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;',
+          '--akra-mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,monospace;',
+          "--bg:#ffffff;--bg-soft:#fafafa;--win:#ffffff;--paper:#ffffff;--paper-2:#fafafa;--panel:#ffffff;--card:#ffffff;",
+          "--surface:#ffffff;--surface-2:#fafafa;--ink:#1d1d1f;--ink-2:#515154;--ink-soft:#515154;--muted:#86868b;",
+          "--text:#1d1d1f;--text-soft:#515154;--line:#e5e5e7;--line-soft:#f0f0f2;--line-strong:#d2d2d7;--border:#e5e5e7;",
+          "--accent:#007aff;--accent-deep:#0062cc;--accent-soft:#eaf3ff;--lime:#007aff;--radius:0px;--bg-elev:#ffffff;--glass:#ffffff;color-scheme:light;}",
+          "html{--akra-canvas:#ffffff;--akra-surface:#ffffff;--akra-surface-2:#fafafa;--akra-surface-3:#f2f2f3;--akra-ink:#1d1d1f;--akra-ink-soft:#515154;--akra-muted:#86868b;--akra-line:rgba(0,0,0,0.10);--akra-line-soft:rgba(0,0,0,0.06);--akra-line-strong:rgba(0,0,0,0.18);--akra-accent:#007aff;--akra-accent-ink:#ffffff;--akra-focus:#007aff;--text:#1d1d1f;--bg:#ffffff;--line:#e5e5e7;--muted:#86868b;--accent:#007aff;color-scheme:light !important;}",
+          ":host,:host *:not(#akra#akra#akra):not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner),",
+          ":host *:not(#akra#akra#akra):not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner)::before,",
+          ":host *:not(#akra#akra#akra):not(.metal-fx-root):not(.metal-fx-canvas):not(.metal-fx-inner)::after{border-radius:0 !important;}",
+          "html,body,.w-root,.w-body{font-family:var(--akra-font);-webkit-font-smoothing:antialiased;background:#ffffff !important;color:#1d1d1f !important;}",
+          "button{font-family:inherit;}",
+          "input,textarea,select{background-color:#ffffff;color:#1d1d1f;border-color:#d2d2d7;}",
+          "::selection{background:#eaf3ff;color:#1d1d1f;}"
+        ].join("\n");
+        shadow.appendChild(akraTheme);
+      }
       const fragment = document.createDocumentFragment();
       Array.from(bodySource.childNodes).forEach((child) => {
         if (child.nodeType === 1 && child.tagName === "SCRIPT") return;

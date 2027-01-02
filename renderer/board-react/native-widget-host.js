@@ -995,6 +995,7 @@
             return { state: 'on', settings: false, tested: shown ? 'shown' : 'failed' };
           },
           openSettings: async () => false,
+          onOpen: () => () => {},
         },
       };
     }
@@ -1975,8 +1976,9 @@
       }
     }
 
-    // One universal AKRA theme and square corners for every widget, header,
-    // body and inner panel. Appended last so it wins over widget styles.
+    // One universal AKRA theme and square corners for AKRA's own widgets.
+    // OpenMausBot keeps its own repo theme, radius, colours and header.
+    if (state.widgetId !== 'argon') {
     const akraTheme = document.createElement('style');
     akraTheme.setAttribute('data-akra-theme', '1');
     akraTheme.textContent = [
@@ -2000,6 +2002,7 @@
       '::selection{background:#eaf3ff;color:#1d1d1f;}',
     ].join('\n');
     shadow.appendChild(akraTheme);
+    }
 
     // Mount body content without script tags.
     const fragment = document.createDocumentFragment();
