@@ -3303,11 +3303,16 @@
       const valid = saved.filter(Boolean);
       if (valid.length) post({ type: 'tb-attach-dropped', files: valid });
     }
-    document.addEventListener('dragover', (e) => { try { e.preventDefault(); } catch (_) {} }, true);
-    document.addEventListener('drop', (e) => {
-      try { e.preventDefault(); } catch (_) {}
+    document.addEventListener('dragover', (e) => {
       const dt = e && e.dataTransfer;
-      if (dt && dt.files && dt.files.length) handleFiles(dt.files);
+      if (dt && dt.files && dt.files.length) { try { e.preventDefault(); } catch (_) {} }
+    }, true);
+    document.addEventListener('drop', (e) => {
+      const dt = e && e.dataTransfer;
+      if (dt && dt.files && dt.files.length) {
+        try { e.preventDefault(); } catch (_) {}
+        handleFiles(dt.files);
+      }
     }, true);
     document.addEventListener('paste', (e) => {
       const cd = e && e.clipboardData;
