@@ -1,12 +1,12 @@
 "use strict";
 (() => {
-  // node_modules/preact/dist/preact.mjs
+  // node_modules/.pnpm/preact@11.3.0/node_modules/preact/dist/preact.mjs
   var n;
   var t;
   var r;
-  var u;
   var i;
   var f;
+  var u;
   var o;
   var e;
   var l;
@@ -24,12 +24,12 @@
     n2 && n2.parentNode && n2.remove();
   }
   function k(n2, t3, r3) {
-    var u3, i3, f3, o3 = {}, e3 = arguments.length;
-    for (f3 in t3) "key" == f3 ? u3 = t3[f3] : "ref" == f3 && "function" != typeof n2 ? i3 = t3[f3] : o3[f3] = t3[f3];
-    return e3 > 2 && (o3.children = e3 > 3 ? d.call(arguments, 2) : r3), m(n2, o3, u3, i3, null);
+    var i3, f3, u3, o3 = {}, e3 = arguments.length;
+    for (u3 in t3) "key" == u3 ? i3 = t3[u3] : "ref" == u3 && "function" != typeof n2 ? f3 = t3[u3] : o3[u3] = t3[u3];
+    return e3 > 2 && (o3.children = e3 > 3 ? d.call(arguments, 2) : r3), m(n2, o3, i3, f3, null);
   }
-  function m(r3, u3, i3, f3, o3) {
-    var e3 = { type: r3, props: u3, key: i3, ref: f3, __k: null, __: null, __b: 0, __e: null, __c: null, constructor: h, __v: o3 || ++t, __i: -1, __u: 0 };
+  function m(r3, i3, f3, u3, o3) {
+    var e3 = { type: r3, props: i3, key: f3, ref: u3, __k: null, __: null, __b: 0, __e: null, __c: null, constructor: h, __v: o3 || ++t, __i: -1, __u: 0 };
     return !o3 && n.vnode && n.vnode(e3), e3;
   }
   function $(n2) {
@@ -39,85 +39,80 @@
     this.props = n2, this.context = t3, this.__g = 0;
   }
   function S(n2, t3) {
-    if (null == t3) return n2.__ && S(n2.__, n2.__i + 1);
-    for (var r3; t3 < n2.__k.length; t3++) if ((r3 = n2.__k[t3]) && r3.__e) return r3.__e;
-    return "function" != typeof n2.type || n2.props.__P ? null : S(n2);
+    if (null != t3) {
+      for (var r3; t3 < n2.__k.length; t3++) if ((r3 = n2.__k[t3]) && r3.__e) return r3.__e;
+      if ("function" != typeof n2.type || n2.props.__P) return null;
+    }
+    return n2.__ && S(n2.__, n2.__i + 1);
   }
   function C(t3) {
-    var r3, u3 = t3.__v, i3 = u3.__e, f3 = [], o3 = [], e3 = t3.__P;
-    e3 && ((r3 = _({ constructor: h }, u3)).__v = u3.__v + 1, n.vnode && n.vnode(r3), z(e3, r3, u3, t3.__n, e3.namespaceURI, 32 & u3.__u ? [i3] : null, f3, i3 || S(u3), 32 & u3.__u, o3), r3.__v = u3.__v, r3.__.__k[r3.__i] = r3, E(f3, r3, o3), u3.__ = u3.__e = null, r3.__e != i3 && j(r3));
+    (8 & t3.__g || (t3.__g |= 8, i.push(t3), u++)) && f == n.debounceRendering || ((f = n.debounceRendering) || queueMicrotask)(j);
   }
-  function j(n2) {
-    if ((n2 = n2.__) && n2.__c && !n2.props.__P) return n2.__e = null, n2.__k.some(function(t3) {
-      return t3 && (n2.__e = t3.__e);
-    }), j(n2);
-  }
-  function L(t3) {
-    (8 & t3.__g || (t3.__g |= 8, u.push(t3), f++)) && i == n.debounceRendering || ((i = n.debounceRendering) || queueMicrotask)(H);
-  }
-  function H() {
+  function j() {
     try {
-      for (var n2, t3 = 1; u.length; ) u.length > t3 && u.sort(o), n2 = u.shift(), t3 = u.length, 8 & n2.__g && C(n2);
+      for (var t3, r3, e3, l3, c3, a3, s3, p3 = 1; i.length; ) if (n.__k && n.__k(), i.length > p3 && i.sort(o), t3 = i.shift(), p3 = i.length, t3 && 8 & t3.__g && (c3 = t3.__P) && (l3 = (r3 = t3.__v).__e, a3 = [], s3 = [], (e3 = _({ constructor: h }, r3)).__v = r3.__v + 1, n.vnode && n.vnode(e3), N(c3, e3, r3, t3.__n, c3.namespaceURI, 32 & r3.__u ? [l3] : null, a3, l3 || S(r3), 32 & r3.__u, s3), e3.__v = r3.__v, e3.__.__k[e3.__i] = e3, B(a3, e3, s3), r3.__ = r3.__e = null, e3.__e != l3)) for (; (e3 = e3.__) && e3.__c && !e3.props.__P; ) e3.__e = null, e3.__k.some(function(n2) {
+        return n2 && (e3.__e = n2.__e);
+      });
     } finally {
-      (f = u.length) && (i || queueMicrotask)(H);
+      (u = i.length) && (f || queueMicrotask)(j);
     }
   }
-  function I(n2, t3, r3, u3, i3, f3, o3, e3, l3, c3, a3) {
-    var s3, h3, v3, w4, d3, _3, g3 = u3.__k || y, k3 = t3.length;
-    for (l3 = q(r3, t3, g3, l3, k3), s3 = 0; s3 < k3; s3++) null != (v3 = r3.__k[s3]) && (h3 = ~v3.__i && g3[v3.__i] || p, v3.__i = s3, _3 = z(n2, v3, h3, i3, f3, o3, e3, l3, c3, a3), w4 = v3.__e, (h3.ref != v3.ref || 8 & h3.__u) && (h3.ref && G(h3.ref, null, v3, h3), v3.ref && a3.push(v3.ref, v3.__c || w4, v3)), d3 = d3 || w4, 4 & v3.__u ? (l3 = A(v3, l3, n2, !h3.__v), h3.__e && (h3.__e = null)) : "function" == typeof v3.type && void 0 !== _3 ? l3 = _3 : w4 && (l3 = w4.nextSibling), v3.__u &= -21);
-    return r3.__e = d3, l3;
+  function L(n2, t3, r3, i3, f3, u3, o3, e3, l3, c3, a3) {
+    var s3, h3, v3, d3, _3, g3, k3, b2 = i3.__k || y;
+    for (w(t3) || (t3 = [t3]), l3 = H(r3, t3, b2, l3, g3 = t3.length), s3 = 0; s3 < g3; s3++) null != (v3 = r3.__k[s3]) && (h3 = ~v3.__i && b2[v3.__i] || p, v3.__i = s3, k3 = N(n2, v3, h3, f3, u3, o3, e3, l3, c3, a3), d3 = v3.__e, (h3.ref != v3.ref || 8 & h3.__u) && (h3.ref && E(h3.ref, null, v3, h3), v3.ref && a3.push(v3.ref, v3.__c || d3, v3)), _3 = _3 || d3, !(4 & v3.__u) || v3.__v && l3 && l3 == h3.__e && "function" == typeof v3.type ? "function" == typeof v3.type && void 0 !== k3 ? l3 = k3 : d3 && (l3 = d3.nextSibling) : l3 = I(v3, l3, n2, !h3.__v), h3.__ && (h3.__ = h3.__e = null), v3.__u &= -21);
+    return r3.__e = _3, l3;
   }
-  function q(n2, t3, r3, u3, i3) {
-    var f3, o3, e3, l3, c3, a3, s3, p3, y3, v3 = r3.length, d3 = v3, _3 = 0, g3 = 0, k3 = n2.__k = Array(i3);
-    for (f3 = 0; f3 < i3; f3++) null != (o3 = t3[f3]) && "boolean" != typeof o3 && "function" != typeof o3 ? ("object" != typeof o3 || o3.constructor === String ? o3 = k3[f3] = m(null, o3) : w(o3) ? o3 = k3[f3] = m($, { children: o3 }) : o3.constructor === h && o3.__b ? o3 = k3[f3] = m(o3.type, o3.props, o3.key, o3.ref, o3.__v) : k3[f3] = o3, l3 = f3 + _3, o3.__ = n2, o3.__b = n2.__b + 1, e3 = null, ~(c3 = o3.__i = P(o3, r3, l3, d3)) && (d3--, (e3 = r3[c3]) && (e3.__u |= 2)), e3 && e3.__v ? (o3.__u |= 16, c3 == l3 - 1 ? _3-- : c3 == l3 + 1 ? _3++ : c3 != l3 && (c3 > l3 ? _3-- : _3++, g3 = 1)) : (~c3 || (i3 > v3 ? _3-- : i3 < v3 && _3++), "function" != typeof o3.type && (o3.__u |= 4))) : k3[f3] = null;
+  function H(n2, t3, r3, i3, f3) {
+    var u3, o3, e3, l3, c3, a3, s3, p3, y3, v3 = r3.length, d3 = v3, _3 = 0, g3 = 0, k3 = n2.__k = Array(f3);
+    for (u3 = 0; u3 < f3; u3++) null != (o3 = t3[u3]) && "boolean" != typeof o3 && "function" != typeof o3 ? ("object" != typeof o3 || o3.constructor === String ? o3 = k3[u3] = m(null, o3) : w(o3) ? o3 = k3[u3] = m($, { children: o3 }) : o3.constructor === h && o3.__b ? o3 = k3[u3] = m(o3.type, o3.props, o3.key, o3.ref, o3.__v) : k3[u3] = o3, l3 = u3 + _3, o3.__ = n2, o3.__b = n2.__b + 1, e3 = null, ~(c3 = o3.__i = A(o3, r3, l3, d3)) && (d3--, (e3 = r3[c3]) && (e3.__u |= 2)), e3 && e3.__v ? (o3.__u |= 16, c3 == l3 - 1 ? _3-- : c3 == l3 + 1 ? _3++ : c3 != l3 && (c3 > l3 ? _3-- : _3++, g3 = 1)) : (~c3 || (f3 > v3 ? _3-- : f3 < v3 && _3++), "function" != typeof o3.type && (o3.__u |= 4))) : k3[u3] = null;
     if (g3) {
-      for (a3 = [], s3 = [], f3 = 0; f3 < i3; f3++) if ((o3 = k3[f3]) && 16 & o3.__u) {
+      for (a3 = [], s3 = [], u3 = 0; u3 < f3; u3++) if ((o3 = k3[u3]) && 16 & o3.__u) {
         for (_3 = 0, p3 = a3.length; _3 < p3; ) a3[y3 = _3 + p3 >> 1] < o3.__i ? _3 = y3 + 1 : p3 = y3;
-        a3[_3] = o3.__i, s3[f3] = _3 + 1;
+        a3[_3] = o3.__i, s3[u3] = _3 + 1;
       }
-      for (_3 = a3.length; f3--; ) s3[f3] && (s3[f3] == _3 ? _3-- : k3[f3].__u |= 4);
+      for (_3 = a3.length; u3--; ) s3[u3] && (s3[u3] == _3 ? _3-- : k3[u3].__u |= 4);
     }
-    if (d3) for (f3 = 0; f3 < v3; f3++) !(e3 = r3[f3]) || 2 & e3.__u || (e3.__e == u3 && (u3 = S(e3)), J(e3, e3));
-    return u3;
+    if (d3) for (u3 = 0; u3 < v3; u3++) !(e3 = r3[u3]) || 2 & e3.__u || (e3.__e == i3 && (i3 = S(e3)), F(e3, e3));
+    return i3;
   }
-  function A(n2, t3, r3, u3) {
-    var i3, f3, o3, e3;
+  function I(n2, t3, r3, i3) {
+    var f3, u3, o3, e3, l3;
     if ("function" == typeof n2.type) {
       if (n2.props.__P) return t3;
-      if (i3 = n2.__k) for (f3 = 0; f3 < i3.length; f3++) i3[f3] && (i3[f3].__ = n2, t3 = A(i3[f3], t3, r3, false));
+      if (f3 = n2.__k) for (u3 = 0; u3 < f3.length; u3++) (o3 = f3[u3]) && (o3.__ = n2, t3 = I(o3, t3, r3, false));
       return t3;
     }
-    for (t3 && !t3.parentNode && (t3 = S(n2)) && !t3.parentNode && (t3 = null), o3 = n2.__e, e3 = t3; e3 && 8 == e3.nodeType; ) e3 = e3.nextSibling;
-    for (o3 != e3 && (!u3 && r3.moveBefore && o3.parentNode ? r3.moveBefore(o3, t3) : r3.insertBefore(o3, t3 || null)), t3 = o3; (t3 = t3 && t3.nextSibling) && 8 == t3.nodeType && !t3.data.startsWith("$s"); ) ;
+    for (t3 && !t3.parentNode && (t3 = S(n2)) && !t3.parentNode && (t3 = null), e3 = n2.__e, l3 = t3; l3 && 8 == l3.nodeType; ) l3 = l3.nextSibling;
+    for (e3 != l3 && (!i3 && r3.moveBefore && e3.parentNode ? r3.moveBefore(e3, t3) : r3.insertBefore(e3, t3 || null)), t3 = e3; (t3 = t3 && t3.nextSibling) && 8 == t3.nodeType && !t3.data.startsWith("$s"); ) ;
     return t3;
   }
-  function O(n2, t3) {
+  function q(n2, t3) {
     return t3 = t3 || [], null != n2 && "boolean" != typeof n2 && (w(n2) ? n2.some(function(n3) {
-      O(n3, t3);
+      q(n3, t3);
     }) : t3.push(n2)), t3;
   }
-  function P(n2, t3, r3, u3) {
-    var i3, f3 = n2.key, o3 = n2.type, e3 = t3[r3], l3 = e3 && !(2 & e3.__u);
-    if (null === e3 && null == f3 || l3 && f3 == e3.key && o3 == e3.type) return r3;
-    if (u3 > (l3 ? 1 : 0)) {
-      for (i3 = r3 - 1; i3 >= 0; i3--) if ((e3 = t3[i3]) && !(2 & e3.__u) && f3 == e3.key && o3 == e3.type) return i3;
-      for (i3 = r3 + 1; i3 < t3.length; i3++) if ((e3 = t3[i3]) && !(2 & e3.__u) && f3 == e3.key && o3 == e3.type) return i3;
+  function A(n2, t3, r3, i3) {
+    var f3, u3 = n2.key, o3 = n2.type, e3 = t3[r3], l3 = e3 && !(2 & e3.__u);
+    if (null === e3 && null == u3 || l3 && u3 == e3.key && o3 == e3.type) return r3;
+    if (i3 > (l3 ? 1 : 0)) {
+      for (f3 = r3 - 1; f3 >= 0; f3--) if ((e3 = t3[f3]) && !(2 & e3.__u) && u3 == e3.key && o3 == e3.type) return f3;
+      for (f3 = r3 + 1; f3 < t3.length; f3++) if ((e3 = t3[f3]) && !(2 & e3.__u) && u3 == e3.key && o3 == e3.type) return f3;
     }
     return -1;
   }
-  function T(n2, t3, r3) {
+  function O(n2, t3, r3) {
     null == r3 && (r3 = ""), "-" == t3[0] ? n2.setProperty(t3, r3) : n2[t3] = r3;
   }
-  function N(n2, t3, r3, u3, i3) {
-    var f3, o3;
+  function P(n2, t3, r3, i3, f3) {
+    var u3, o3;
     if ("style" == t3) if ("string" == typeof r3) n2.style.cssText = r3;
     else {
-      if ("string" == typeof u3 && (n2.style.cssText = u3 = ""), u3) for (t3 in u3) r3 && t3 in r3 || T(n2.style, t3);
-      if (r3) for (t3 in r3) u3 && r3[t3] == u3[t3] || T(n2.style, t3, r3[t3]);
+      if ("string" == typeof i3 && (n2.style.cssText = i3 = ""), i3) for (t3 in i3) r3 && t3 in r3 || O(n2.style, t3);
+      if (r3) for (t3 in r3) i3 && r3[t3] === i3[t3] || O(n2.style, t3, r3[t3]);
     }
-    else if ("o" == t3[0] && "n" == t3[1]) "function" != typeof r3 && (r3 = null), "function" != typeof u3 && (u3 = null), (n2.__e || (n2.__e = {}))[t3] = r3, r3 && u3 || (o3 = a[t3] || (a[t3] = V(t3)), (n2.__a || (n2.__a = {}))[t3] = c, f3 = t3 != (t3 = t3.replace(l, "$1")), (t3 = t3.slice(2))[0] < "a" && (t3 = t3.toLowerCase()), r3 ? n2.addEventListener(t3, o3, f3) : n2.removeEventListener(t3, o3, f3));
+    else if ("o" == t3[0] && "n" == t3[1]) "function" != typeof r3 && (r3 = null), (n2.__e || (n2.__e = {}))[t3] = r3, r3 && "function" == typeof i3 || (o3 = a[t3] || (a[t3] = T(t3)), (n2.__a || (n2.__a = {}))[t3] = c, u3 = t3 != (t3 = t3.replace(l, "$1")), (t3 = t3.slice(2))[0] < "a" && (t3 = t3.toLowerCase()), r3 ? n2.addEventListener(t3, o3, u3) : n2.removeEventListener(t3, o3, u3));
     else {
-      if ("http://www.w3.org/2000/svg" == i3) t3 = t3.replace(/xlink(H|:h)/, "h").replace(/sName$/, "s");
+      if ("http://www.w3.org/2000/svg" == f3) t3 = t3.replace(/xlink(H|:h)/, "h").replace(/sName$/, "s");
       else if ("width" != t3 && "height" != t3 && "href" != t3 && "list" != t3 && "form" != t3 && "tabIndex" != t3 && "download" != t3 && "rowSpan" != t3 && "colSpan" != t3 && "role" != t3 && "popover" != t3 && t3 in n2) try {
         return void (n2[t3] = null == r3 ? "" : r3);
       } catch (n3) {
@@ -126,65 +121,67 @@
       null == r3 || false === r3 && "-" != t3[4] ? n2.removeAttribute(t3) : n2.setAttribute(t3, "popover" == t3 && 1 == r3 ? "" : r3);
     }
   }
-  function V(t3) {
+  function T(t3) {
     return function(r3) {
-      var u3 = this.__e;
-      if (u3) {
-        if (u3 = u3[t3], null == r3[e]) r3[e] = c++;
+      var i3 = this.__e;
+      if (i3) {
+        if (i3 = i3[t3], null == r3[e]) r3[e] = c++;
         else if (r3[e] < this.__a[t3]) return;
-        return u3(n.event ? n.event(r3) : r3);
+        return i3(n.event ? n.event(r3) : r3);
       }
     };
   }
-  function z(t3, r3, u3, i3, f3, o3, e3, l3, c3, a3) {
-    var s3, p3, v3, d3, k3, b3, m3, M2, C3, j4, L2, H3, q3, A3, O2, P4, T3, N2, V2 = r3.type;
+  function N(t3, r3, i3, f3, u3, o3, e3, l3, c3, a3) {
+    var s3, p3, v3, w4, d3, k3, b2, m3, M2, C3, j4, H3, I2, q3, A3, O3, P4, T3, N2 = r3.type;
     if (r3.constructor !== h) return null;
-    128 & u3.__u && (c3 = 32 & u3.__u, s3 = u3.__c.__z) && (r3.__u |= c3, p3 = o3 = [], 8 == s3.nodeType ? l3 = B(s3, o3) : o3.push(s3), l3 = o3[0] || l3), (s3 = n.__b) && s3(r3);
-    n: if ("function" == typeof V2) {
+    128 & i3.__u && (c3 = 32 & i3.__u, s3 = i3.__c.__z) && (r3.__u |= c3, p3 = o3 = [], 8 == s3.nodeType ? l3 = V(s3, o3) : o3.push(s3), l3 = o3[0] || l3), (s3 = n.__b) && s3(r3);
+    n: if ("function" == typeof N2) {
       v3 = e3.length;
       try {
-        if (M2 = r3.props, C3 = (s3 = V2.prototype) && s3.render, j4 = (s3 = V2.contextType) && i3[s3.__c], L2 = s3 ? j4 ? j4.props.value : s3.__ : i3, (d3 = u3.__c) ? (r3.__c = d3, 2 & d3.__g && (d3.__g |= 1)) : (C3 ? r3.__c = d3 = new V2(M2, L2) : (r3.__c = d3 = new x(M2, L2), d3.constructor = V2, d3.render = K), j4 && j4.sub(d3), d3.state || (d3.state = {}), d3.__n = i3, d3.__g |= 8, d3.__h = [], d3.__k = []), C3 && (d3.__s || (d3.__s = d3.state), V2.getDerivedStateFromProps && (d3.__s == d3.state && (d3.__s = _({}, d3.__s)), _(d3.__s, V2.getDerivedStateFromProps(M2, d3.__s)))), k3 = d3.props, b3 = d3.state, d3.__v = r3, u3.__c) {
-          if (M2 !== k3 && C3 && !V2.getDerivedStateFromProps && d3.componentWillReceiveProps && d3.componentWillReceiveProps(M2, L2), r3.__v == u3.__v && !(8 & d3.__g) || !(4 & d3.__g) && d3.shouldComponentUpdate && false === d3.shouldComponentUpdate(M2, d3.__s, L2)) {
-            r3.__v != u3.__v && (d3.props = M2, d3.state = d3.__s, d3.__g &= -9), r3.__e = u3.__e, r3.__k = u3.__k, r3.__k.some(function(n2) {
+        if (m3 = r3.props, M2 = (s3 = N2.prototype) && s3.render, C3 = (s3 = N2.contextType) && f3[s3.__c], j4 = s3 ? C3 ? C3.props.value : s3.__ : f3, (w4 = i3.__c) ? (r3.__c = w4, 2 & w4.__g && (w4.__g |= 1)) : (M2 ? r3.__c = w4 = new N2(m3, j4) : (r3.__c = w4 = new x(m3, j4), w4.constructor = N2, w4.render = G), C3 && C3.sub(w4), w4.state || (w4.state = {}), w4.__n = f3, w4.__g |= 8, w4.__h = [], w4.__k = []), M2 && (w4.__s || (w4.__s = w4.state), N2.getDerivedStateFromProps && (w4.__s == w4.state && (w4.__s = _({}, w4.__s)), _(w4.__s, N2.getDerivedStateFromProps(m3, w4.__s)))), d3 = w4.props, k3 = w4.state, w4.__v = r3, i3.__c) {
+          if (m3 !== d3 && M2 && !N2.getDerivedStateFromProps && w4.componentWillReceiveProps && w4.componentWillReceiveProps(m3, j4), r3.__v == i3.__v && !(8 & w4.__g) || !(4 & w4.__g) && w4.shouldComponentUpdate && false === w4.shouldComponentUpdate(m3, w4.__s, j4)) {
+            r3.__v != i3.__v && (w4.props = m3, w4.state = w4.__s, w4.__g &= -9), r3.__e = i3.__e, r3.__k = i3.__k, r3.__k.some(function(n2) {
               n2 && (n2.__ = r3);
-            }), y.push.apply(d3.__h, d3.__k), d3.__k = [], d3.__h.length && e3.push(d3), l3 = S(u3);
+            }), y.push.apply(w4.__h, w4.__k), w4.__k = [], w4.__h.length && e3.push(w4), l3 = S(i3);
             break n;
           }
-          d3.componentWillUpdate && d3.componentWillUpdate(M2, d3.__s, L2), C3 && d3.componentDidUpdate && d3.__h.push(function() {
-            d3.componentDidUpdate(k3, b3, m3);
+          w4.componentWillUpdate && w4.componentWillUpdate(m3, w4.__s, j4), M2 && w4.componentDidUpdate && w4.__h.push(function() {
+            w4.componentDidUpdate(d3, k3, b2);
           });
-        } else C3 && !V2.getDerivedStateFromProps && d3.componentWillMount && d3.componentWillMount(), C3 && d3.componentDidMount && d3.__h.push(d3.componentDidMount);
-        d3.context = L2, d3.props = M2, d3.__P = t3, d3.__g &= -5, H3 = n.__r, q3 = C3 ? 25 : 0;
+        } else M2 && !N2.getDerivedStateFromProps && w4.componentWillMount && w4.componentWillMount(), M2 && w4.componentDidMount && w4.__h.push(w4.componentDidMount);
+        w4.context = j4, w4.props = m3, w4.__P = t3, w4.__g &= -5, H3 = n.__r, I2 = M2 ? 1 : 25;
         do {
-          d3.__g &= -9, H3 && H3(r3), s3 = d3.render(d3.props, d3.state = d3.__s, d3.context);
-        } while (8 & d3.__g && ++q3 < 25);
-        C3 && (y.push.apply(d3.__h, d3.__k), d3.__k = []), d3.state = d3.__s, d3.getChildContext && (i3 = _({}, i3, d3.getChildContext())), C3 && u3.__c && d3.getSnapshotBeforeUpdate && (m3 = d3.getSnapshotBeforeUpdate(k3, b3)), A3 = s3 && s3.type === $ && null == s3.key ? s3.props.children : s3, M2.__P && (s3 = l3, f3 = (t3 = M2.__P).namespaceURI, c3 = o3 = null, u3.props && u3.props.__P != t3 && (u3.__k.some(function(n2) {
-          n2 && J(n2, n2);
-        }), u3.__k = null), l3 = u3.__k ? S(u3, 0) : null), l3 = I(t3, w(A3) ? A3 : [A3], r3, u3, i3, f3, o3, e3, l3, c3, a3), M2.__P && (r3.__e = null, l3 = s3), r3.__u &= -161, p3 && p3.some(g), d3.__h.length && e3.push(d3), 1 & d3.__g && (d3.__g &= -4);
+          w4.__g &= -9, H3 && H3(r3), s3 = w4.render(w4.props, w4.state = w4.__s, w4.context);
+        } while (8 & w4.__g && --I2);
+        M2 && (y.push.apply(w4.__h, w4.__k), w4.__k = []), w4.state = w4.__s, w4.getChildContext && (f3 = _({}, f3, w4.getChildContext())), M2 && i3.__c && w4.getSnapshotBeforeUpdate && (b2 = w4.getSnapshotBeforeUpdate(d3, k3)), q3 = s3 && s3.type === $ && null == s3.key ? s3.props.children : s3, m3.__P && (s3 = l3, u3 = (t3 = m3.__P).namespaceURI, c3 = o3 = null, i3.props && i3.props.__P != t3 && (i3.__k.some(function(n2) {
+          n2 && F(n2, n2);
+        }), i3.__k = null), l3 = i3.__k && S(i3, 0)), l3 = L(t3, q3, r3, i3, f3, u3, o3, e3, l3, c3, a3), m3.__P && (r3.__e = null, l3 = s3), r3.__u &= -161, p3 && p3.some(g), w4.__h.length && e3.push(w4), 1 & w4.__g && (w4.__g &= -4);
       } catch (t4) {
         if (e3.length = v3, r3.__v = null, c3 || o3) if (t4 && t4.then) {
           if (r3.__u |= 128 | c3, o3) {
-            for (~(T3 = o3.indexOf(l3 || void 0)) || (T3 = o3.length); (N2 = o3[T3 - 1]) && 8 == N2.nodeType; ) T3--;
-            for (; T3 < o3.length; T3++) if (N2 = o3[T3]) if (o3[T3] = null, O2) {
-              if (N2 == P4) break;
+            for (~(P4 = o3.indexOf(l3 || void 0)) || (P4 = o3.length); (T3 = o3[P4 - 1]) && 8 == T3.nodeType; ) P4--;
+            for (; P4 < o3.length; P4++) if (T3 = o3[P4]) if (o3[P4] = null, A3) {
+              if (T3 == O3) break;
             } else {
-              if (8 != N2.nodeType) break;
-              N2.data.startsWith("$s") && (P4 = B(O2 = N2));
+              if (8 != T3.nodeType) break;
+              T3.data.startsWith("$s") && (O3 = V(A3 = T3));
             }
           }
-          if (!O2) {
+          if (!A3) {
             for (; l3 && 8 == l3.nodeType && l3.nextSibling; ) l3 = l3.nextSibling;
-            O2 = l3;
+            A3 = l3;
           }
-          (s3 = B(O2 = r3.__c.__z || (r3.__c.__z = O2))) ? (r3.__e = O2, l3 = s3) : r3.__e = l3, l3 = l3 && l3.nextSibling;
+          (s3 = V(A3 = r3.__c.__z || (r3.__c.__z = A3))) ? (r3.__e = A3, l3 = s3) : r3.__e = l3, l3 = l3 && l3.nextSibling;
         } else o3 && o3.some(g);
-        else r3.__e = u3.__e;
-        r3.__k || (r3.__k = u3.__k || []), t4 && t4.then || D(r3), n.__e(t4, r3, u3);
+        else r3.__e = i3.__e;
+        r3.__k || (r3.__k = i3.__k || []), r3.__k.some(function(n2) {
+          n2 && (n2.__ = r3);
+        }), t4 && t4.then || z(r3), (s3 = i3.__c) && s3.__v != r3 && ((r3.__c = s3).__v = r3), n.__e(t4, r3, i3);
       }
-    } else l3 = r3.__e = F(u3.__e, r3, u3, i3, f3, o3, e3, c3, a3, t3);
+    } else l3 = r3.__e = D(i3.__e, r3, i3, f3, u3, o3, e3, c3, a3, t3);
     return (s3 = n.diffed) && s3(r3), l3;
   }
-  function B(n2, t3) {
+  function V(n2, t3) {
     if (n2 && 8 == n2.nodeType && n2.data.startsWith("$s")) for (var r3 = 1; n2 = n2.nextSibling; ) {
       if (8 == n2.nodeType) {
         if (n2.data.startsWith("$s")) r3++;
@@ -193,11 +190,11 @@
       t3 && t3.push(n2);
     }
   }
-  function D(n2) {
-    n2 && (n2.__c && (n2.__c.__g |= 4), n2.__k && n2.__k.some(D));
+  function z(n2) {
+    n2 && (n2.__c && (n2.__c.__g |= 4), n2.__k && n2.__k.some(z));
   }
-  function E(t3, r3, u3) {
-    for (var i3 = 0; i3 < u3.length; ) G(u3[i3++], u3[i3++], u3[i3++]);
+  function B(t3, r3, i3) {
+    for (var f3 = 0; f3 < i3.length; ) E(i3[f3++], i3[f3++], i3[f3++]);
     n.__c && n.__c(r3, t3), t3.some(function(r4) {
       try {
         t3 = r4.__h, r4.__h = [], t3.some(function(n2) {
@@ -208,182 +205,178 @@
       }
     });
   }
-  function F(t3, r3, u3, i3, f3, o3, e3, l3, c3, a3) {
-    var s3, h3, y3, _3, k3, b3, m3, M2, $3 = u3.props || p, x4 = r3.props, C3 = r3.type;
-    if ("svg" == C3 ? f3 = "http://www.w3.org/2000/svg" : "math" == C3 ? f3 = "http://www.w3.org/1998/Math/MathML" : f3 || (f3 = "http://www.w3.org/1999/xhtml"), o3) {
-      for (s3 = 0; s3 < o3.length; s3++) if ((k3 = o3[s3]) && (C3 ? k3.localName == C3 : 3 == k3.nodeType)) {
-        t3 = k3, o3[s3] = null;
+  function D(t3, r3, i3, f3, u3, o3, e3, l3, c3, a3) {
+    var s3, h3, y3, w4, _3, k3, b2, m3, M2 = i3.props || p, $3 = r3.props, x4 = r3.type;
+    if ("svg" == x4 ? u3 = "http://www.w3.org/2000/svg" : "math" == x4 ? u3 = "http://www.w3.org/1998/Math/MathML" : u3 || (u3 = "http://www.w3.org/1999/xhtml"), o3) {
+      for (s3 = 0; s3 < o3.length; s3++) if ((_3 = o3[s3]) && (x4 ? _3.localName == x4 : 3 == _3.nodeType)) {
+        t3 = _3, o3[s3] = null;
         break;
       }
     }
     if (!t3) {
-      if (M2 = a3.ownerDocument || document, !C3) return M2.createTextNode(x4);
-      t3 = M2.createElementNS(f3, C3, x4.is ? x4 : a3), l3 && (n.__m && n.__m(r3, o3), l3 = false), o3 = null;
+      if (m3 = a3.ownerDocument || document, !x4) return m3.createTextNode($3);
+      t3 = m3.createElementNS(u3, x4, $3.is ? $3 : a3), l3 && (n.__m && n.__m(r3, o3), l3 = false), o3 = null;
     }
-    if (C3) {
-      if (a3 = "template" == C3 && t3.content || t3, o3 = "textarea" == C3 && null != x4.defaultValue ? null : o3 && d.call(a3.childNodes), !l3 && o3) for ($3 = {}, s3 = 0; s3 < t3.attributes.length; s3++) $3[(k3 = t3.attributes[s3]).name] = k3.value;
-      for (s3 in $3) k3 = $3[s3], "dangerouslySetInnerHTML" == s3 ? y3 = k3 : "children" == s3 || s3 in x4 || "value" == s3 && "defaultValue" in x4 || "checked" == s3 && "defaultChecked" in x4 || N(t3, s3, null, k3, f3);
-      for (s3 in x4) k3 = x4[s3], "children" == s3 ? _3 = k3 : "dangerouslySetInnerHTML" == s3 ? h3 = k3 : "value" == s3 ? b3 = k3 : "checked" == s3 ? m3 = k3 : l3 && "function" != typeof k3 || $3[s3] === k3 || N(t3, s3, k3, $3[s3], f3);
-      h3 ? (l3 || y3 && (h3.__html == y3.__html || h3.__html == t3.innerHTML) || (t3.innerHTML = h3.__html), r3.__k = []) : (y3 && (t3.textContent = ""), ("foreignObject" == C3 || "http://www.w3.org/1998/Math/MathML" == f3 && v.test(C3)) && (f3 = "http://www.w3.org/1999/xhtml"), I(a3, w(_3) ? _3 : [_3], r3, u3, i3, f3, o3, e3, o3 ? o3[0] : u3.__k && S(u3, 0), l3, c3), o3 && o3.some(g)), l3 && "textarea" != C3 || (s3 = "value", "progress" == C3 && null == b3 ? t3.removeAttribute(s3) : null == b3 || b3 === t3[s3] && ("progress" != C3 || b3) || N(t3, s3, b3, $3[s3], f3), s3 = "checked", null != m3 && m3 != t3[s3] && N(t3, s3, m3, $3[s3], f3));
-    } else $3 === x4 || l3 && t3.data == x4 || (t3.data = x4);
+    if (x4) {
+      if (a3 = "template" == x4 && t3.content || t3, o3 = "textarea" == x4 && null != $3.defaultValue ? null : o3 && d.call(a3.childNodes), !l3 && o3) for (M2 = {}, s3 = 0; s3 < t3.attributes.length; s3++) M2[(_3 = t3.attributes[s3]).name] = _3.value;
+      for (s3 in M2) _3 = M2[s3], "dangerouslySetInnerHTML" == s3 ? y3 = _3 : "children" == s3 || s3 in $3 || "value" == s3 && "defaultValue" in $3 || "checked" == s3 && "defaultChecked" in $3 || P(t3, s3, null, _3, u3);
+      for (s3 in $3) _3 = $3[s3], "children" == s3 ? w4 = _3 : "dangerouslySetInnerHTML" == s3 ? h3 = _3 : "value" == s3 ? k3 = _3 : "checked" == s3 ? b2 = _3 : l3 && "function" != typeof _3 || M2[s3] === _3 || P(t3, s3, _3, M2[s3], u3);
+      h3 ? (l3 || y3 && (h3.__html == y3.__html || h3.__html == t3.innerHTML) || (t3.innerHTML = h3.__html), r3.__k = []) : (y3 && (t3.textContent = ""), ("foreignObject" == x4 || "http://www.w3.org/1998/Math/MathML" == u3 && v.test(x4)) && (u3 = "http://www.w3.org/1999/xhtml"), L(a3, w4, r3, i3, f3, u3, o3, e3, o3 ? o3[0] : i3.__k && S(i3, 0), l3, c3), o3 && o3.some(g)), l3 && "textarea" != x4 || (s3 = "value", "progress" == x4 && null == k3 ? t3.removeAttribute(s3) : null == k3 || k3 === t3[s3] && ("progress" != x4 || k3) || P(t3, s3, k3, M2[s3], u3), s3 = "checked", null != b2 && b2 != t3[s3] && P(t3, s3, b2, M2[s3], u3));
+    } else M2 === $3 || l3 && t3.data == $3 || (t3.data = $3);
     return t3;
   }
-  function G(t3, r3, u3, i3) {
+  function E(t3, r3, i3, f3) {
     try {
-      "function" == typeof t3 ? r3 ? r3.__x = t3(r3) || 1 : i3 && (i3 = i3.__c || i3.__e) && (r3 = i3.__x) && (i3.__x = null, "function" == typeof r3 ? r3() : t3(null)) : t3.current = r3;
+      "function" == typeof t3 ? r3 ? r3.__x = t3(r3) || 1 : f3 && (f3 = f3.__c || f3.__e) && (r3 = f3.__x) && (f3.__x = null, "function" == typeof r3 ? r3() : t3(null)) : t3.current = r3;
     } catch (t4) {
-      n.__e(t4, u3);
+      n.__e(t4, i3);
     }
   }
-  function J(t3, r3, u3) {
-    var i3, f3, o3, e3;
-    if (n.unmount && n.unmount(t3), !(i3 = t3.ref) || i3.current && i3.current != t3.__e || G(i3, null, r3, t3), i3 = t3.__c) {
-      if (i3.componentWillUnmount) try {
-        i3.componentWillUnmount();
+  function F(t3, r3, i3) {
+    var f3, u3, o3, e3;
+    if (n.unmount && n.unmount(t3), !(f3 = t3.ref) || f3.current && f3.current != t3.__e || E(f3, null, r3, t3), f3 = t3.__c) {
+      if (f3.componentWillUnmount) try {
+        f3.componentWillUnmount();
       } catch (t4) {
         n.__e(t4, r3);
       }
-      i3.__P = i3.__n = null;
+      f3.__P = f3.__n = null;
     }
-    if (i3 = t3.__k) for (e3 = 0; e3 < i3.length; e3++) i3[e3] && J(i3[e3], r3, "function" != typeof t3.type || u3 && !t3.props.__P);
-    !u3 && (i3 = t3.__c) && (i3 = i3.__z) && (f3 = B(i3, o3 = [])) && (i3 == t3.__e && o3.some(g), g(f3), g(i3)), u3 || g(t3.__e), t3.__e = t3.__c = t3.__ = null;
+    if (f3 = t3.__k) for (e3 = 0; e3 < f3.length; e3++) f3[e3] && F(f3[e3], r3, "function" != typeof t3.type || i3 && !t3.props.__P);
+    i3 || ((f3 = t3.__c) && (f3 = f3.__z) && (u3 = V(f3, o3 = [])) && (f3 == t3.__e && o3.some(g), g(u3), g(f3)), g(t3.__e)), t3.__e = t3.__c = t3.__ = null;
   }
-  function K(n2, t3, r3) {
+  function G(n2, t3, r3) {
     return this.constructor(n2, r3);
   }
-  function Q(t3, r3) {
-    var u3, i3, f3, o3;
-    n.__ && n.__(t3, r3), 9 == r3.nodeType && (r3 = r3.documentElement), i3 = (u3 = t3 && 32 & t3.__u) ? null : r3.__k, r3.__k = m($, { children: [t3] }), f3 = [], o3 = [], z(r3, r3.__k, i3 || p, p, r3.namespaceURI, i3 ? null : r3.firstChild ? d.call(r3.childNodes) : null, f3, i3 ? i3.__e : r3.firstChild, u3, o3), E(f3, r3.__k, o3), r3.__k.props.children = null;
+  function J(t3, r3) {
+    var i3, f3, u3, o3;
+    n.__ && n.__(t3, r3), 9 == r3.nodeType && (r3 = r3.documentElement), f3 = (i3 = t3 && 32 & t3.__u) ? null : r3.__k, r3.__k = m($, { children: [t3] }), u3 = [], o3 = [], N(r3, r3.__k, f3 || p, p, r3.namespaceURI, f3 ? null : r3.firstChild ? d.call(r3.childNodes) : null, u3, f3 ? f3.__e : r3.firstChild, i3, o3), B(u3, r3.__k, o3), r3.__k.props.children = null;
   }
-  n = { __e: function(n2, t3, r3, u3) {
-    for (var i3, o3, e3; t3 = t3.__; ) if ((i3 = t3.__c) && !(1 & i3.__g)) {
-      i3.__g |= 4;
+  n = { __e: function(n2, t3, r3, i3) {
+    for (var f3, o3, e3; t3 = t3.__; ) if ((f3 = t3.__c) && (t3 = f3.__v) && !(1 & f3.__g)) {
+      f3.__g |= 4;
       try {
-        if ((e3 = (o3 = i3.constructor) && o3.getDerivedStateFromError) && i3.setState(o3.getDerivedStateFromError(n2)), i3.componentDidCatch && (i3.componentDidCatch(n2, u3 || {}), e3 = 1), e3 && 8 & i3.__g) return void (i3.__g |= 2);
+        if ((e3 = (o3 = f3.constructor) && o3.getDerivedStateFromError) && f3.setState(o3.getDerivedStateFromError(n2)), f3.componentDidCatch && (f3.componentDidCatch(n2, i3 || {}), e3 = 1), e3 && 8 & f3.__g) return void (f3.__g |= 2);
       } catch (t4) {
         n2 = t4;
       }
     }
-    throw f = 0, n2;
+    throw u = 0, n2;
   } }, t = 0, r = function(n2) {
     return null != n2 && n2.constructor === h;
   }, x.prototype.setState = function(n2, t3) {
     var r3 = this.__s;
-    r3 && r3 != this.state || (r3 = this.__s = _({}, this.state)), "function" == typeof n2 && (n2 = n2(_({}, r3), this.props)), n2 && (_(r3, n2), this.__v && (t3 && this.__k.push(t3), L(this)));
+    r3 && r3 != this.state || (r3 = this.__s = _({}, this.state)), "function" == typeof n2 && (n2 = n2(_({}, r3), this.props)), n2 && (_(r3, n2), this.__v && (t3 && this.__k.push(t3), C(this)));
   }, x.prototype.forceUpdate = function(n2) {
-    this.__v && (this.__g |= 4, n2 && this.__h.push(n2), L(this));
-  }, x.prototype.render = $, u = [], f = 0, o = function(n2, t3) {
+    this.__v && (this.__g |= 4, n2 && this.__h.push(n2), C(this));
+  }, x.prototype.render = $, i = [], u = 0, o = function(n2, t3) {
     return n2.__v.__b - t3.__v.__b;
   }, e = Symbol(), l = /(PointerCapture)$|Capture$/i, c = 0, a = {}, s = 0;
 
-  // node_modules/preact/hooks/dist/hooks.mjs
+  // node_modules/.pnpm/preact@11.3.0/node_modules/preact/hooks/dist/hooks.mjs
   var t2;
   var r2;
   var u2;
-  var i2;
   var o2 = Object.is;
-  var f2 = 0;
+  var i2 = 0;
+  var f2 = [];
   var c2 = [];
-  var e2 = [];
-  var a2 = n;
-  var v2 = a2.__b;
-  var l2 = a2.__r;
-  var m2 = a2.diffed;
-  var h2 = a2.__c;
-  var s2 = a2.unmount;
-  var p2 = a2.__;
+  var e2 = n;
+  var a2 = e2.__r;
+  var v2 = e2.diffed;
+  var l2 = e2.__c;
+  var h2 = e2.unmount;
+  function m2(n2) {
+    var u3 = t2++;
+    e2.__h && e2.__h(r2, u3, i2 || n2), i2 = 0;
+    var o3 = r2.__H || (r2.__H = { __: [], __h: [] });
+    return o3.__[u3] || (o3.__[u3] = {});
+  }
+  function s2(n2) {
+    return i2 = 1, p2(D2, n2);
+  }
+  function p2(n2, t3, u3) {
+    var i3, f3 = m2(2);
+    return f3.t = n2, f3.__c || (f3.__ = [u3 ? u3(t3) : D2(void 0, t3), function(n3) {
+      var t4 = (f3.__N || f3.__)[0], r3 = f3.t(t4, n3);
+      o2(t4, r3) || (f3.__N = [r3, f3.__[1]], f3.__c.setState({}));
+    }], f3.__c = r2, r2.__f || (r2.__f = true, r2.shouldComponentUpdate = (i3 = r2.shouldComponentUpdate, function(n3, t4, r3) {
+      var u4 = this.__H;
+      if (!u4) return true;
+      var f4 = false, c3 = this.props != n3;
+      if (u4.__.some(function(n4) {
+        n4.__N && (f4 = true, o2(n4.__[0], n4.__N[0]) || (c3 = true));
+      }), i3) {
+        var e3 = i3.call(this, n3, t4, r3);
+        return f4 ? e3 || c3 : e3;
+      }
+      return !f4 || c3;
+    }))), f3.__;
+  }
   function y2(n2, t3) {
-    a2.__h && a2.__h(r2, n2, f2 || t3), f2 = 0;
-    var u3 = r2.__H || (r2.__H = { __: [], __h: [] });
-    return n2 >= u3.__.length && u3.__.push({}), u3.__[n2];
+    var u3 = m2(3);
+    !e2.__s && C2(u3.__H, t3) && (u3.__P = true, u3.__ = n2, u3.u = t3, r2.__H.__h.push(u3));
   }
-  function d2(n2) {
-    return f2 = 1, _2(G2, n2);
-  }
-  function _2(n2, u3, i3) {
-    var f3 = y2(t2++, 2);
-    if (f3.t = n2, !f3.__c && (f3.__ = [i3 ? i3(u3) : G2(void 0, u3), function(n3) {
-      var t3 = (f3.__N || f3.__)[0], r3 = f3.t(t3, n3);
-      o2(t3, r3) || (f3.__N = [r3, f3.__[1]], f3.__c.setState({}));
-    }], f3.__c = r2, !r2.__f)) {
-      r2.__f = true;
-      var c3 = r2.shouldComponentUpdate;
-      r2.shouldComponentUpdate = function(n3, t3, r3) {
-        var u4 = this.__H;
-        if (!u4) return true;
-        var i4 = false, f4 = this.props != n3;
-        if (u4.__.some(function(n4) {
-          n4.__N && (i4 = true, o2(n4.__[0], n4.__N[0]) || (f4 = true));
-        }), c3) {
-          var e3 = c3.call(this, n3, t3, r3);
-          return i4 ? e3 || f4 : e3;
-        }
-        return !i4 || f4;
-      };
-    }
-    return f3.__;
-  }
-  function A2(n2, u3) {
-    var i3 = y2(t2++, 3);
-    !a2.__s && E2(i3.__H, u3) && (i3.__P = true, i3.__ = n2, i3.u = u3, r2.__H.__h.push(i3));
-  }
-  function T2(n2) {
-    return f2 = 5, w2(function() {
+  function _2(n2) {
+    return i2 = 5, A2(function() {
       return { current: n2 };
     }, []);
   }
-  function w2(n2, r3) {
-    var u3 = y2(t2++, 7);
-    return E2(u3.__H, r3) && (u3.__ = n2(), u3.__H = r3), u3.__;
+  function A2(n2, t3) {
+    var r3 = m2(7);
+    return C2(r3.__H, t3) && (r3.__ = n2(), r3.__H = t3), r3.__;
   }
-  function g2() {
+  function x2(n2) {
+    for (var t3, r3 = [], u3 = function() {
+      try {
+        z2(t3);
+      } catch (u4) {
+        n2 ? e2.__e(u4, { __: (t3 = t3.__P) && t3.__v }) : (t3.__c = function() {
+          throw u4;
+        }, r3.push(t3));
+      }
+    }; t3 = c2.shift(); ) u3();
+    c2 = r3;
+  }
+  function O2() {
     var n2;
     do {
-      for (; n2 = e2.shift(); ) try {
-        C2(n2);
-      } catch (t4) {
-        a2.__e(t4, { __: (n2 = n2.__P) && n2.__v });
-      }
-      for (; n2 = c2.shift(); ) {
+      for (x2(1); n2 = f2.shift(); ) {
         var t3 = n2.__H;
         if (n2.__P && t3) try {
-          t3.__h.some(C2), t3.__h.some(D2), t3.__h = [];
+          t3.__h.some(z2), t3.__h.some(B2), t3.__h = [];
         } catch (r3) {
-          t3.__h = [], a2.__e(r3, n2.__v);
+          t3.__h = [], e2.__e(r3, n2.__v);
         }
       }
-    } while (e2.length);
+    } while (c2.length);
   }
-  a2.__b = function(n2) {
-    r2 = null, v2 && v2(n2);
-  }, a2.__ = function(n2, t3) {
-    n2 && t3.__k && t3.__k.__m && (n2.__m = t3.__k.__m), p2 && p2(n2, t3);
-  }, a2.__r = function(n2) {
-    l2 && l2(n2), t2 = 0;
-    var i3 = (r2 = n2.__c).__H;
-    i3 && (u2 == r2 ? r2.__h = [] : (i3.__h.some(C2), i3.__h.some(D2), t2 = 0), i3.__h = [], i3.__.some(function(n3) {
+  e2.__k = x2, e2.__r = function(n2) {
+    a2 && a2(n2);
+    var u3 = n2.__c, o3 = u3.__H;
+    o3 && (r2 == u3 ? u3.__h = [] : (o3.__h.some(z2), o3.__h.some(B2)), o3.__h = [], o3.__.some(function(n3) {
       n3.__N && (n3.__ = n3.__N), n3.u = n3.__N = void 0;
-    })), u2 = r2;
-  }, a2.diffed = function(n2) {
-    m2 && m2(n2);
+    })), r2 = u3, t2 = 0;
+  }, e2.diffed = function(n2) {
+    v2 && v2(n2);
     var t3 = n2.__c;
-    t3 && t3.__H && (t3.__H.__h.length && B2(c2.push(t3)), t3.__H.__.some(function(n3) {
+    t3 && t3.__H && (t3.__H.__h.length && k2(f2.push(t3)), t3.__H.__.some(function(n3) {
       n3.u && (n3.__H = n3.u);
-    })), u2 = r2 = null;
-  }, a2.__c = function(n2, t3) {
+    })), r2 = null;
+  }, e2.__c = function(n2, t3) {
     t3.some(function(n3) {
       try {
-        n3.__h.some(C2), n3.__h = n3.__h.filter(function(n4) {
-          return !n4.__ || D2(n4);
+        n3.__h.some(z2), n3.__h = n3.__h.filter(function(n4) {
+          return !n4.__ || B2(n4);
         });
       } catch (t4) {
         n3.__h = [function() {
           throw t4;
         }];
       }
-    }), h2 && h2(n2, t3);
-  }, a2.unmount = function(n2) {
-    s2 && s2(n2);
+    }), l2 && l2(n2, t3);
+  }, e2.unmount = function(n2) {
+    h2 && h2(n2);
     var t3, r3, u3 = n2.__c;
     u3 && u3.__H && (u3.__H.__.some(function(u4) {
       try {
@@ -392,41 +385,39 @@
             for (r3 = n2.__; r3 && (!r3.__c || !r3.__c.__P); ) r3 = r3.__;
             r3 = r3 && r3.__c;
           }
-          u4.__P = r3, B2(e2.push(u4));
-        } else C2(u4);
+          u4.__P = r3, k2(c2.push(u4));
+        } else z2(u4);
       } catch (n3) {
         t3 = n3;
       }
-    }), u3.__H = void 0, t3 && a2.__e(t3, u3.__v));
+    }), u3.__H = void 0, t3 && e2.__e(t3, u3.__v));
   };
-  var k2 = "function" == typeof requestAnimationFrame;
+  var P2 = "function" == typeof requestAnimationFrame;
+  function g2(n2) {
+    var t3 = function() {
+      clearTimeout(r3), P2 && cancelAnimationFrame(u3), setTimeout(n2);
+    }, r3 = setTimeout(t3, 35), u3 = P2 && requestAnimationFrame(t3);
+  }
+  function k2(n2) {
+    1 != n2 && u2 == e2.requestAnimationFrame || ((u2 = e2.requestAnimationFrame) || g2)(O2);
+  }
   function z2(n2) {
-    var t3, r3 = function() {
-      clearTimeout(u3), k2 && cancelAnimationFrame(t3), setTimeout(n2);
-    }, u3 = setTimeout(r3, 35);
-    k2 && (t3 = requestAnimationFrame(r3));
+    var t3 = n2.__c;
+    "function" == typeof t3 && (n2.__c = void 0, t3());
   }
   function B2(n2) {
-    1 != n2 && i2 == a2.requestAnimationFrame || ((i2 = a2.requestAnimationFrame) || z2)(g2);
+    n2.__c = n2.__();
   }
-  function C2(n2) {
-    var t3 = r2, u3 = n2.__c;
-    "function" == typeof u3 && (n2.__c = void 0, u3()), r2 = t3;
-  }
-  function D2(n2) {
-    var t3 = r2;
-    n2.__c = n2.__(), r2 = t3;
-  }
-  function E2(n2, t3) {
+  function C2(n2, t3) {
     return !n2 || n2.length != t3.length || t3.some(function(t4, r3) {
       return !o2(t4, n2[r3]);
     });
   }
-  function G2(n2, t3) {
+  function D2(n2, t3) {
     return "function" == typeof t3 ? t3(n2) : t3;
   }
 
-  // node_modules/preact/compat/dist/compat.mjs
+  // node_modules/.pnpm/preact@11.3.0/node_modules/preact/compat/dist/compat.mjs
   var w3 = Object.assign;
   var x3 = /^(-|f[lo].*[^se]$|g.{5,}[^ps]$|z|o[pr]|(W.{5})?[lL]i.*(t|mp)$|an|(bo|s).{4}Im|sca|m.{6}[ds]|ta|c.*[st]$|wido|ini|asp|fill|st)/;
   var j3 = Symbol.for("react.forward_ref");
@@ -472,17 +463,16 @@
           else if ("o" == o3[0] && "n" == o3[1]) {
             var c3 = o3.toLowerCase();
             "ondoubleclick" == c3 ? o3 = "ondblclick" : "onchange" != c3 || "input" != r4 && "textarea" != r4 || Y(e4.type) ? "onfocus" == c3 ? o3 = "onfocusin" : "onblur" == c3 && (o3 = "onfocusout") : c3 = o3 = "oninput", "oninput" == c3 && u3[o3 = c3] && (o3 = "oninputCapture");
-          } else i3 && $2.test(o3) ? o3 = o3.replace(z3, "-$&").toLowerCase() : null === f3 && (f3 = void 0);
+          } else i3 && "children" != o3 && $2.test(o3) ? o3 = o3.replace(z3, "-$&").toLowerCase() : null === f3 && (f3 = void 0);
           u3[o3] = f3;
         }
       }
-      if ("select" == r4) {
-        var s3 = null != u3.defaultValue ? u3.defaultValue : u3.multiple && Array.isArray(u3.value) ? u3.value : null;
-        null != s3 && (u3.value = O(e4.children).forEach(function(n2) {
-          n2.props.selected = u3.multiple ? -1 != s3.indexOf(n2.props.value) : s3 == n2.props.value;
+      "select" == r4 && function(t5, e5) {
+        var r5 = null != e5.defaultValue ? e5.defaultValue : e5.multiple && Array.isArray(e5.value) ? e5.value : null;
+        null != r5 && (e5.value = q(t5.children).forEach(function(n2) {
+          n2.props.selected = e5.multiple ? -1 != r5.indexOf(n2.props.value) : r5 == n2.props.value;
         }));
-      }
-      e4.class && !e4.className ? (u3.class = e4.class, Object.defineProperty(u3, "className", K2)) : e4.className && (u3.class = u3.className = e4.className), t4.props = u3;
+      }(e4, u3), e4.class && !e4.className ? (u3.class = e4.class, Object.defineProperty(u3, "className", K2)) : e4.className && (u3.class = u3.className = e4.className), t4.props = u3;
     }(t3);
     else if ("function" == typeof t3.type && ("ref" in t3.props && "prototype" in t3.type && t3.type.prototype.render && (t3.ref = t3.props.ref, delete t3.props.ref), t3.type.defaultProps)) {
       var e3 = w3({}, t3.props);
@@ -600,15 +590,15 @@
         const at = (i3) => i3 < 0 ? [2 * P4[0][0] - P4[1][0], 2 * P4[0][1] - P4[1][1]] : i3 >= n2 ? [2 * P4[n2 - 1][0] - P4[n2 - 2][0], 2 * P4[n2 - 1][1] - P4[n2 - 2][1]] : P4[i3];
         for (let i3 = 0; i3 < n2 - 1; i3++) {
           const p0 = at(i3 - 1), p1 = at(i3), p22 = at(i3 + 1), p3 = at(i3 + 2);
-          const kt = (a3, b3) => Math.sqrt(Math.max(Math.hypot(b3[0] - a3[0], b3[1] - a3[1]), 1e-3));
+          const kt = (a3, b2) => Math.sqrt(Math.max(Math.hypot(b2[0] - a3[0], b2[1] - a3[1]), 1e-3));
           const t1 = kt(p0, p1), t22 = t1 + kt(p1, p22), t32 = t22 + kt(p22, p3);
           const steps = Math.max(2, Math.ceil(Math.hypot(p22[0] - p1[0], p22[1] - p1[1]) / 2.5));
           for (let j4 = i3 === 0 && pi === 0 ? 0 : 1; j4 <= steps; j4++) {
             if (j4 === 0 && i3 === 0 && pi > 0) continue;
             const u3 = t1 + (t22 - t1) * j4 / steps;
-            const L2 = (a3, b3, ta, tb) => {
+            const L2 = (a3, b2, ta, tb) => {
               const f3 = (u3 - ta) / (tb - ta);
-              return [a3[0] + (b3[0] - a3[0]) * f3, a3[1] + (b3[1] - a3[1]) * f3];
+              return [a3[0] + (b2[0] - a3[0]) * f3, a3[1] + (b2[1] - a3[1]) * f3];
             };
             const A1 = L2(p0, p1, 0, t1), A22 = L2(p1, p22, t1, t22), A3 = L2(p22, p3, t22, t32);
             const B1 = L2(A1, A22, 0, t22), B22 = L2(A22, A3, t1, t32);
@@ -639,18 +629,18 @@
         line[i3].k = Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) / len;
       }
       for (let i3 = 1; i3 < line.length - 1; i3++) {
-        const a3 = line[i3 - 1], b3 = line[i3], c3 = line[i3 + 1];
-        if (b3.brk) continue;
-        const ux = b3.x - a3.x, uy = b3.y - a3.y, vx = c3.x - b3.x, vy = c3.y - b3.y;
+        const a3 = line[i3 - 1], b2 = line[i3], c3 = line[i3 + 1];
+        if (b2.brk) continue;
+        const ux = b2.x - a3.x, uy = b2.y - a3.y, vx = c3.x - b2.x, vy = c3.y - b2.y;
         const len = (Math.hypot(ux, uy) + Math.hypot(vx, vy)) / 2;
-        if (len > 1e-6) b3.kr = Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) / len;
+        if (len > 1e-6) b2.kr = Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) / len;
       }
       for (let i3 = 1; i3 < line.length - 1; i3++) {
-        const a3 = line[i3 - 1], b3 = line[i3], c3 = line[i3 + 1];
-        const ux = b3.x - a3.x, uy = b3.y - a3.y, vx = c3.x - b3.x, vy = c3.y - b3.y;
+        const a3 = line[i3 - 1], b2 = line[i3], c3 = line[i3 + 1];
+        const ux = b2.x - a3.x, uy = b2.y - a3.y, vx = c3.x - b2.x, vy = c3.y - b2.y;
         const corner = Math.abs(Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy));
-        const tight = Math.abs(b3.k) * RADIUS > 0.95 && Math.abs(b3.k) >= Math.abs(a3.k) && Math.abs(b3.k) >= Math.abs(c3.k);
-        if (!b3.brk && !a3.brk && (corner > 0.6 || tight)) b3.brk = 1;
+        const tight = Math.abs(b2.k) * RADIUS > 0.95 && Math.abs(b2.k) >= Math.abs(a3.k) && Math.abs(b2.k) >= Math.abs(c3.k);
+        if (!b2.brk && !a3.brk && (corner > 0.6 || tight)) b2.brk = 1;
       }
       for (let i3 = 0; i3 < line.length; i3++) {
         if (i3 > 0) {
@@ -685,18 +675,18 @@
         if (i3 > 0 && l3[i3].brk) r0 = i3;
         let r1 = i3 + 1;
         while (r1 < l3.length - 1 && !l3[r1].brk) r1++;
-        const a3 = l3[i3], b3 = l3[i3 + 1];
+        const a3 = l3[i3], b2 = l3[i3 + 1];
         const capA = i3 === 0 || a3.brk === 1;
-        const capB = i3 + 1 === l3.length - 1 || b3.brk > 0;
-        const p3 = capA ? a3 : a3.brk ? { x: 2 * a3.x - b3.x, y: 2 * a3.y - b3.y } : l3[i3 - 1];
-        const n2 = capB ? b3 : l3[i3 + 2];
+        const capB = i3 + 1 === l3.length - 1 || b2.brk > 0;
+        const p3 = capA ? a3 : a3.brk ? { x: 2 * a3.x - b2.x, y: 2 * a3.y - b2.y } : l3[i3 - 1];
+        const n2 = capB ? b2 : l3[i3 + 2];
         const s0 = l3[r0], s1 = l3[r1];
         const f0 = r0 === 0 ? open : s0.brk === 2 ? 2 : 3;
         const f1 = r1 === l3.length - 1 ? open : s1.brk === 2 ? 2 : 3;
-        const flags = (capA ? 1 : 0) + (capB ? 2 : 0) + (b3.brk === 1 ? 4 : 0);
-        out.push(a3.x, a3.y, b3.x, b3.y, p3.x, p3.y, n2.x, n2.y, a3.s, b3.s, flags, (a3.k + b3.k) / 2);
+        const flags = (capA ? 1 : 0) + (capB ? 2 : 0) + (b2.brk === 1 ? 4 : 0);
+        out.push(a3.x, a3.y, b2.x, b2.y, p3.x, p3.y, n2.x, n2.y, a3.s, b2.s, flags, (a3.k + b2.k) / 2);
         out.push(s0.s, s1.s, f0, f1, s0.x, s0.y, s1.x, s1.y);
-        out.push(Math.abs(a3.kr) > Math.abs(b3.kr) ? a3.kr : b3.kr, 0, 0, 0);
+        out.push(Math.abs(a3.kr) > Math.abs(b2.kr) ? a3.kr : b2.kr, 0, 0, 0);
       }
     }
     return new Float32Array(out);
@@ -717,8 +707,8 @@
         if (l3[m3].t < t3) lo = m3;
         else hi = m3;
       }
-      const a3 = l3[lo], b3 = l3[hi];
-      return a3.s + (b3.s - a3.s) * (t3 - a3.t) / Math.max(b3.t - a3.t, 1e-6);
+      const a3 = l3[lo], b2 = l3[hi];
+      return a3.s + (b2.s - a3.s) * (t3 - a3.t) / Math.max(b2.t - a3.t, 1e-6);
     }
     return path.length;
   }
@@ -731,9 +721,9 @@
         if (l4[m3].s < s3) lo = m3;
         else hi = m3;
       }
-      const a3 = l4[lo], b3 = l4[hi];
-      const f3 = Math.min(1, Math.max(0, (s3 - a3.s) / Math.max(b3.s - a3.s, 1e-6)));
-      return [a3.x + (b3.x - a3.x) * f3, a3.y + (b3.y - a3.y) * f3];
+      const a3 = l4[lo], b2 = l4[hi];
+      const f3 = Math.min(1, Math.max(0, (s3 - a3.s) / Math.max(b2.s - a3.s, 1e-6)));
+      return [a3.x + (b2.x - a3.x) * f3, a3.y + (b2.y - a3.y) * f3];
     }
     const l3 = path.lines[path.lines.length - 1];
     return [l3[l3.length - 1].x, l3[l3.length - 1].y];
@@ -1066,8 +1056,8 @@ void main() {
     s3.v = (s3.v + dt * oo * (target - s3.x)) * det;
     s3.x = x4;
   }
-  var smooth = (a3, b3, x4) => {
-    const t3 = Math.min(1, Math.max(0, (x4 - a3) / (b3 - a3)));
+  var smooth = (a3, b2, x4) => {
+    const t3 = Math.min(1, Math.max(0, (x4 - a3) / (b2 - a3)));
     return t3 * t3 * (3 - 2 * t3);
   };
   function placeWord(path, w4, h3, scale) {
@@ -1092,16 +1082,16 @@ void main() {
     onPointerLeave,
     ...props
   }) {
-    const rootRef = T2(null);
-    const canvasRef = T2(null);
-    const [fallback, setFallback] = d2(false);
-    const pointer = T2({ x: 0, y: 0, on: 0 });
-    const kick = T2(() => {
+    const rootRef = _2(null);
+    const canvasRef = _2(null);
+    const [fallback, setFallback] = s2(false);
+    const pointer = _2({ x: 0, y: 0, on: 0 });
+    const kick = _2(() => {
     });
     const colorKey = colors.join(",");
     const frameKey = Array.isArray(frame) ? frame.join(",") : String(frame);
-    const path = w2(() => buildPath(wordStrokes(word)), [word]);
-    A2(() => {
+    const path = A2(() => buildPath(wordStrokes(word)), [word]);
+    y2(() => {
       const canvas = canvasRef.current;
       if (!canvas) return;
       const gl = canvas.getContext("webgl2", { premultipliedAlpha: false, alpha: true, antialias: false });
@@ -1162,8 +1152,8 @@ void main() {
         const i3 = Math.floor(x4), u3 = x4 - i3;
         const g3 = (j4, k3) => stops[((i3 + j4) % nStops + nStops) % nStops * 3 + k3];
         return [0, 1, 2].map((k3) => {
-          const a3 = g3(-1, k3), b3 = g3(0, k3), c3 = g3(1, k3), d3 = g3(2, k3);
-          return Math.max(0, b3 + 0.5 * u3 * (c3 - a3 + u3 * (2 * a3 - 5 * b3 + 4 * c3 - d3 + u3 * (3 * (b3 - c3) + d3 - a3))));
+          const a3 = g3(-1, k3), b2 = g3(0, k3), c3 = g3(1, k3), d3 = g3(2, k3);
+          return Math.max(0, b2 + 0.5 * u3 * (c3 - a3 + u3 * (2 * a3 - 5 * b2 + 4 * c3 - d3 + u3 * (3 * (b2 - c3) + d3 - a3))));
         });
       };
       const near = new Float32Array(48);
@@ -1172,9 +1162,9 @@ void main() {
         const fl = frame.length ? frame : NEON_HELLO_FRAME;
         for (let i3 = 0; i3 < 16; i3++) {
           const f3 = i3 / 16 * fl.length;
-          const a3 = readColor(fl[Math.floor(f3) % fl.length], ctx), b3 = readColor(fl[(Math.floor(f3) + 1) % fl.length], ctx);
+          const a3 = readColor(fl[Math.floor(f3) % fl.length], ctx), b2 = readColor(fl[(Math.floor(f3) + 1) % fl.length], ctx);
           for (let k3 = 0; k3 < 3; k3++) {
-            const v3 = toLight(a3[k3] + (b3[k3] - a3[k3]) * (f3 - Math.floor(f3)));
+            const v3 = toLight(a3[k3] + (b2[k3] - a3[k3]) * (f3 - Math.floor(f3)));
             near[i3 * 3 + k3] = v3 * 0.72;
             far[i3 * 3 + k3] = v3 * 0.48;
           }
@@ -1418,7 +1408,7 @@ void main() {
         downs.forEach(freeTarget);
         ups.forEach(freeTarget);
         for (const p3 of [seg, spark, down, up, comp]) gl.deleteProgram(p3.prog);
-        for (const b3 of [tri, quad, inst]) gl.deleteBuffer(b3);
+        for (const b2 of [tri, quad, inst]) gl.deleteBuffer(b2);
         for (const v3 of [triVao, segVao, sparkVao]) gl.deleteVertexArray(v3);
       };
     }, [path, colorKey, frameKey, speed, loop, interactive, scale, fallback]);
@@ -1482,7 +1472,7 @@ void main() {
     loop,
     speed
   }) {
-    const hello = w2(() => buildPath([HELLO]), []);
+    const hello = A2(() => buildPath([HELLO]), []);
     const tl = timeline(path, hello);
     const dur = tl.loop / Math.max(speed, 0.01);
     const list = colors.length ? colors : NEON_HELLO_COLORS;
@@ -1511,9 +1501,9 @@ void main() {
     const pct = (sec) => (sec / tl.loop * 100).toFixed(2);
     const css = pieces.map((p3, i3) => {
       const a3 = LEAD + p3.s0 / path.time * tl.write;
-      const b3 = LEAD + p3.s1 / path.time * tl.write;
+      const b2 = LEAD + p3.s1 / path.time * tl.write;
       const e3 = LEAD + tl.write + HOLD;
-      return loop ? `@keyframes neon-hello-w${i3}{0%,${pct(a3)}%{stroke-dashoffset:${p3.len.toFixed(1)};opacity:1}${pct(Math.max(b3, a3 + 0.01))}%,${pct(e3)}%{stroke-dashoffset:0;opacity:1}${pct(e3 + ERASE)}%,100%{stroke-dashoffset:0;opacity:0}}` : `@keyframes neon-hello-w${i3}{0%,${pct(a3)}%{stroke-dashoffset:${p3.len.toFixed(1)}}${pct(Math.max(b3, a3 + 0.01))}%,100%{stroke-dashoffset:0}}`;
+      return loop ? `@keyframes neon-hello-w${i3}{0%,${pct(a3)}%{stroke-dashoffset:${p3.len.toFixed(1)};opacity:1}${pct(Math.max(b2, a3 + 0.01))}%,${pct(e3)}%{stroke-dashoffset:0;opacity:1}${pct(e3 + ERASE)}%,100%{stroke-dashoffset:0;opacity:0}}` : `@keyframes neon-hello-w${i3}{0%,${pct(a3)}%{stroke-dashoffset:${p3.len.toFixed(1)}}${pct(Math.max(b2, a3 + 0.01))}%,100%{stroke-dashoffset:0}}`;
     }).join("");
     const strip = (side, cols) => {
       const along = side === "top" || side === "bottom" ? "90deg" : "180deg";
@@ -1532,9 +1522,9 @@ void main() {
       return { ...base, top: 0, bottom: 0, right: 0, width: "60%" };
     };
     const q3 = Math.floor(fl.length / 4);
-    const seq = (a3, b3, rev = false) => {
+    const seq = (a3, b2, rev = false) => {
       const out = [];
-      for (let i3 = a3; i3 <= b3; i3++) out.push(fl[i3 % fl.length]);
+      for (let i3 = a3; i3 <= b2; i3++) out.push(fl[i3 % fl.length]);
       return rev ? out.reverse() : out;
     };
     const pieceEls = pieces.map((p3, i3) => /* @__PURE__ */ k(
@@ -1590,10 +1580,21 @@ void main() {
       if (closed) return;
       closed = true;
       clearTimeout(timer);
-      Q(null, host);
+      J(null, host);
       host.remove();
       if (overlay) window.close();
     };
+    const sideGlow = (side) => ({
+      position: "absolute",
+      top: "20%",
+      bottom: "20%",
+      [side]: "10%",
+      width: "16%",
+      backgroundImage: side === "left" ? "linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.16) 38%, rgba(228,228,231,0.10) 68%, rgba(192,192,192,0) 100%)" : "linear-gradient(270deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.16) 38%, rgba(228,228,231,0.10) 68%, rgba(192,192,192,0) 100%)",
+      WebkitMaskImage: "linear-gradient(180deg, transparent 0%, #000 20%, #000 80%, transparent 100%)",
+      maskImage: "linear-gradient(180deg, transparent 0%, #000 20%, #000 80%, transparent 100%)",
+      pointerEvents: "none"
+    });
     const enterButton = k(
       "button",
       {
@@ -1616,27 +1617,38 @@ void main() {
       },
       "Enter Zivai"
     );
-    Q(
-      k(NeonHello, {
-        word: "zivai",
-        colors: [
-          "#ffffff",
-          "#f4f4f5",
-          "#e4e4e7",
-          "#d4d4d8",
-          "#c0c0c0",
-          "#ffffff",
-          "#a1a1aa",
-          "#c0c0c0"
-        ],
-        frame: false,
-        scale: 0.72,
-        speed: 1,
-        loop: false,
-        interactive: true,
-        label: "zivai",
-        children: enterButton
-      }),
+    J(
+      k(
+        "div",
+        {
+          className: "zivai-hero",
+          style: { position: "relative", width: "100%", height: "100%", overflow: "hidden" }
+        },
+        [
+          k("div", { key: "glow-left", "aria-hidden": "true", className: "zivai-hero-glow", style: sideGlow("left") }),
+          k("div", { key: "glow-right", "aria-hidden": "true", className: "zivai-hero-glow", style: sideGlow("right") }),
+          k(NeonHello, {
+            word: "zivai",
+            colors: [
+              "#ffffff",
+              "#f4f4f5",
+              "#e4e4e7",
+              "#d4d4d8",
+              "#c0c0c0",
+              "#ffffff",
+              "#a1a1aa",
+              "#c0c0c0"
+            ],
+            frame: false,
+            scale: 0.72,
+            speed: 1,
+            loop: false,
+            interactive: true,
+            label: "zivai",
+            children: enterButton
+          })
+        ]
+      ),
       host
     );
     document.body.appendChild(host);

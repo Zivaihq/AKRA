@@ -44,6 +44,22 @@ function mountIntro() {
     if (overlay) window.close();
   };
 
+  // Static side glows from the old intro frame palette. They sit inside the
+  // hero area, inset from the window edges, and paint one cheap gradient each.
+  const sideGlow = (side: 'left' | 'right') => ({
+    position: 'absolute' as const,
+    top: '20%',
+    bottom: '20%',
+    [side]: '10%',
+    width: '16%',
+    backgroundImage: side === 'left'
+      ? 'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.16) 38%, rgba(228,228,231,0.10) 68%, rgba(192,192,192,0) 100%)'
+      : 'linear-gradient(270deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.16) 38%, rgba(228,228,231,0.10) 68%, rgba(192,192,192,0) 100%)',
+    WebkitMaskImage: 'linear-gradient(180deg, transparent 0%, #000 20%, #000 80%, transparent 100%)',
+    maskImage: 'linear-gradient(180deg, transparent 0%, #000 20%, #000 80%, transparent 100%)',
+    pointerEvents: 'none' as const,
+  });
+
   const enterButton = h(
     'button',
     {
@@ -68,20 +84,31 @@ function mountIntro() {
   );
 
   render(
-    h(NeonHello, {
-      word: 'zivai',
-      colors: [
-        '#ffffff', '#f4f4f5', '#e4e4e7', '#d4d4d8',
-        '#c0c0c0', '#ffffff', '#a1a1aa', '#c0c0c0',
-      ],
-      frame: false,
-      scale: 0.72,
-      speed: 1,
-      loop: false,
-      interactive: true,
-      label: 'zivai',
-      children: enterButton,
-    }),
+    h(
+      'div',
+      {
+        className: 'zivai-hero',
+        style: { position: 'relative', width: '100%', height: '100%', overflow: 'hidden' },
+      },
+      [
+        h('div', { key: 'glow-left', 'aria-hidden': 'true', className: 'zivai-hero-glow', style: sideGlow('left') }),
+        h('div', { key: 'glow-right', 'aria-hidden': 'true', className: 'zivai-hero-glow', style: sideGlow('right') }),
+        h(NeonHello, {
+          word: 'zivai',
+          colors: [
+            '#ffffff', '#f4f4f5', '#e4e4e7', '#d4d4d8',
+            '#c0c0c0', '#ffffff', '#a1a1aa', '#c0c0c0',
+          ],
+          frame: false,
+          scale: 0.72,
+          speed: 1,
+          loop: false,
+          interactive: true,
+          label: 'zivai',
+          children: enterButton,
+        }),
+      ]
+    ),
     host
   );
 
