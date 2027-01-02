@@ -922,6 +922,83 @@
     });
     state.windowProxy = windowProxy;
 
+    // OpenMausBot is a first-party app inside AKRA, not a web page. Give its
+    // widget a desktop bridge backed by AKRA's own electronAPI so it uses the
+    // app capabilities and never falls back to browser wording or browser APIs.
+    if (state.widgetId === 'argon') {
+      const electronApi = realWin.electronAPI || {};
+      const invoke = (channel, ...args) => {
+        if (typeof electronApi.invoke === 'function') return electronApi.invoke(channel, ...args);
+        return Promise.reject(new Error('AKRA bridge is not available'));
+      };
+      const capabilities = {
+        host: { platform: 'darwin', label: 'macOS', session: 'unknown', packaged: true },
+        windowChrome: 'mac-inset',
+        screenPreview: { available: true, interaction: 'direct' },
+        dictation: { available: true, engine: 'apple-speech', onDevice: true },
+        localComputer: { available: false, support: 'unsupported', enabled: false, status: 'unavailable' },
+      };
+      const nativeNotify = (note) => {
+        try {
+          if (typeof realWin.Notification !== 'function') return Promise.resolve(false);
+          const banner = new realWin.Notification(String(note && note.title || ''), {
+            body: String(note && note.body || ''), silent: Boolean(note && note.silent),
+          });
+          banner.onclick = () => { try { realWin.focus(); } catch (_) {} };
+          return Promise.resolve(true);
+        } catch (_) { return Promise.resolve(false); }
+      };
+      state.overlay.ogb = {
+        platform: 'darwin',
+        app: { version: String(electronApi.appVersion || '1.2.30'), ownPage: true, ownHomePage: true },
+        getCapabilities: async () => capabilities,
+        onCapabilitiesChanged: () => () => {},
+        localControl: {
+          status: async () => ({ enabled: false, status: 'unavailable' }),
+          enable: async () => ({ enabled: false, status: 'unavailable' }),
+          disable: async () => ({ enabled: false, status: 'unavailable' }),
+          retry: async () => ({ enabled: false, status: 'unavailable' }),
+        },
+        beginScreenPreviewIntent: () => false,
+        screenFrame: async () => null,
+        confirm: (message) => Promise.resolve(Boolean(realWin.confirm(String(message == null ? '' : message)))),
+        openExternal: async (url) => {
+          try { const res = await invoke('orbit:open-external', String(url)); return !(res && res.ok === false); } catch (_) { return false; }
+        },
+        copyText: async (text) => {
+          try { await realWin.navigator.clipboard.writeText(String(text == null ? '' : text)); return true; } catch (_) { return false; }
+        },
+        getPathForFile: (file) => { try { return (electronApi.getPathForFile && electronApi.getPathForFile(file)) || (file && file.path) || ''; } catch (_) { return ''; } },
+        pickFolder: async (current) => {
+          try { const res = await invoke('omb:pick-folder', current ? String(current) : ''); return typeof res === 'string' ? res : (res && res.path) || null; } catch (_) { return null; }
+        },
+        revealInFolder: async (filePath) => {
+          try { const res = await invoke('omb:reveal', String(filePath || '')); return res && res.result ? res.result : 'invalid'; } catch (_) { return 'invalid'; }
+        },
+        exportDiagnostics: async () => {
+          try { const res = await invoke('omb:export-diagnostics'); return res && res.path ? res.path : null; } catch (_) { return null; }
+        },
+        openInstallTerminal: async (command) => {
+          try { const res = await invoke('omb:open-install-terminal', String(command || '')); return Boolean(res && res.ok); } catch (_) { return false; }
+        },
+        workspaces: {
+          state: async () => ({ local: true, name: 'AKRA' }),
+          menu: async () => {},
+          line: async () => null,
+          settingsPlaces: async () => 1,
+        },
+        desktopNotifications: {
+          status: async () => ({ state: 'on', settings: false }),
+          show: (note) => nativeNotify(note),
+          test: async (note) => {
+            const shown = await nativeNotify(note);
+            return { state: 'on', settings: false, tested: shown ? 'shown' : 'failed' };
+          },
+          openSettings: async () => false,
+        },
+      };
+    }
+
     const WINDOW_BOUND_METHODS = new Set([
       'alert', 'confirm', 'prompt', 'open', 'getComputedStyle', 'matchMedia', 'scrollTo', 'scrollBy',
       'focus', 'blur', 'atob', 'btoa', 'queueMicrotask', 'structuredClone', 'reportError', 'getSelection',

@@ -2326,6 +2326,49 @@ const clipboardHistory = createClipboardHistory({
 });
 
 ipcMain.handle('orbit:pick', async () => orbitStore.pickFiles(mainWindow));
+
+// Desktop bridge for OpenMausBot inside AKRA: folders, reveal and diagnostics.
+ipcMain.handle('omb:pick-folder', async (_event, current) => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openDirectory', 'createDirectory'],
+    defaultPath: typeof current === 'string' && current ? current : undefined,
+    title: 'Choose a folder',
+  });
+  return result.canceled || !result.filePaths.length ? null : result.filePaths[0];
+});
+ipcMain.handle('omb:reveal', async (_event, filePath) => {
+  if (typeof filePath !== 'string' || !filePath) return { result: 'invalid' };
+  try {
+    if (!fs.existsSync(filePath)) return { result: 'missing' };
+    shell.showItemInFolder(filePath);
+    return { result: 'shown' };
+  } catch (_) { return { result: 'invalid' }; }
+});
+ipcMain.handle('omb:export-diagnostics', async () => {
+  const result = await dialog.showSaveDialog(mainWindow, {
+    title: 'Export OpenMausBot diagnostics',
+    defaultPath: 'openmausbot-diagnostics.json',
+    filters: [{ name: 'JSON', extensions: ['json'] }],
+  });
+  if (result.canceled || !result.filePath) return { path: null };
+  const report = {
+    app: 'AKRA',
+    version: app.getVersion(),
+    platform: process.platform,
+    arch: process.arch,
+    generatedAt: new Date().toISOString(),
+  };
+  fs.writeFileSync(result.filePath, JSON.stringify(report, null, 2));
+  return { path: result.filePath };
+});
+ipcMain.handle('omb:open-install-terminal', async (_event, command) => {
+  if (typeof command !== 'string' || !command.trim()) return { ok: false };
+  try {
+    clipboard.writeText(command);
+    execFile('open', ['-a', 'Terminal'], { stdio: 'ignore' }, () => {});
+    return { ok: true };
+  } catch (_) { return { ok: false }; }
+});
 ipcMain.handle('orbit:import', async (_event, paths) => orbitStore.importPaths(paths));
 ipcMain.handle('orbit:import-buffer', async (_event, items) => orbitStore.importBuffers(items));
 ipcMain.handle('orbit:clipboard-image', async () => orbitStore.captureClipboardImage());
