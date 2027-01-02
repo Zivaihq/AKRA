@@ -39,6 +39,7 @@ const ENGINES: Readonly<Record<string, EngineRow>> = {
   kiroAgent: { resume: true },
   devinAgent: { resume: true },
   customAcp: { resume: true },
+  freebuffAgent: { resume: true },
   "openai-compat": CHAT_ROW,
   grok: CHAT_ROW,
   minimax: CHAT_ROW,

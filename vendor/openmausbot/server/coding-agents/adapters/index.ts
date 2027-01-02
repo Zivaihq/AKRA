@@ -12,6 +12,7 @@ import { pi } from "./pi.ts";
 import { muse } from "./muse.ts";
 import { fx } from "./fx.ts";
 import { customAcp } from "./acp.ts";
+import { freebuff } from "./freebuff.ts";
 
 /** Order is the list order in Settings. */
 export const ADAPTER_DRIVERS: readonly CodingProviderDriver[] = [
@@ -25,6 +26,7 @@ export const ADAPTER_DRIVERS: readonly CodingProviderDriver[] = [
   copilot,
   muse,
   fx,
+  freebuff,
 ];
 
 const FALLBACK = customAcp;
@@ -44,4 +46,4 @@ export function hasNamedAdapter(driverKind: string): boolean {
   return ADAPTER_DRIVERS.some((adapter) => adapter.driverKinds.includes(driverKind));
 }
 
-export { customAcp, claudeCode, codex, opencode, antigravity, copilot, grokBuild, kiro, pi, muse, fx };
+export { customAcp, claudeCode, codex, opencode, antigravity, copilot, grokBuild, kiro, pi, muse, fx, freebuff };

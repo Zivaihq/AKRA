@@ -23,6 +23,7 @@ export const customAcp = defineAdapter({
     "ompAgent",
     "mistralVibeAgent",
     "deepseekAgent",
+    "freebuffAgent",
   ],
   displayName: "ACP agent",
   install: "Add the agent's command in AI model settings, then press Set up. The command runs directly, with no shell expansion.",

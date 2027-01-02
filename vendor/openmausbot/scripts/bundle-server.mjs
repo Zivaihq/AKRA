@@ -15,6 +15,8 @@ const outdir = join(root, "dist-server");
 // Clear stale bundles and hashed chunks from earlier builds so Docker and
 // desktop packages only ship the current entry points and chunks.
 rmSync(outdir, { recursive: true, force: true });
+// The Freebuff ACP bridge is a small ESM program spawned as a child process.
+cpSync(join(server, "drivers", "acp", "freebuff-bridge"), join(outdir, "freebuff-acp"), { recursive: true });
 
 // yaml's Node export is CommonJS with dynamic requires that cannot run once
 // inlined into ESM; its browser export is the same parser without them.

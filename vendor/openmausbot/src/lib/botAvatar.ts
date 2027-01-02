@@ -56,6 +56,11 @@ export const AGENT_TO_BOT_AVATAR: Record<string, BotAvatarType> = {
   "piAgent": "droid",
   "pi": "droid",
   "pi-agent": "droid",
+  // Freebuff — simple capsule/pill mark
+  "freebuff": "pill",
+  "freebuffAgent": "pill",
+  "freebuff-agent": "pill",
+  "freebuffAcp": "pill",
   // FreeLLMAPI
   "freeLLMAPI": "mech",
   "freellmapi": "mech",

@@ -13,7 +13,7 @@ import type {
 } from "./types.ts";
 
 export { ADAPTER_DRIVERS, adapterById, adapterForKind, hasNamedAdapter };
-export { customAcp, claudeCode, codex, opencode, antigravity, copilot, grokBuild, kiro, pi, muse, fx } from "./adapters/index.ts";
+export { customAcp, claudeCode, codex, opencode, antigravity, copilot, grokBuild, kiro, pi, muse, fx, freebuff } from "./adapters/index.ts";
 export { CodingAgentRegistry, pooledSelection } from "./registry-state.ts";
 export type { CodingAgentRegistryDeps } from "./registry-state.ts";
 
