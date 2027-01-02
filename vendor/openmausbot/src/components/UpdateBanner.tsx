@@ -5,8 +5,10 @@ import { productName } from "../lib/brand";
 import { t } from "@/lib/i18n";
 import { NoticeToast } from "./NoticeCard";
 
+// AKRA keeps one toast look: a square white card in normal flow, so it can
+// never sit on top of chat text, the composer, or the typing bar.
 const primaryAction =
-  "flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent py-1.5 text-[13px] font-medium text-white transition-colors disabled:cursor-default disabled:bg-control disabled:text-ink-secondary";
+  "flex flex-1 items-center justify-center gap-1.5 border border-[#111] bg-[#111] px-3 py-1.5 text-[13px] font-medium text-white transition-colors hover:bg-[#2a2a2a] disabled:cursor-default disabled:border-black/10 disabled:bg-[#f2f2f3] disabled:text-[#666]";
 
 // electron-updater surfaces failures as a whole HTTP dump (status line, every header, stack trace).
 function friendlyError(message?: string): string {
@@ -89,21 +91,21 @@ export function UpdateBanner({ sidebarIndicator = false }: UpdateBannerProps) {
             : friendlyError(updaterMessage(s));
 
   return (
-    <div className="animate-panel-in fixed bottom-4 left-[calc(var(--rail-beside,0px)_+_1rem)] z-50 w-[300px] rounded-xl border border-hairline/40 bg-panel p-3.5 shadow-2xl shadow-black/50">
+    <div data-update-banner className="animate-panel-in mx-3 mt-2 flex shrink-0 flex-col border border-black/10 bg-white p-3.5 text-[#111] shadow-[0_8px_24px_rgba(0,0,0,0.12)]">
       <div className="flex items-start gap-2.5">
-        <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
+        <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center border border-black/10 bg-[#f2f2f3] text-[#111]">
           <Sparkles size={14} />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="text-[14px] font-semibold text-ink">{title}</div>
-          <div className="mt-0.5 text-[13px] text-ink-secondary" title={subtitle}>
+          <div className="text-[14px] font-semibold text-[#111]">{title}</div>
+          <div className="mt-0.5 text-[13px] text-[#444]" title={subtitle}>
             {subtitle}
           </div>
         </div>
         {!installing && (
           <button
             onClick={() => setDismissed(key)}
-            className="shrink-0 rounded-md p-1 text-ink-secondary hover:bg-control hover:text-ink"
+            className="shrink-0 p-1 text-[#666] hover:bg-black/5 hover:text-[#111]"
             title={t("update.banner.dismiss")}
           >
             <X size={14} />
@@ -112,7 +114,7 @@ export function UpdateBanner({ sidebarIndicator = false }: UpdateBannerProps) {
       </div>
 
       {s.status === "handed-off" && s.command && (
-        <code className="mt-2.5 block overflow-x-auto rounded-lg bg-control px-2 py-1.5 font-mono text-[12px] whitespace-pre text-ink-secondary">
+        <code className="mt-2.5 block overflow-x-auto border border-black/10 bg-[#fafafa] px-2 py-1.5 font-mono text-[12px] whitespace-pre text-[#444]">
           {s.command}
         </code>
       )}
@@ -121,7 +123,7 @@ export function UpdateBanner({ sidebarIndicator = false }: UpdateBannerProps) {
         <div className="mt-2.5 flex gap-2">
           <button
             disabled
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-control py-1.5 text-[13px] font-medium text-ink-secondary"
+            className="flex flex-1 items-center justify-center gap-1.5 border border-black/10 bg-[#f2f2f3] px-3 py-1.5 text-[13px] font-medium text-[#666]"
           >
             <Loader2 size={13} className="animate-spin" /> {t(handoff ? "settings.updates.opening" : "settings.updates.restartingShort")}
           </button>
@@ -161,7 +163,7 @@ export function UpdateBanner({ sidebarIndicator = false }: UpdateBannerProps) {
                 void updater.check();
               }}
               disabled={pending !== null}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-control py-1.5 text-[13px] text-ink hover:bg-raised-hover disabled:text-ink-secondary disabled:hover:bg-control"
+              className="flex flex-1 items-center justify-center gap-1.5 border border-black/10 bg-white px-3 py-1.5 text-[13px] text-[#111] hover:bg-black/5 disabled:text-[#666] disabled:hover:bg-white"
             >
               {pending === "check" ? (
                 <>
@@ -175,7 +177,7 @@ export function UpdateBanner({ sidebarIndicator = false }: UpdateBannerProps) {
           <button
             onClick={() => setDismissed(key)}
             disabled={pending !== null}
-            className="rounded-lg px-3 py-1.5 text-[13px] text-ink-secondary hover:bg-control hover:text-ink disabled:opacity-50 disabled:hover:bg-transparent"
+            className="border border-black/10 bg-white px-3 py-1.5 text-[13px] text-[#444] hover:bg-black/5 hover:text-[#111] disabled:opacity-50 disabled:hover:bg-white"
           >
             {t(s.status === "handed-off" || s.retryable === false ? "update.banner.dismiss" : "update.card.later")}
           </button>

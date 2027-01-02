@@ -38,7 +38,7 @@ function eligible(el: Element): el is HTMLButtonElement {
 
 function collect(): HTMLButtonElement[] {
   const out: HTMLButtonElement[] = [];
-  document.querySelectorAll('button').forEach((el) => {
+  document.querySelectorAll('button[data-metal-primary]').forEach((el) => {
     if (eligible(el)) out.push(el);
   });
   return out;

@@ -3864,7 +3864,11 @@ async function applyReleaseUpdate() {
     if (!fs.existsSync(ombBridge)) throw new Error('The update zip does not contain the AKRA app changes, so it was not installed.');
     const staged = dest + '.akra-update';
     fs.rmSync(staged, { recursive: true, force: true });
-    execFileSync('/usr/bin/ditto', [extracted, staged], { timeout: 120000 });
+    try {
+      fs.renameSync(extracted, staged);
+    } catch (_) {
+      execFileSync('/usr/bin/ditto', [extracted, staged], { timeout: 180000 });
+    }
     const scriptPath = path.join(app.getPath('userData'), 'apply-akra-release.sh');
     const script = `#!/bin/sh
 # Written by AKRA's updater. Waits for AKRA to quit, swaps the staged bundle in
@@ -3874,13 +3878,15 @@ exec >>"$LOG" 2>&1
 echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] applying release update"
 DEST=${shellQuote(dest)}
 NEW=${shellQuote(staged)}
+WORK=${shellQuote(workDir)}
 BACKUP="$DEST.akra-backup"
 i=0
 while { kill -0 "$1" 2>/dev/null || kill -0 "$2" 2>/dev/null; } && [ "$i" -lt 120 ]; do sleep 0.5; i=$((i+1)); done
 rm -rf "$BACKUP"
 if mv "$DEST" "$BACKUP" && mv "$NEW" "$DEST"; then
-  rm -rf "$BACKUP"
+  rm -rf "$BACKUP" "$WORK"
   xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
+  echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] swap complete: $DEST"
 else
   echo "swap failed; restoring the previous bundle"
   rm -rf "$DEST"

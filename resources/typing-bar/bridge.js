@@ -2594,25 +2594,25 @@
       max-width: 100%;
       height: 30px;
       padding: 0 12px;
-      border: 1px solid rgba(190, 242, 100, 0.5);
-      border-radius: 999px;
-      background: linear-gradient(100deg, rgba(190, 242, 100, 0.22), rgba(190, 242, 100, 0.08));
-      color: #f4ffe0;
+      border: 1px solid #111111;
+      border-radius: 0;
+      background: #111111;
+      color: #ffffff;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
       font: 600 11px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif;
       cursor: pointer;
       transition: background 150ms ease, transform 150ms ease, opacity 150ms ease;
     }
     .tb-update-btn[hidden] { display: none; }
-    .tb-update-btn:hover { background: linear-gradient(100deg, rgba(190, 242, 100, 0.32), rgba(190, 242, 100, 0.14)); }
+    .tb-update-btn:hover { background: #27272a; }
     .tb-update-btn:active { transform: scale(0.97); }
     .tb-update-btn.busy { opacity: 0.7; pointer-events: none; }
     .tb-update-dot {
       width: 7px;
       height: 7px;
       flex: 0 0 auto;
-      border-radius: 50%;
+      border-radius: 0;
       background: #bef264;
-      box-shadow: 0 0 8px rgba(190, 242, 100, 0.85);
     }
     .tb-update-copy {
       display: flex;
@@ -2620,11 +2620,11 @@
       gap: 8px;
       min-width: 0;
     }
-    .tb-update-copy strong { font-size: 11px; font-weight: 700; white-space: nowrap; }
+    .tb-update-copy strong { font-size: 11px; font-weight: 700; white-space: nowrap; color: #ffffff; }
     .tb-update-copy span {
       font-size: 10px;
       font-weight: 500;
-      color: rgba(244, 255, 224, 0.65);
+      color: rgba(255, 255, 255, 0.78);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;

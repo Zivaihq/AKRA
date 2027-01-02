@@ -3,11 +3,10 @@ import { ArrowUpRight, X } from "lucide-react";
 import { openExternalLink } from "@/lib/app-links";
 import { t } from "@/lib/i18n";
 
-/** A narrow window has no sidebar under the corner, so a note there would cover the composer: it sits below the header. */
-const NARROW_TOP = "max-md:bottom-auto max-md:top-[68px]";
+/** In-flow square white banner at the top of the OpenMausBot view so notices never cover chat text, the composer, or the typing bar. */
 const CORNERS = {
-  "bottom-start": `bottom-4 left-[calc(var(--rail-beside,0px)_+_1rem)] ${NARROW_TOP} max-h-[calc(100dvh-32px)] max-md:max-h-[calc(100dvh-84px)]`,
-  "top-end": "top-[68px] end-4 max-h-[calc(100dvh-84px)] max-md:[[data-notice=cli-login]~&]:hidden",
+  "bottom-start": "",
+  "top-end": "max-md:[[data-notice=cli-login]~&]:hidden",
 };
 
 export function NoticeCard({ titleId, icon: Icon, title, onDismiss, dismissLabel = t("notice.dismiss"), notice, layer = "z-40", corner = "bottom-start", children }: {
@@ -18,15 +17,15 @@ export function NoticeCard({ titleId, icon: Icon, title, onDismiss, dismissLabel
   corner?: keyof typeof CORNERS;
   children: ReactNode;
 }) {
-  return <aside aria-labelledby={titleId} data-notice={notice} onKeyDown={event => {
+  return <aside aria-labelledby={titleId} data-notice={notice} data-notice-card="" onKeyDown={event => {
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onDismiss(); }
-  }} className={`fixed ${CORNERS[corner]} ${layer} w-[300px] max-w-[calc(100vw_-_var(--rail-beside,0px)_-_32px)] overflow-y-auto rounded-xl border border-hairline/40 bg-panel p-3.5 text-ink shadow-2xl shadow-black/20`}>
+  }} className={`relative ${CORNERS[corner]} ${layer} mx-3 mt-2 shrink-0 border border-black/10 bg-white p-3.5 text-[#111] shadow-[0_8px_24px_rgba(0,0,0,0.12)]`}>
     <div className="flex items-start justify-between gap-3">
       <div className="flex items-start gap-2.5">
-        <Icon size={16} className="mt-0.5 shrink-0 text-ink-secondary" aria-hidden="true" />
-        <h2 id={titleId} className="text-[14px] font-semibold">{title}</h2>
+        <Icon size={16} className="mt-0.5 shrink-0 text-[#444]" aria-hidden="true" />
+        <h2 id={titleId} className="text-[14px] font-semibold text-[#111]">{title}</h2>
       </div>
-      <button type="button" onClick={onDismiss} aria-label={dismissLabel} className="ui-icon-button"><X size={16} /></button>
+      <button type="button" onClick={onDismiss} aria-label={dismissLabel} className="shrink-0 p-1 text-[#666] hover:bg-black/5 hover:text-[#111]"><X size={16} /></button>
     </div>
     {children}
     <p role="status" className="sr-only">{title}</p>
@@ -59,5 +58,6 @@ export function NoticeToast({ text, onDone }: { text: string; onDone: () => void
     const timer = setTimeout(onDone, 5_000);
     return () => clearTimeout(timer);
   }, [text]);
-  return <p role="status" data-notice-toast className={`${NARROW_TOP} fixed bottom-4 left-[calc(var(--rail-beside,0px)_+_1rem)] z-[60] w-[300px] max-w-[calc(100vw_-_var(--rail-beside,0px)_-_32px)] rounded-xl border border-hairline/40 bg-panel px-3.5 py-2.5 text-[13px] text-ink shadow-2xl shadow-black/20`}>{text}</p>;
+  // In normal flow at the top of its view, like AKRA's other square white toasts: it never covers chat text, the composer, or the typing bar.
+  return <p role="status" data-notice-toast className="mx-3 mt-2 block shrink-0 border border-black/10 bg-white px-3.5 py-2.5 text-[13px] text-[#111] shadow-[0_8px_24px_rgba(0,0,0,0.12)]">{text}</p>;
 }

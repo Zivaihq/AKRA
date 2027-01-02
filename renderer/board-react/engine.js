@@ -1659,9 +1659,13 @@ export function initBoardEngine() {
   });
 
   window.addEventListener('resize', miniResize);
-  // The card can be laid out after the first paint; keep the canvas in step with it.
-  if (typeof ResizeObserver === 'function') new ResizeObserver(miniResize).observe(camMap);
-  miniResize();
+  // Let ResizeObserver perform the initial size read after layout instead of
+  // forcing a synchronous reflow during board startup.
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(miniResize).observe(camMap);
+  } else {
+    requestAnimationFrame(miniResize);
+  }
 
   /* ============================================================
      PAN / ZOOM INPUT
@@ -6655,12 +6659,15 @@ export function initBoardEngine() {
       background: #ffffff;
       color: #111111;
       border: 1px solid rgba(0, 0, 0, 0.1);
-      border-radius: 12px;
+      border-radius: 0;
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
       font: 13px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif;
       text-align: left;
     }
     #akra-update-toast[hidden] { display: none; }
+    @media (max-width: 900px) {
+      #akra-update-toast { top: 66px; max-width: calc(100vw - 28px); }
+    }
     .akra-update-toast-head {
       display: flex;
       align-items: flex-start;
@@ -6678,7 +6685,7 @@ export function initBoardEngine() {
       height: 22px;
       padding: 0;
       border: 0;
-      border-radius: 6px;
+      border-radius: 0;
       background: transparent;
       color: #666666;
       font: 16px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif;
@@ -6702,7 +6709,7 @@ export function initBoardEngine() {
       height: 32px;
       padding: 0 14px;
       border: 0;
-      border-radius: 8px;
+      border-radius: 0;
       background: #111111;
       color: #ffffff;
       font: 600 12px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif;
@@ -8886,8 +8893,17 @@ void main(){
     return { added: addedItems.length, total: orbItems.length };
   }
 
-  // Let the first frame paint, then play the one-shot launch sweep.
-  requestAnimationFrame(() => requestAnimationFrame(runLaunchSweep));
+  // Play the one-shot launch sweep after startup settles so WebGL shader
+  // compilation never stalls initial paint or typing bar mount.
+  const scheduleLaunchSweep = () => {
+    if (document.visibilityState === 'hidden') return;
+    if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback(() => runLaunchSweep(), { timeout: 2500 });
+    } else {
+      runLaunchSweep();
+    }
+  };
+  setTimeout(scheduleLaunchSweep, 1800);
 
   // ============================================================
   // BRIDGE: expose board internals to the ES-module layer

@@ -317,6 +317,34 @@
     --chat-bubble-inset: 44px;
   }
 }
+/* AKRA in-flow square white notice banners: scope dark-on-white tokens so child
+   cards (CLI login, CLI updates, cloud notices, extensions) stay readable and square. */
+[data-notice-card] {
+  --color-panel: #ffffff;
+  --color-card: #ffffff;
+  --color-control: #f2f2f3;
+  --color-raised: #f2f2f3;
+  --color-raised-hover: #e6e6e8;
+  --color-hairline: rgba(0, 0, 0, 0.14);
+  --color-ink: #111111;
+  --color-ink-secondary: #444444;
+  --color-ink-tertiary: #666666;
+  --color-accent: #111111;
+  --color-accent-ink: #ffffff;
+  border-radius: 0;
+}
+[data-notice-card] :is(button, a, div, code, pre, span, input) {
+  border-radius: 0;
+}
+[data-notice-card] .ui-button-primary {
+  background: #111111;
+  color: #ffffff;
+  border-color: #111111;
+}
+[data-notice-card] .ui-button-primary:enabled:hover {
+  background: #2a2a2a;
+}
+
 :root[data-chat-text-size="small"] {
   --chat-text-font-size: 13px;
   --chat-text-line-height: 20px;

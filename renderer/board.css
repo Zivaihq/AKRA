@@ -2395,7 +2395,7 @@
     z-index: 46;
     width: 300px;
     padding: 10px;
-    border-radius: 18px;
+    border-radius: 0;
     background: rgba(30, 30, 33, 0.94);
     border: 1px solid rgba(255, 255, 255, 0.09);
     box-shadow: 0 24px 54px -20px rgba(9, 12, 20, 0.62);
@@ -2404,7 +2404,7 @@
   #camMap {
     position: relative;
     height: 148px;
-    border-radius: 12px;
+    border-radius: 0;
     background: #303034;
     overflow: hidden;
     cursor: grab;
@@ -2446,6 +2446,8 @@
   }
   @media (max-width: 900px) {
     #cameraPanel { display: none; }
+    /* Keep zoom and lock controls clear of the open typing bar drawer on narrow windows. */
+    #dock { top: 14px; right: 14px; bottom: auto; }
   }
 
   /* ---------------- Dock actions ---------------- */
@@ -3690,6 +3692,7 @@
   .orb-head, .orb-foot, .orb-search, .rk-llm-bar, .rk-rail { background: #fafafa !important; border-color: #e5e5e7 !important; }
   .rk-body, .rk-pane.rk-llm, .rk-llm-stage, .rk-native-stage, .rk-state, .orb-body, .orb-scroll { background: #ffffff !important; }
   .orb-title, .rk-state-title, .orb-empty .big, .rk-llm-empty b { color: #1d1d1f !important; }
+  .orb-ico { background: #1d1d1f !important; color: #ffffff !important; border-color: #1d1d1f !important; }
   .orb-empty .sm, .rk-state-sub { color: #86868b !important; }
   .orb-btn { color: #515154 !important; background: transparent !important; border: 1px solid transparent !important; }
   .orb-btn:hover { background: #f0f0f2 !important; color: #1d1d1f !important; }
