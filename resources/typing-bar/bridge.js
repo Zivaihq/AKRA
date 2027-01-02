@@ -3280,4 +3280,50 @@
   }
   setInterval(checkUpdate, 60000);
   checkUpdate();
+
+  // Drag, drop and paste files from the typing bar. The bar cannot touch the
+  // file system, so files are read here and handed to the board, which saves
+  // them where OpenMausBot can read them and adds them as attachment chips.
+  (function wireAttachments() {
+    function readFile(file) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve({ name: file.name || 'attachment', type: file.type || '', size: file.size || 0, dataUrl: String(reader.result || '') });
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(file);
+      });
+    }
+    async function handleFiles(fileList) {
+      const files = Array.from(fileList || []).filter(Boolean);
+      if (!files.length) return;
+      const tooBig = files.filter((f) => (f.size || 0) > 20 * 1024 * 1024);
+      if (tooBig.length) post({ type: 'tb-notify', message: 'File too large (max 20 MB): ' + tooBig.map((f) => f.name).join(', ') });
+      const ok = files.filter((f) => (f.size || 0) <= 20 * 1024 * 1024);
+      const saved = await Promise.all(ok.map(readFile));
+      const valid = saved.filter(Boolean);
+      if (valid.length) post({ type: 'tb-attach-dropped', files: valid });
+    }
+    document.addEventListener('dragover', (e) => { try { e.preventDefault(); } catch (_) {} }, true);
+    document.addEventListener('drop', (e) => {
+      try { e.preventDefault(); } catch (_) {}
+      const dt = e && e.dataTransfer;
+      if (dt && dt.files && dt.files.length) handleFiles(dt.files);
+    }, true);
+    document.addEventListener('paste', (e) => {
+      const cd = e && e.clipboardData;
+      if (!cd || !cd.items) return;
+      const files = [];
+      for (let i = 0; i < cd.items.length; i += 1) {
+        const item = cd.items[i];
+        if (item && item.kind === 'file') {
+          const f = item.getAsFile();
+          if (f) files.push(f);
+        }
+      }
+      if (files.length) {
+        try { e.preventDefault(); } catch (_) {}
+        handleFiles(files);
+      }
+    }, true);
+  })();
 })();

@@ -3239,6 +3239,7 @@ export function initBoardEngine() {
   const BOT_CHAT_WIDGET_ID = 'bot-chat';
   const BOT_CHAT_API = 'http://127.0.0.1:5199';
   const pendingBotNames = new Set();
+  let lastSubmittedFiles = [];
 
   function botChatWidgetFor(id) {
     const widget = id ? widgets[id] : null;
@@ -3294,6 +3295,18 @@ export function initBoardEngine() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: message }),
       });
+      const files = Array.isArray(lastSubmittedFiles) ? lastSubmittedFiles : [];
+      lastSubmittedFiles = [];
+      if (files.length) {
+        const paths = files.map((f) => '- ' + (f.path || f.name)).join('\n');
+        try {
+          await botChatApi('/api/bots/' + encodeURIComponent(widget.botId) + '/messages', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: 'Attachments:\n' + paths }),
+          });
+        } catch (_) {}
+      }
       return true;
     } catch (err) {
       const why = err && err.message ? err.message : String(err);
@@ -3390,6 +3403,18 @@ export function initBoardEngine() {
           const why = err && err.message ? err.message : String(err);
           orbToast(botName + ' was created, but its first message could not be sent: ' + why);
         }
+      }
+      const cFiles = Array.isArray(lastSubmittedFiles) ? lastSubmittedFiles : [];
+      lastSubmittedFiles = [];
+      if (cFiles.length) {
+        const paths = cFiles.map((f) => '- ' + (f.path || f.name)).join('\n');
+        try {
+          await botChatApi('/api/bots/' + encodeURIComponent(botId) + '/messages', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: 'Attachments:\n' + paths }),
+          });
+        } catch (_) {}
       }
       try { broadcastAppEvent('bot-chat:created', { botId, widgetId }, 'board'); } catch (_) {}
     } catch (err) {
@@ -7313,6 +7338,7 @@ export function initBoardEngine() {
       const value = String(d.text || '').trim();
       const files = Array.isArray(d.files) ? d.files : [];
       if (!value && !files.length) return;
+      lastSubmittedFiles = files;
       // A clicked bot-chat card owns the next Enter. Otherwise, when an
       // OpenMausBot chat is open in ARGON, Enter sends straight into that chat
       // through its own live backend. With neither active, Enter makes a new
@@ -7321,10 +7347,48 @@ export function initBoardEngine() {
       if (target) sendToBotChat(target, value);
       else if (value && isOmbChatActive()) {
         const bridge = akraOmbBridge();
-        const sent = bridge ? bridge.send(value) : false;
+        const combined = files.length
+          ? (value ? value + '\n\nAttachments:\n' + files.map((f) => '- ' + (f.path || f.name)).join('\n') : 'Attachments:\n' + files.map((f) => '- ' + (f.path || f.name)).join('\n'))
+          : value;
+        const sent = bridge ? bridge.send(combined) : false;
+        lastSubmittedFiles = [];
         if (!sent) orbToast('OpenMausBot could not send that message right now.');
       }
       else createBotChatFromTyping(value);
+      // File-only submissions still reach a clicked bot chat or an active
+      // OpenMausBot chat even when there is no typed text.
+      if (!value && files.length) {
+        const selectedBot = selectedBotChatWidget();
+        if (selectedBot) {
+          const paths = files.map((f) => '- ' + (f.path || f.name)).join('\n');
+          lastSubmittedFiles = [];
+          sendToBotChat(selectedBot, 'Attachments:\n' + paths);
+        } else if (isOmbChatActive()) {
+          const bridge = akraOmbBridge();
+          const paths = files.map((f) => '- ' + (f.path || f.name)).join('\n');
+          lastSubmittedFiles = [];
+          const sent = bridge ? bridge.send('Attachments:\n' + paths) : false;
+          if (!sent) orbToast('OpenMausBot could not send that message right now.');
+        }
+      }
+    } else if (d.type === 'tb-attach-dropped') {
+      const incoming = Array.isArray(d.files) ? d.files : [];
+      (async () => {
+        const saved = [];
+        for (const f of incoming) {
+          if (!f || !f.dataUrl) { if (f) saved.push(f); continue; }
+          try {
+            const res = await window.electronAPI.invoke('save-attachment', { name: f.name, dataUrl: f.dataUrl });
+            if (res && res.ok && res.path) saved.push({ name: f.name, type: f.type, size: res.size || f.size, path: res.path });
+            else orbToast((res && res.error) || ('Could not save ' + (f.name || 'file')));
+          } catch (err) {
+            orbToast('Could not save ' + (f && f.name ? f.name : 'file'));
+          }
+        }
+        if (saved.length) tbPost({ type: 'tb-attachment', files: saved }, '*');
+      })();
+    } else if (d.type === 'tb-notify') {
+      if (d.message) orbToast(String(d.message));
     } else if (d.type === 'tb-attach-request') {
       (async () => {
         let picked = null;

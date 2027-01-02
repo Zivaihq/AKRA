@@ -3508,6 +3508,26 @@ ipcMain.handle('pick-attachments', async () => {
   return { ok: true, files };
 });
 
+ipcMain.handle('save-attachment', async (_event, payload) => {
+  try {
+    const name = String((payload && payload.name) || 'attachment').replace(/[\/\\]/g, '_');
+    const dataUrl = String((payload && payload.dataUrl) || '');
+    const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+    if (!match) return { ok: false, error: 'Invalid file data.' };
+    const buf = Buffer.from(match[2], 'base64');
+    if (buf.length === 0) return { ok: false, error: 'Empty file.' };
+    if (buf.length > MAX_ATTACHMENT_BYTES) return { ok: false, error: 'File is too large (max 20 MB).' };
+    const dir = path.join(os.homedir(), 'Library', 'Application Support', 'ARGON', 'attachments');
+    fs.mkdirSync(dir, { recursive: true });
+    const safe = name.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const filePath = path.join(dir, Date.now().toString(36) + '-' + safe);
+    fs.writeFileSync(filePath, buf);
+    return { ok: true, path: filePath, size: buf.length };
+  } catch (err) {
+    return { ok: false, error: err && err.message ? err.message : String(err) };
+  }
+});
+
 // ============================================================
 // UPDATES
 // AKRA ships from this GitHub repo. The app watches the branch it was built
